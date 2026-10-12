@@ -1,0 +1,11 @@
+node_modules
+out
+release
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.pfx
+*.key
+.DS_Store
