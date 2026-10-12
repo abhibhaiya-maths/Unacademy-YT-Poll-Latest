@@ -1,0 +1,31 @@
+name: Build Windows app
+on: workflow_dispatch
+
+# Least privilege: the build only needs to read the code.
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Install dependencies (exact versions if package-lock.json exists)
+        shell: pwsh
+        run: |
+          if (Test-Path package-lock.json) { npm ci } else { npm install }
+      - name: Secret scan
+        run: npm run check:secrets
+      - name: Unit tests
+        run: npm test
+      - name: Type check (report only for now)
+        run: npm run typecheck
+        continue-on-error: true
+      - run: npm run build
+      - run: npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Unacademy-YT-Poll-Windows
+          path: release/*.exe
