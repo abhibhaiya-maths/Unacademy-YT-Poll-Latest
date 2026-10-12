@@ -1,0 +1,677 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { parseVideoId } from './url.ts'
+import { parseAnswer, PollEngine, csvCell, clean } from './engine.ts'
+import { ChatWatcher } from './watcher.ts'
+import { extractJsonAfter } from './parse.ts'
+import { isTrustedUrl } from './trust.ts'
+import { CloudAuth, emailFor, MAX_FAILS as CLOUD_FAILS, LOCKOUT_MS as CLOUD_LOCK } from './cloudAuth.ts'
+import { Licence, GRACE_MS } from './licence.ts'
+import { handle as adminHandle } from '../../supabase/functions/admin-users/index.ts'
+import { Session } from './session.ts'
+import { parseMulti, parseTF, parseInteger, normalizeCorrect, labelFor } from './answers.ts'
+
+test('url parsing', () => {
+  const id = 'dQw4w9WgXcQ'
+  for (const u of [id, `https://www.youtube.com/watch?v=${id}`, `youtube.com/watch?v=${id}&t=5`, `https://youtu.be/${id}?si=x`, `https://www.youtube.com/live/${id}?feature=share`, `https://m.youtube.com/watch?v=${id}`])
+    assert.equal(parseVideoId(u), id, u)
+  for (const u of ['', 'hello', 'https://example.com/watch?v=dQw4w9WgXcQ', 'https://youtube.com/watch?v=short']) assert.equal(parseVideoId(u), null, u)
+})
+
+test('answer parsing', () => {
+  for (const [t, o] of [['a', 'A'], ['AAA', 'A'], ['AaA', 'A'], ['A A A', 'A'], ['(c)', 'C'], ['d!!', 'D'], [' b ', 'B'], ['option b', 'B'], ['Option B', 'B'], ['OPTION b', 'B'], ['answer: c', 'C'], ['Ans D', 'D'], ['option bbb', 'B'], ['bbbbbbbb', 'B']] as const) assert.equal(parseAnswer(t), o, t)
+  for (const t of ['AB', 'AABB', 'hello', 'E', '', 'abcd', 'option', 'option ab', 'answer', 'option e', 'optionb c']) assert.equal(parseAnswer(t), null, t)
+})
+
+const msg = (id: string, ch: string, text: string, at = 1) => ({ id, channelId: ch, name: 'N' + ch, text, at })
+
+test('first answer wins, per student', () => {
+  const e = new PollEngine()
+  e.start()
+  assert.ok(e.ingest(msg('1', 'u1', 'a', 10)))
+  assert.ok(!e.ingest(msg('2', 'u1', 'b', 11)))
+  assert.ok(!e.ingest(msg('3', 'u2', 'hello')))
+  assert.ok(e.ingest(msg('4', 'u2', 'AAA', 12)))
+  assert.deepEqual(e.counts(), { A: 2, B: 0, C: 0, D: 0 })
+  e.stop()
+  assert.ok(!e.ingest(msg('5', 'u3', 'c')))
+})
+
+test('percentages sum to 100 and zero is safe', () => {
+  const e = new PollEngine()
+  e.start()
+  assert.deepEqual(e.percents(), { A: 0, B: 0, C: 0, D: 0 })
+  ;['a', 'b', 'c'].forEach((t, i) => e.ingest(msg('x' + i, 'u' + i, t)))
+  const p = e.percents()
+  assert.equal(p.A + p.B + p.C + p.D, 100)
+  const e2 = new PollEngine()
+  e2.start()
+  for (let i = 0; i < 40; i++) e2.ingest(msg('m' + i, 'u' + i, i < 6 ? 'a' : i < 7 ? 'b' : i < 32 ? 'c' : 'd'))
+  const q = e2.percents()
+  assert.equal(q.A, 15)
+  assert.equal(q.D, 20)
+  assert.equal(q.A + q.B + q.C + q.D, 100)
+})
+
+test('leaderboard: correct only, fastest first, top 10', () => {
+  const e = new PollEngine()
+  e.start()
+  for (let i = 0; i < 15; i++) e.ingest(msg('m' + i, 'u' + i, 'c', 100 - i))
+  e.ingest(msg('w', 'w1', 'a', 1))
+  const lb = e.leaderboard('C')
+  assert.equal(lb.length, 10)
+  assert.equal(lb[0].channelId, 'u14')
+  assert.ok(lb.every((r) => r.channelId !== 'w1'))
+  assert.match(e.toCsv('C'), /^name,answer,correct,seconds_taken\n/)
+})
+
+/* ---- watcher against a mock YouTube ---- */
+const page = (cont: string) =>
+  `<html><script>"INNERTUBE_API_KEY":"KEY123","INNERTUBE_CONTEXT_CLIENT_VERSION":"2.2024"</script><script>window["ytInitialData"] = ${JSON.stringify({ contents: { liveChatRenderer: { continuations: [{ invalidationContinuationData: { continuation: cont, timeoutMs: 1 } }] } } })};</script></html>`
+const item = (id: string, ch: string, text: string) => ({ addChatItemAction: { item: { liveChatTextMessageRenderer: { id, authorExternalChannelId: ch, authorName: { simpleText: 'S' + ch }, message: { runs: [{ text }] }, timestampUsec: '1700000000000000' } } } })
+const resp = (actions: any[], cont: string | null) => ({ continuationContents: { liveChatContinuation: { actions, continuations: cont ? [{ timedContinuationData: { continuation: cont, timeoutMs: 1 } }] : [] } } })
+const ok = (v: any) => ({ ok: true, status: 200, text: async () => (typeof v === 'string' ? v : JSON.stringify(v)), json: async () => v })
+
+test('watcher: reads, dedupes, recovers from a failure, ends', async () => {
+  let call = 0
+  const got: string[] = []
+  const statuses: string[] = []
+  const w = new ChatWatcher({
+    sleep: async () => {},
+    onMessage: (m) => got.push(m.text),
+    onStatus: (s) => statuses.push(s.state),
+    fetch: async (url) => {
+      if (url.includes('/live_chat?')) return ok(page('c0'))
+      call++
+      if (call === 1) return ok(resp([item('1', 'u1', 'a'), item('2', 'u2', 'B')], 'c1'))
+      if (call === 2) throw new Error('network down')
+      if (call === 3) return ok(resp([item('2', 'u2', 'B'), item('3', 'u3', 'c')], 'c2'))
+      return ok(resp([], null))
+    }
+  })
+  await w.start('https://youtu.be/dQw4w9WgXcQ')
+  assert.deepEqual(got, ['a', 'B', 'c'])
+  assert.equal(w.stats.duplicates, 1)
+  assert.ok(statuses.includes('reconnecting'))
+  assert.equal(statuses.at(-1), 'ended')
+})
+
+test('watcher: bad link, chat disabled, unreadable page', async () => {
+  const run = async (input: string, html: string) => {
+    let last: any
+    const w = new ChatWatcher({ sleep: async () => {}, onMessage() {}, onStatus: (s) => (last = s), fetch: async () => ok(html) })
+    await w.start(input)
+    return last
+  }
+  assert.equal((await run('nonsense', '')).state, 'error')
+  const noChat = `<script>"INNERTUBE_API_KEY":"K"</script><script>window["ytInitialData"] = {"contents":{}};</script>`
+  assert.equal((await run('dQw4w9WgXcQ', noChat)).state, 'error')
+  assert.equal((await run('dQw4w9WgXcQ', '<html></html>')).state, 'error')
+})
+
+test('stop() halts the loop', async () => {
+  let polls = 0
+  const w: ChatWatcher = new ChatWatcher({
+    sleep: async () => {},
+    onMessage() {},
+    onStatus() {},
+    fetch: async (url) => {
+      if (url.includes('/live_chat?')) return ok(page('c0'))
+      if (++polls === 3) w.stop()
+      return ok(resp([], 'cx'))
+    }
+  })
+  await w.start('dQw4w9WgXcQ')
+  assert.equal(polls, 3)
+})
+
+test('json extraction handles braces inside strings', () => {
+  assert.deepEqual(extractJsonAfter('x = {"a":"}{","b":{"c":1}}; y', 'x ='), { a: '}{', b: { c: 1 } })
+})
+
+test('time taken is measured from poll start and never negative', () => {
+  const e = new PollEngine()
+  e.start(10_000)
+  e.ingest(msg('1', 'u1', 'a', 18_240))
+  e.ingest(msg('2', 'u2', 'a', 9_000))
+  const lb = e.leaderboard('A')
+  assert.equal(lb[0].secs, 0)
+  assert.equal(lb[1].secs, 8.2)
+})
+
+test('overall leaderboard: points, tie-break by time, no double count', () => {
+  const s = new Session()
+  const r = (key: string, option: any, secs: number) => ({ key, name: key.toUpperCase(), option, secs })
+  s.record(1, 'A', [r('x', 'A', 5), r('y', 'A', 3), r('z', 'B', 1)])
+  s.record(2, 'C', [r('x', 'C', 4), r('y', 'D', 2), r('z', 'C', 9)])
+  s.record(3, 'B', [r('x', 'B', 6), r('y', 'B', 2), r('z', 'B', 1)])
+  let lb = s.leaderboard()
+  assert.deepEqual(lb.map((x) => [x.name, x.correct, x.secs]), [['X', 3, 15], ['Y', 2, 5], ['Z', 2, 10]])
+  assert.equal(s.pollCount(), 3)
+  // revealing poll 1 again with a different correct option replaces it (not added twice)
+  s.record(1, 'B', [r('x', 'A', 5), r('y', 'A', 3), r('z', 'B', 1)])
+  lb = s.leaderboard()
+  assert.deepEqual(lb.map((x) => [x.name, x.correct]), [['Z', 3], ['X', 2], ['Y', 1]])
+  assert.equal(s.pollCount(), 3)
+  s.reset()
+  assert.deepEqual(s.leaderboard(), [])
+})
+
+test('multi-correct parsing', () => {
+  for (const [t, k] of [['AC', 'A,C'], ['a,c', 'A,C'], ['A and C', 'A,C'], ['c a', 'A,C'], ['option b d', 'B,D'], ['answer: a, b, d', 'A,B,D'], ['abcd', 'A,B,C,D'], ['a', 'A'], ['AAC', 'A,C'], ['A & D', 'A,D']] as const)
+    assert.equal(parseMulti(t), k, t)
+  for (const t of ['bad', 'dad', 'cab', 'hello', 'a e', 'ae', 'option', '', 'a or c', 'a1']) assert.equal(parseMulti(t), null, t)
+})
+
+test('true/false parsing', () => {
+  for (const [t, v] of [['true', 'TRUE'], ['TRUE', 'TRUE'], ['TrUe', 'TRUE'], ['t', 'TRUE'], ['T', 'TRUE'], ['false', 'FALSE'], ['FALSE', 'FALSE'], ['fAlSe', 'FALSE'], ['f', 'FALSE'], ['true true', 'TRUE'], ['ffff', 'FALSE'], ['option true', 'TRUE'], ['Answer: False', 'FALSE'], ['  True!! ', 'TRUE']] as const)
+    assert.equal(parseTF(t), v, t)
+  for (const t of ['tf', 'true false', 'yes', 'trues', 'tr', '', 'a']) assert.equal(parseTF(t), null, t)
+})
+
+test('integer parsing', () => {
+  for (const [t, v] of [['42', '42'], ['-5', '-5'], ['+7', '7'], ['  12 ', '12'], ['ans = -3', '-3'], ['answer is 12', '12'], ['(8)', '8'], ['12.', '12'], ['007', '7'], ['-0', '0'], ['\u22125', '-5'], ['ans: 9', '9']] as const)
+    assert.equal(parseInteger(t), v, t)
+  for (const t of ['3.5', 'abc', '1,000', '4 2', '', '-', '12a', '1234567890', 'a']) assert.equal(parseInteger(t), null, t)
+})
+
+test('correct-answer normalizing and labels', () => {
+  assert.equal(normalizeCorrect('single', 'c'), 'C')
+  assert.equal(normalizeCorrect('single', 'E'), null)
+  assert.equal(normalizeCorrect('multi', 'C,A'), 'A,C')
+  assert.equal(normalizeCorrect('multi', ''), null)
+  assert.equal(normalizeCorrect('tf', 'true'), 'TRUE')
+  assert.equal(normalizeCorrect('tf', 'maybe'), null)
+  assert.equal(normalizeCorrect('int', '-12'), '-12')
+  assert.equal(normalizeCorrect('int', '1.5'), null)
+  assert.equal(labelFor('multi', 'A,C'), 'A + C')
+  assert.equal(labelFor('tf', 'FALSE'), 'False')
+})
+
+test('engine: multiple-correct is all-or-nothing, first answer wins', () => {
+  const e = new PollEngine()
+  e.start(0, 'multi')
+  e.ingest(msg('1', 'u1', 'AC', 3000))
+  e.ingest(msg('2', 'u2', 'a', 4000))
+  e.ingest(msg('3', 'u3', 'A,C,D', 5000))
+  e.ingest(msg('4', 'u1', 'B', 6000)) // ignored: u1 already answered
+  assert.equal(e.total(), 3)
+  assert.deepEqual(e.counts(), { A: 3, B: 0, C: 2, D: 1 })
+  assert.deepEqual(e.leaderboard('A,C').map((r) => r.channelId), ['u1'])
+  assert.equal(e.correctCount('A,C'), 1)
+  const bars = e.bars('A,C')
+  assert.deepEqual(bars.map((b) => [b.key, b.pct, b.right]), [['A', 100, true], ['B', 0, false], ['C', 67, true], ['D', 33, false]])
+})
+
+test('engine: true/false bars sum to 100 and score correctly', () => {
+  const e = new PollEngine()
+  e.start(0, 'tf')
+  ;['true', 'T', 'false', 'hello'].forEach((t, i) => e.ingest(msg('m' + i, 'u' + i, t, 1000 * (i + 1))))
+  const bars = e.bars('TRUE')
+  assert.deepEqual(bars.map((b) => [b.label, b.count, b.pct, b.right]), [['True', 2, 67, true], ['False', 1, 33, false]])
+  assert.deepEqual(e.leaderboard('TRUE').map((r) => r.secs), [1, 2])
+})
+
+test('engine: integer polls tally most common answers and include the correct one', () => {
+  const e = new PollEngine()
+  e.start(0, 'int')
+  const answers = ['5', '5', '5', '-2', '-2', '7', '10', '11', '12', '13', '3.5', 'abc']
+  answers.forEach((t, i) => e.ingest(msg('m' + i, 'u' + i, t, 1000)))
+  assert.equal(e.total(), 10)
+  let bars = e.bars(null)
+  assert.equal(bars.length, 6)
+  assert.deepEqual(bars.slice(0, 2).map((b) => [b.key, b.count, b.pct]), [['5', 3, 30], ['-2', 2, 20]])
+  bars = e.bars('99') // nobody said 99 -> still shown, with 0 votes, marked right
+  assert.deepEqual(bars.at(-1), { key: '99', label: '99', count: 0, pct: 0, right: true })
+  assert.deepEqual(e.leaderboard('5').length, 3)
+  assert.ok(e.toCsv('5').includes('Nu0,5,yes,1'))
+})
+
+test('session works with any answer type', () => {
+  const s = new Session()
+  s.record(1, 'A,C', [{ key: 'x', name: 'X', option: 'A,C', secs: 4 }, { key: 'y', name: 'Y', option: 'A', secs: 2 }])
+  s.record(2, 'TRUE', [{ key: 'x', name: 'X', option: 'FALSE', secs: 1 }, { key: 'y', name: 'Y', option: 'TRUE', secs: 3 }])
+  assert.deepEqual(s.leaderboard().map((r) => [r.name, r.correct, r.secs]), [['Y', 1, 3], ['X', 1, 4]])
+})
+
+test('more answer styles (multi)', () => {
+  for (const [t, k] of [['A+C', 'A,C'], ['a/c', 'A,C'], ['a|c', 'A,C'], ['A-C', 'A,C'], ['a n c', 'A,C'], ['a aur c', 'A,C'], ['A plus C', 'A,C'], ['both a and c', 'A,C'], ['(a)(c)', 'A,C'], ['a, c and d', 'A,C,D'], ['A.C.', 'A,C'], ['options a c', 'A,C'], ['answers are a and b', 'A,B'], ['ac sir', 'A,C'], ['a c is correct', 'A,C'], ['A ✅ C ✅', 'A,C'], ['\u090F \u0938\u0940', 'A,C'], ['ACD', 'A,C,D'], ['  Ac  ', 'A,C']] as const)
+    assert.equal(parseMulti(t), k, t)
+  for (const t of ['a or c', 'ace', 'a c e', 'both', 'sir', '👍', 'ab cde']) assert.equal(parseMulti(t), null, t)
+})
+
+test('more answer styles (true/false)', () => {
+  for (const [t, v] of [['truee', 'TRUE'], ['TRUEEE', 'TRUE'], ['tru', 'TRUE'], ['ture', 'TRUE'], ['treu', 'TRUE'], ['t t t', 'TRUE'], ['truetrue', 'TRUE'], ['True sir', 'TRUE'], ['true ✅', 'TRUE'], ['it is true'.split(' ').slice(2).join(' '), 'TRUE'], ['falsee', 'FALSE'], ['FALSEEE', 'FALSE'], ['fals', 'FALSE'], ['flase', 'FALSE'], ['fasle', 'FALSE'], ['f f', 'FALSE'], ['falsefalse', 'FALSE'], ['f', 'FALSE'], ['F', 'FALSE'], ['False mam', 'FALSE'], ['false ❌', 'FALSE'], ['answer is false', 'FALSE']] as const)
+    assert.equal(parseTF(t), v, t)
+  for (const t of ['tf', 'ft', 'true f', 'yes', 'no', 'trues', 'tr', 'fa', '❌']) assert.equal(parseTF(t), null, t)
+})
+
+test('more answer styles (single)', () => {
+  for (const [t, o] of [['b sir', 'B'], ['sir b', 'B'], ['C mam', 'C'], ['answer is b', 'B'], ['b is correct', 'B'], ['B ✅', 'B'], ['\u092C\u0940', 'B'], ['\u0921\u0940', 'D'], ['a ji', 'A'], ['  Option:  c ', 'C']] as const)
+    assert.equal(parseAnswer(t), o, t)
+  for (const t of ['sir', 'a b', '5', 'true']) assert.equal(parseAnswer(t), null, t)
+})
+
+test('more answer styles (integer)', () => {
+  for (const [t, v] of [['minus 5', '-5'], ['negative 12', '-12'], ['plus 3', '3'], ['5 sir', '5'], ['sir 5', '5'], ['x = 4', '4'], ['x=-4', '-4'], ['a = 9', '9'], ['The answer is 7', '7'], ['ans -5', '-5'], ['= 5'.replace('= ', ''), '5'], ['5 ✅', '5'], ['\u096B', '5'], ['\u0967\u0968', '12'], ['-  5', '-5']] as const)
+    assert.equal(parseInteger(t), v, t)
+  for (const t of ['x', 'x = y', '5.5', '5/2', 'five', 'minus', '5 6', 'ans']) assert.equal(parseInteger(t), null, t)
+})
+
+test('only the active poll type is evaluated', () => {
+  const run = (mode: any, text: string) => {
+    const e = new PollEngine()
+    e.start(0, mode)
+    return e.ingest(msg('1', 'u', text))
+  }
+  assert.ok(run('single', 'b') && !run('tf', 'b') && !run('int', 'b'))
+  assert.ok(run('tf', 'true') && !run('single', 'true') && !run('multi', 'true') && !run('int', 'true'))
+  assert.ok(run('int', '5') && !run('single', '5') && !run('tf', '5') && !run('multi', '5'))
+  const e = new PollEngine() // nothing is parsed while no poll is open
+  assert.equal(e.ingest(msg('1', 'u', 'a')), false)
+})
+
+test('switching poll type resets the screen to the new type', () => {
+  const e = new PollEngine()
+  e.start(0, 'tf')
+  e.ingest(msg('1', 'u1', 'true'))
+  assert.deepEqual(e.bars(null).map((b) => b.key), ['TRUE', 'FALSE'])
+  e.setMode('single') // teacher goes back to Poll Types and picks MCQ
+  assert.equal(e.total(), 0)
+  assert.deepEqual(e.bars(null).map((b) => b.key), ['A', 'B', 'C', 'D'])
+  e.setMode('int')
+  assert.deepEqual(e.bars(null), [])
+  e.setMode('multi')
+  assert.deepEqual(e.bars(null).map((b) => b.key), ['A', 'B', 'C', 'D'])
+})
+
+test('watcher: unreadable replies are counted and never treated as "stream ended"', async () => {
+  let polls = 0
+  const w: ChatWatcher = new ChatWatcher({
+    sleep: async () => {},
+    onMessage() {},
+    onStatus() {},
+    fetch: async (url) => {
+      if (url.includes('/live_chat?')) return ok(page('c0'))
+      if (++polls === 5) w.stop()
+      return ok({ somethingNew: true })
+    }
+  })
+  await w.start('dQw4w9WgXcQ')
+  assert.ok(w.stats.badPolls >= 3)
+})
+
+test('watcher: chat items in an unknown shape are flagged unreadable, normal ones are not', async () => {
+  const { parseChatResponse } = await import('./parse.ts')
+  const odd = resp([{ addChatItemAction: { item: { liveChatBrandNewRenderer: { id: 'x' } } } }], 'c')
+  assert.equal(parseChatResponse(odd).readable, false)
+  assert.equal(parseChatResponse(resp([item('1', 'u', 'a')], 'c')).readable, true)
+  assert.equal(parseChatResponse(resp([], 'c')).readable, true)
+})
+
+test('session: save and restore keeps the scores', () => {
+  const s = new Session()
+  s.record(1, 'A', [{ key: 'u1', name: 'Asha', option: 'A', secs: 2 }])
+  const s2 = new Session()
+  assert.equal(s2.load(JSON.parse(JSON.stringify(s.toJSON()))), 1)
+  assert.equal(s2.leaderboard()[0].name, 'Asha')
+  assert.equal(new Session().load('garbage'), 0)
+})
+
+test('csv: formula-injection neutralised, quotes kept', () => {
+  assert.equal(csvCell('=HYPERLINK("x")'), '"\'=HYPERLINK(""x"")"')
+  for (const c of ['=1+1', '+1', '-1', '@SUM(A1)', '\tx', '\rx']) assert.ok(csvCell(c).startsWith("'") || csvCell(c).startsWith('"\''), c)
+  assert.equal(csvCell('Ravi'), 'Ravi')
+  assert.equal(csvCell('a,b'), '"a,b"')
+})
+
+test('names: control/bidi stripped and capped', () => {
+  assert.equal(clean('A\u202eB\u0000C', 60), 'A B C')
+  assert.equal(clean('x'.repeat(500), 60).length, 60)
+})
+
+test('engine: long/odd names are cleaned; backlog is never counted', () => {
+  const e = new PollEngine()
+  e.start()
+  assert.equal(e.ingest({ id: '1', channelId: 'c1', name: 'Z'.repeat(300), text: 'a', at: Date.now() }), true)
+  assert.equal(e.ingest({ id: '2', channelId: 'c2', name: 'Old', text: 'a', at: Date.now(), backlog: true }), false)
+  assert.ok(e.toCsv('A').split('\n')[1].split(',')[0].length <= 60)
+})
+
+test('watcher: first batch after connect is marked backlog, later ones are live', async () => {
+  let call = 0
+  const got: { text: string; backlog?: boolean }[] = []
+  const w = new ChatWatcher({
+    sleep: async () => {},
+    onMessage: (m) => got.push({ text: m.text, backlog: m.backlog }),
+    onStatus: () => {},
+    fetch: async (url) => {
+      if (url.includes('/live_chat?')) return ok(page('c0'))
+      call++
+      if (call === 1) return ok(resp([item('1', 'u1', 'a')], 'c1'))
+      if (call === 2) return ok(resp([item('2', 'u2', 'b')], 'c2'))
+      return ok(resp([], null))
+    }
+  })
+  await w.start('https://youtu.be/dQw4w9WgXcQ')
+  assert.deepEqual(got, [{ text: 'a', backlog: true }, { text: 'b', backlog: undefined }])
+})
+
+test('trust: only our own renderer pages are trusted', () => {
+  const dev = 'http://localhost:5173'
+  assert.equal(isTrustedUrl('http://localhost:5173/', dev), true)
+  assert.equal(isTrustedUrl('http://localhost:5173/#bubble', dev), true)
+  assert.equal(isTrustedUrl('file:///C:/Users/x/AppData/Local/Programs/app/resources/app.asar/out/renderer/index.html#bubble'), true)
+  assert.equal(isTrustedUrl('file:///etc/passwd'), false)
+  assert.equal(isTrustedUrl('https://evil.example/renderer/index.html', dev), false)
+  assert.equal(isTrustedUrl('http://localhost:5174/', dev), false)
+  assert.equal(isTrustedUrl('http://localhost:5173/', null), false)
+  assert.equal(isTrustedUrl('', dev), false)
+  assert.equal(isTrustedUrl(undefined, dev), false)
+  assert.equal(isTrustedUrl('not a url', dev), false)
+})
+
+/* ---- cloud login against a mock Supabase ---- */
+function mockCloud(opts: { status?: string; offline?: boolean } = {}) {
+  const users: Record<string, string> = { [emailFor('ravi_01')]: 'goodpass1' }
+  const refresh = new Map<string, string>()
+  const log: { url: string; headers: any; body: any }[] = []
+  let status = opts.status ?? 'active'
+  let n = 0
+  const j = (code: number, v: any) => ({ ok: code < 300, status: code, json: async () => v })
+  const fetch = async (url: string, init: any) => {
+    if (opts.offline) throw new Error('down')
+    const body = init?.body ? JSON.parse(init.body) : null
+    log.push({ url, headers: init?.headers, body })
+    if (url.includes('grant_type=password')) {
+      if (users[body.email] !== body.password) return j(400, { error_code: 'invalid_credentials' })
+      const rt = 'rt' + ++n
+      refresh.set(rt, body.email)
+      return j(200, { access_token: 'at' + n, refresh_token: rt, expires_in: 3600 })
+    }
+    if (url.includes('grant_type=refresh_token')) {
+      const em = refresh.get(body.refresh_token)
+      if (!em) return j(400, { error_code: 'refresh_token_not_found' })
+      return j(200, { access_token: 'at' + ++n, refresh_token: body.refresh_token, expires_in: 3600 })
+    }
+    if (url.endsWith('/rest/v1/rpc/get_my_access')) return j(200, { username: 'ravi_01', display_name: 'ravi_01', role: 'teacher', status, expires_at: null, server_time: 'now' })
+    if (url.endsWith('/auth/v1/user')) {
+      const em = [...refresh.values()][0]
+      if (body.current_password !== users[em]) return j(400, {})
+      users[em] = body.password
+      return j(200, {})
+    }
+    return j(404, {})
+  }
+  return { fetch: fetch as any, log, setStatus: (s: string) => (status = s) }
+}
+const memTok = () => {
+  let t: string | null = null
+  return { load: () => t, save: (v: string | null) => (t = v), peek: () => t }
+}
+
+test('cloud login: right password signs in, username is case-insensitive, key is sent', async () => {
+  const m = mockCloud()
+  const tok = memTok()
+  const c = new CloudAuth({ url: 'https://x.supabase.co', key: 'PUBKEY', fetch: m.fetch, store: tok })
+  const r = await c.login('  Ravi_01 ', 'goodpass1')
+  assert.equal(r.r, 'ok')
+  assert.equal(r.access?.status, 'active')
+  assert.equal(c.isActive(), true)
+  assert.equal(m.log[0].body.email, 'ravi_01@pollverse.example')
+  assert.equal(m.log[0].headers.apikey, 'PUBKEY')
+  assert.equal(m.log[1].headers.Authorization, 'Bearer at1')
+  assert.equal(tok.peek(), 'rt1')
+})
+
+test('cloud login: wrong password / bad username / non-active status', async () => {
+  const m = mockCloud({ status: 'suspended' })
+  const c = new CloudAuth({ url: 'u', key: 'k', fetch: m.fetch, store: memTok() })
+  assert.equal((await c.login('ravi_01', 'nope')).r, 'bad')
+  assert.equal((await c.login('a b', 'x')).r, 'badname')
+  assert.equal((await c.login('ravi_01', '')).r, 'badname')
+  const r = await c.login('ravi_01', 'goodpass1')
+  assert.equal(r.r, 'ok')
+  assert.equal(r.access?.status, 'suspended')
+  assert.equal(c.isActive(), false)
+})
+
+test('cloud login: 5 wrong tries pause 30 seconds, then work again', async () => {
+  let t = 1000
+  const m = mockCloud()
+  const c = new CloudAuth({ url: 'u', key: 'k', fetch: m.fetch, store: memTok(), now: () => t })
+  for (let i = 0; i < CLOUD_FAILS; i++) assert.equal((await c.login('ravi_01', 'wrong')).r, 'bad')
+  assert.equal((await c.login('ravi_01', 'goodpass1')).r, 'wait')
+  t += CLOUD_LOCK + 1
+  assert.equal((await c.login('ravi_01', 'goodpass1')).r, 'ok')
+})
+
+test('cloud login: no internet is reported as offline, never as a wrong password', async () => {
+  const c = new CloudAuth({ url: 'u', key: 'k', fetch: mockCloud({ offline: true }).fetch, store: memTok() })
+  assert.equal((await c.login('ravi_01', 'goodpass1')).r, 'offline')
+  assert.equal(await c.resume(), 'none')
+})
+
+test('cloud resume: remembered session signs in without a password; revoked one is forgotten', async () => {
+  const m = mockCloud()
+  const tok = memTok()
+  await new CloudAuth({ url: 'u', key: 'k', fetch: m.fetch, store: tok }).login('ravi_01', 'goodpass1')
+  const c2 = new CloudAuth({ url: 'u', key: 'k', fetch: m.fetch, store: tok })
+  assert.equal(await c2.resume(), 'ok')
+  assert.equal(c2.isActive(), true)
+  tok.save('revoked-token')
+  const c3 = new CloudAuth({ url: 'u', key: 'k', fetch: m.fetch, store: tok })
+  assert.equal(await c3.resume(), 'none')
+  assert.equal(tok.peek(), null)
+})
+
+test('cloud: owner suspends a teacher -> next refresh shows suspended', async () => {
+  const m = mockCloud()
+  const c = new CloudAuth({ url: 'u', key: 'k', fetch: m.fetch, store: memTok() })
+  await c.login('ravi_01', 'goodpass1')
+  m.setStatus('suspended')
+  const a = await c.refreshAccess()
+  assert.equal(typeof a === 'object' && a.status, 'suspended')
+  assert.equal(c.isActive(), false)
+})
+
+test('cloud change password: old one verified, short new one refused, new one works after', async () => {
+  const m = mockCloud()
+  const tok = memTok()
+  const c = new CloudAuth({ url: 'u', key: 'k', fetch: m.fetch, store: tok })
+  assert.equal((await c.changePassword('ravi_01', 'goodpass1', 'abc')).r, 'short')
+  assert.equal((await c.changePassword('ravi_01', 'WRONG', 'newpass99')).r, 'bad')
+  assert.equal((await c.changePassword('ravi_01', 'goodpass1', 'newpass99')).r, 'ok')
+  assert.equal(c.current(), null) // signed out, must log in again
+  assert.equal(tok.peek(), null)
+  assert.equal((await c.login('ravi_01', 'goodpass1')).r, 'bad')
+  assert.equal((await c.login('ravi_01', 'newpass99')).r, 'ok')
+})
+
+/* ---- licence: expiry, suspension, offline grace, clock tricks ---- */
+function fakeCloud(first: any) {
+  let cur: any = null
+  const st = { next: first as any }
+  return {
+    st,
+    set: (a: any) => (cur = a),
+    c: {
+      current: () => cur,
+      login: async () => {
+        cur = st.next
+        return { r: 'ok', wait: 0, access: cur }
+      },
+      refreshAccess: async () => {
+        if (st.next === 'offline' || st.next === 'signedout') {
+          if (st.next === 'signedout') cur = null
+          return st.next
+        }
+        cur = st.next
+        return cur
+      },
+      logout: () => (cur = null)
+    }
+  }
+}
+const acc = (o: any = {}) => ({ username: 'ravi', displayName: 'ravi', role: 'teacher', status: 'active', expiresAt: null, serverTime: new Date(1_000_000_000_000).toISOString(), ...o })
+const clk = () => {
+  const k = { m: 0, w: 1_000_000_000_000 }
+  return { k, clock: { mono: () => k.m, wall: () => k.w }, adv: (ms: number) => ((k.m += ms), (k.w += ms)) }
+}
+
+test('licence: active allows, suspended on next check locks, reactivated unlocks', async () => {
+  const f = fakeCloud(acc())
+  const t = clk()
+  const L = new Licence(f.c, t.clock)
+  await L.login('ravi', 'x')
+  assert.equal(L.allowed(), true)
+  f.st.next = acc({ status: 'suspended' })
+  await L.tick()
+  assert.equal(L.allowed(), false)
+  assert.equal(L.lockReason(), 'suspended')
+  f.st.next = acc({ status: 'active' })
+  await L.tick()
+  assert.equal(L.allowed(), true)
+})
+
+test('licence: offline works for 24h, then locks; coming back online resets it', async () => {
+  const f = fakeCloud(acc())
+  const t = clk()
+  const L = new Licence(f.c, t.clock)
+  await L.login('ravi', 'x')
+  f.st.next = 'offline'
+  t.adv(GRACE_MS - 3600_000)
+  await L.tick()
+  assert.equal(L.allowed(), true)
+  assert.equal(L.info().offlineHoursLeft, 1)
+  t.adv(2 * 3600_000)
+  assert.equal(L.allowed(), false)
+  assert.equal(L.lockReason(), 'offline')
+  f.set(acc())
+  f.st.next = acc()
+  await L.tick()
+  assert.equal(L.allowed(), true)
+  assert.equal(L.info().offlineHoursLeft, null)
+})
+
+test('licence: setting the computer clock back does not extend offline access', async () => {
+  const f = fakeCloud(acc())
+  const t = clk()
+  const L = new Licence(f.c, t.clock)
+  await L.login('ravi', 'x')
+  f.st.next = 'offline'
+  await L.tick()
+  t.k.m += GRACE_MS + 1000 // real time passes (monotonic clock)
+  t.k.w -= 10 * 86400_000 // teacher sets the wall clock back
+  assert.equal(L.allowed(), false)
+})
+
+test('licence: expiry date is enforced even offline, using server time + elapsed', async () => {
+  const exp = new Date(1_000_000_000_000 + 2 * 3600_000).toISOString()
+  const f = fakeCloud(acc({ expiresAt: exp }))
+  const t = clk()
+  const L = new Licence(f.c, t.clock)
+  await L.login('ravi', 'x')
+  f.st.next = 'offline'
+  await L.tick()
+  t.adv(3600_000)
+  assert.equal(L.allowed(), true)
+  t.adv(2 * 3600_000)
+  assert.equal(L.allowed(), false)
+  assert.equal(L.lockReason(), 'expired')
+})
+
+test('licence: expiry warning only inside the last 7 days; session ended by server', async () => {
+  const soon = new Date(1_000_000_000_000 + 3 * 86400_000 - 1000).toISOString()
+  const far = new Date(1_000_000_000_000 + 30 * 86400_000).toISOString()
+  const t = clk()
+  const a = new Licence(fakeCloud(acc({ expiresAt: soon })).c, t.clock)
+  await a.login('r', 'x')
+  assert.equal(a.info().daysLeft, 3)
+  const b = new Licence(fakeCloud(acc({ expiresAt: far })).c, t.clock)
+  await b.login('r', 'x')
+  assert.equal(b.info().daysLeft, null)
+  const f = fakeCloud(acc())
+  const L = new Licence(f.c, t.clock)
+  await L.login('r', 'x')
+  f.st.next = 'signedout'
+  await L.tick()
+  assert.equal(L.allowed(), false)
+  assert.equal(L.lockReason(), 'ended')
+})
+
+test('cloud: server rejecting the session (401) signs out instead of using offline grace', async () => {
+  const base = mockCloud()
+  const c = new CloudAuth({ url: 'u', key: 'k', store: memTok(), fetch: base.fetch })
+  await c.login('ravi_01', 'goodpass1')
+  const c2 = new CloudAuth({ url: 'u', key: 'k', store: memTok(), fetch: (async (u: string, i: any) => (u.endsWith('/rpc/get_my_access') ? { ok: false, status: 401, json: async () => ({}) } : base.fetch(u, i))) as any })
+  await c2.login('ravi_01', 'goodpass1').catch(() => {})
+  assert.equal(await c2.refreshAccess(), 'signedout')
+  assert.equal(c2.current(), null)
+})
+
+/* ---- admin edge function against a mock Supabase ---- */
+function mockAdmin(opts: { owner?: boolean } = {}) {
+  const calls: { url: string; method: string; headers: any; body: any }[] = []
+  const users = new Map<string, { id: string; role: string }>([['boss', { id: 'id-boss', role: 'owner' }], ['ravi_01', { id: 'id-ravi', role: 'teacher' }]])
+  const r = (code: number, v: any) => ({ ok: code < 300, status: code, json: async () => v })
+  const f = async (url: string, init: any = {}) => {
+    const body = init.body ? JSON.parse(init.body) : null
+    calls.push({ url, method: init.method ?? 'GET', headers: init.headers, body })
+    if (url.endsWith('/rpc/is_owner')) return r(200, opts.owner !== false)
+    if (url.endsWith('/auth/v1/user')) return r(200, { email: 'boss@pollverse.example' })
+    if (url.endsWith('/auth/v1/admin/users') && init.method === 'POST') {
+      const u = body.email.split('@')[0]
+      if (users.has(u)) return r(422, { error_code: 'email_exists' })
+      users.set(u, { id: 'id-' + u, role: 'teacher' })
+      return r(200, { id: 'id-' + u })
+    }
+    const m = /profiles\?username=eq\.([a-z0-9_]+)/.exec(url)
+    if (m) return r(200, users.has(m[1]) ? [users.get(m[1])] : [])
+    return r(200, {})
+  }
+  return { f: f as any, calls }
+}
+const ENV = { url: 'https://x.supabase.co', serviceKey: 'SERVICE-SECRET', fallbackApiKey: 'ANON' }
+const call = (b: any, h: Partial<{ authorization: string; method: string }> = {}) => ({ method: 'POST', authorization: 'Bearer owner-jwt', apikey: 'PUB', body: b, ...h })
+
+test('admin fn: not signed in / not owner / wrong method are refused before anything happens', async () => {
+  const m = mockAdmin({ owner: false })
+  assert.equal((await adminHandle(call({ action: 'create' }, { authorization: '' }), ENV, m.f)).status, 401)
+  assert.equal((await adminHandle(call({ action: 'create', username: 'abc_1', password: 'longenough1' }), ENV, m.f)).status, 403)
+  assert.equal((await adminHandle(call({}, { method: 'GET' }), ENV, mockAdmin().f)).status, 405)
+  assert.ok(!m.calls.some((c) => c.url.includes('/admin/users')), 'no admin call was made')
+})
+
+test('admin fn: owner creates accounts (active for N days), duplicates and bad input rejected', async () => {
+  const m = mockAdmin()
+  const t = Date.UTC(2026, 0, 1)
+  const r = await adminHandle(call({ action: 'create_many', accounts: [{ username: 'Asha_1', password: 'password123', days: 30 }, { username: 'ravi_01', password: 'password123' }, { username: 'a b', password: 'password123' }, { username: 'meena', password: 'short' }] }), ENV, m.f, () => t)
+  assert.deepEqual(r.body.results.map((x: any) => x.ok ? 'ok' : x.error), ['ok', 'exists', 'bad_username', 'bad_password'])
+  const patch = m.calls.find((c) => c.method === 'PATCH')!
+  assert.equal(patch.body.status, 'active')
+  assert.equal(patch.body.expires_at, new Date(t + 30 * 86400_000).toISOString())
+  const create = m.calls.find((c) => c.url.endsWith('/admin/users'))!
+  assert.equal(create.body.email, 'asha_1@pollverse.example')
+  assert.equal(create.body.email_confirm, true)
+  assert.equal(create.headers.Authorization, 'Bearer SERVICE-SECRET')
+  assert.ok(m.calls.some((c) => c.url.endsWith('/rest/v1/audit_log') && c.body.action === 'create_account' && c.body.actor_username === 'boss'))
+})
+
+test('admin fn: reset password and delete work for teachers, never for owners', async () => {
+  const m = mockAdmin()
+  assert.equal((await adminHandle(call({ action: 'reset_password', username: 'ravi_01', password: 'brandnew99' }), ENV, m.f)).status, 200)
+  assert.equal(m.calls.find((c) => c.method === 'PUT')!.body.password, 'brandnew99')
+  assert.equal((await adminHandle(call({ action: 'reset_password', username: 'boss', password: 'brandnew99' }), ENV, m.f)).status, 403)
+  assert.equal((await adminHandle(call({ action: 'delete', username: 'boss' }), ENV, m.f)).status, 403)
+  assert.equal((await adminHandle(call({ action: 'delete', username: 'nobody' }), ENV, m.f)).status, 404)
+  assert.equal((await adminHandle(call({ action: 'reset_password', username: 'ravi_01', password: 'short' }), ENV, m.f)).status, 400)
+  assert.equal((await adminHandle(call({ action: 'delete', username: 'ravi_01' }), ENV, m.f)).status, 200)
+  assert.ok(m.calls.some((c) => c.method === 'DELETE' && c.url.endsWith('/admin/users/id-ravi')))
+})
+
+test('cloud login: spaces/tabs copied along with a password are ignored; blank password is refused', async () => {
+  const c = new CloudAuth({ url: 'u', key: 'k', fetch: mockCloud().fetch, store: memTok() })
+  assert.equal((await c.login('ravi_01', '   goodpass1 \t')).r, 'ok')
+  assert.equal((await c.login('ravi_01', '    ')).r, 'badname')
+})

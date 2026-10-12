@@ -1,0 +1,176 @@
+import { useEffect, useRef, useState } from 'react'
+import type { KeyboardEvent } from 'react'
+import logo from './logo.png'
+
+type View = 'login' | 'change'
+
+const Eye = ({ off }: { off: boolean }) => (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+    <circle cx="12" cy="12" r="3" />
+    {off && <path d="M4 4l16 16" />}
+  </svg>
+)
+
+const STATUS_MSG: Record<string, string> = {
+  pending: 'Your Account Is Awaiting Activation. Please Contact The Admin.',
+  suspended: 'Your Account Is Suspended. Please Contact The Admin.',
+  expired: 'Your Subscription Has Expired. Please Contact The Admin To Renew.',
+  none: 'No Account Found. Please Contact The Admin.',
+  ended: 'Your Session Has Ended. Please Sign In Again.',
+  offline: 'Internet Was Off For Too Long. Please Connect And Sign In Again.'
+}
+const ERR_MSG: Record<string, string> = {
+  bad: 'Incorrect Username Or Password. Please Try Again.',
+  badname: 'Enter Your Username And Password.',
+  offline: 'No Internet Connection. Please Check And Try Again.',
+  error: 'Something Went Wrong. Please Try Again.'
+}
+
+/** Sign-in screen shown every time the app opens (until the server confirms an active account). */
+export default function Lock({ wait, busy, status, lastUser }: { wait: number; busy: boolean; status: string; lastUser: string }) {
+  const [view, setView] = useState<View>('login')
+  const [user, setUser] = useState(lastUser)
+  const [pw, setPw] = useState('')
+  const [cur, setCur] = useState('')
+  const [nw, setNw] = useState('')
+  const [nw2, setNw2] = useState('')
+  const [show, setShow] = useState(false)
+  const [working, setWorking] = useState(false)
+  const [msg, setMsg] = useState<{ t: string; ok?: boolean } | null>(null)
+  const [pause, setPause] = useState(wait)
+  const [shake, setShake] = useState(0)
+  const first = useRef<HTMLInputElement>(null)
+  const pwRef = useRef<HTMLInputElement>(null)
+
+  // username is pre-filled (still editable): go straight to the password box
+  useEffect(() => {
+    if (view === 'login' && user) pwRef.current?.focus()
+    else first.current?.focus()
+  }, [view, busy])
+  useEffect(() => {
+    if (lastUser && !user) setUser(lastUser)
+  }, [lastUser])
+  useEffect(() => {
+    if (pause <= 0) return
+    const t = setInterval(() => setPause((p) => Math.max(0, p - 1)), 1000)
+    return () => clearInterval(t)
+  }, [pause > 0])
+
+  const fail = (t: string) => {
+    setMsg({ t })
+    setShake((n) => n + 1)
+  }
+  const paused = (w: number) => {
+    setPause(w)
+    fail(`Too Many Attempts. Try Again In ${w}s.`)
+  }
+  const note = status && STATUS_MSG[status] ? STATUS_MSG[status] : ''
+
+  const login = async () => {
+    if (!user || !pw || pause > 0 || working) return
+    setWorking(true)
+    try {
+      const { r, wait: w, status: st } = await window.api.login(user, pw)
+      if (r === 'wait') return paused(w)
+      if (r === 'bad') {
+        setPw('')
+        return w > 0 ? paused(w) : fail(ERR_MSG.bad)
+      }
+      if (r === 'ok') {
+        setPw('')
+        if (st === 'active') return // the app replaces this screen by itself
+        return fail(STATUS_MSG[st] ?? STATUS_MSG.none)
+      }
+      fail(ERR_MSG[r] ?? ERR_MSG.error)
+    } finally {
+      setWorking(false)
+    }
+  }
+
+  const save = async () => {
+    if (pause > 0 || working) return
+    if (!user || !cur) return fail('Enter Your Username And Old Password.')
+    if (nw.length < 8) return fail('New Password Needs At Least 8 Characters.')
+    if (nw !== nw2) return fail('The Two New Passwords Do Not Match.')
+    setWorking(true)
+    try {
+      const { r, wait: w } = await window.api.changePassword(user, cur, nw)
+      if (r === 'wait') return paused(w)
+      if (r === 'bad') return w > 0 ? paused(w) : fail('Username Or Old Password Is Incorrect.')
+      if (r === 'short') return fail('New Password Is Not Accepted. Use 8+ Characters.')
+      if (r !== 'ok') return fail(ERR_MSG[r] ?? ERR_MSG.error)
+      setCur('')
+      setNw('')
+      setNw2('')
+      setPw('')
+      setView('login')
+      setMsg({ t: 'Password Updated. Sign In With The New Password.', ok: true })
+    } finally {
+      setWorking(false)
+    }
+  }
+
+  const key = (fn: () => void) => (e: KeyboardEvent) => e.key === 'Enter' && fn()
+  const type = show ? 'text' : 'password'
+  const line = pause > 0 ? `Too Many Attempts. Try Again In ${pause}s.` : msg?.t ?? note
+
+  return (
+    <div className="app lock">
+      <header className="title">
+        <img className="logo" src={logo} alt="" />
+        <span className="name">Unacademy YT Poll</span>
+        <button className="wbtn" title="Close" onClick={() => window.api.close()}>✕</button>
+      </header>
+
+      <div className="lockbody">
+        <div className="lockicon">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <rect x="4.5" y="10.5" width="15" height="10" rx="2.6" />
+            <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" />
+            <circle cx="12" cy="15.5" r="1.3" fill="currentColor" />
+          </svg>
+        </div>
+
+        {busy ? (
+          <>
+            <div className="lockh">Checking Your Session</div>
+            <div className="lockp">Please Wait A Moment…</div>
+          </>
+        ) : view === 'login' ? (
+          <>
+            <div className="lockh">Welcome Back</div>
+            <div className="lockp">Sign In To Continue</div>
+            <div className={'pwcol' + (shake ? ' shake' : '')} key={shake}>
+              <input ref={first} className="pwin" type="text" placeholder="Username" value={user} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(e) => setUser(e.target.value)} onKeyDown={key(login)} />
+              <div className="pwrow">
+                <input ref={pwRef} className="pwin" type={type} placeholder="Password" value={pw} autoComplete="off" onChange={(e) => setPw(e.target.value)} onKeyDown={key(login)} />
+                <button className="eye" title={show ? 'Hide' : 'Show'} onClick={() => setShow((v) => !v)}><Eye off={show} /></button>
+              </div>
+            </div>
+            <div className={'lockmsg' + (msg?.ok ? ' ok' : '')}>{line}</div>
+            <button className="btn go lockgo" disabled={!user || !pw || pause > 0 || working} onClick={login}>{working ? 'Signing In…' : 'Sign In'}</button>
+            <button className="linkbtn" onClick={() => { setMsg(null); setView('change') }}>Change Password</button>
+          </>
+        ) : (
+          <>
+            <div className="lockh">Change Password</div>
+            <div className="lockp">Forgot Your Password? Please Contact The Admin To Reset It.</div>
+            <div className={'pwcol' + (shake ? ' shake' : '')} key={shake}>
+              <input ref={first} className="pwin" type="text" placeholder="Username" value={user} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(e) => setUser(e.target.value)} />
+              <input className="pwin" type={type} placeholder="Old Password" value={cur} autoComplete="off" onChange={(e) => setCur(e.target.value)} />
+              <input className="pwin" type={type} placeholder="New Password (8+ Characters)" value={nw} autoComplete="off" onChange={(e) => setNw(e.target.value)} />
+              <div className="pwrow">
+                <input className="pwin" type={type} placeholder="Confirm New Password" value={nw2} autoComplete="off" onChange={(e) => setNw2(e.target.value)} onKeyDown={key(save)} />
+                <button className="eye" title={show ? 'Hide' : 'Show'} onClick={() => setShow((v) => !v)}><Eye off={show} /></button>
+              </div>
+            </div>
+            <div className="lockmsg">{pause > 0 ? `Too Many Attempts. Try Again In ${pause}s.` : msg?.t ?? ''}</div>
+            <button className="btn go lockgo" disabled={pause > 0 || working} onClick={save}>{working ? 'Saving…' : 'Save New Password'}</button>
+            <button className="linkbtn" onClick={() => { setMsg(null); setView('login') }}>Back</button>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

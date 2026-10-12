@@ -1,0 +1,465 @@
+import { useEffect, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
+import logo from './logo.png'
+import Lock from './Lock'
+import { ModeIcon, Trophy, Medal, Crown } from './Icons'
+
+type Mode = 'single' | 'multi' | 'tf' | 'int'
+type Bar = { key: string; label: string; count: number; pct: number; right: boolean }
+type S = {
+  status: { state: string; message?: string; reason?: string }
+  health?: 'ok' | 'unreadable' | 'quiet'
+  locked?: boolean
+  lockWait?: number
+  lockBusy?: boolean
+  lockUser?: string
+  user?: string
+  acc?: { user: string; daysLeft: number | null; offlineHoursLeft: number | null }
+  lockStatus?: string
+  mode: Mode | null
+  maximized: boolean
+  phase: 'idle' | 'running' | 'closed' | 'revealed'
+  correct: string | null
+  correctLabel: string | null
+  endsAt: number
+  total: number
+  bars: Bar[]
+  board: { rank: number; name: string; secs: number }[]
+  correctCount: number
+  overall: { polls: number; board: { rank: number; name: string; correct: number; polls: number; secs: number }[] }
+  chat: { received: number; duplicates: number; reconnects: number }
+}
+const OPTS = ['A', 'B', 'C', 'D']
+const DURS = [30, 45, 60, 90]
+
+const MODES: { id: Mode; title: string; sub: string; hint: string; ex: string }[] = [
+  { id: 'single', title: 'MCQ · Single Correct', sub: 'One Right Option: A, B, C Or D', hint: 'Type A, B, C Or D', ex: 'Example: b · BBB · option b' },
+  { id: 'multi', title: 'MCQ · Multiple Correct', sub: 'More Than One Right Option', hint: 'Type Every Right Option', ex: 'Example: AC · A+C · a and c' },
+  { id: 'tf', title: 'True / False', sub: 'Statement Is True Or False', hint: 'Type True Or False', ex: 'Example: T · true · FALSE · f' },
+  { id: 'int', title: 'Integer Answer', sub: 'A Whole-Number Answer', hint: 'Type A Whole Number', ex: 'Example: 12 · -5 · x = 7' }
+]
+
+/** Capitalise the first letter of every word (student names are never passed through this). */
+const tc = (t: string) => t.replace(/(^|[\s(\-–·/])([a-z])/g, (_m, p, c) => p + c.toUpperCase())
+
+const statusText = (s: S['status'], health?: string) =>
+  health === 'unreadable'
+    ? '⚠ Chat Not Readable — Update Needed'
+    : health === 'quiet' && s.state === 'connected'
+    ? '⚠ Connected, But No Chat Messages Yet'
+    : tc(
+    ({
+      idle: 'Not connected',
+      connecting: 'Connecting to live chat…',
+      connected: 'Live chat connected ✓',
+      reconnecting: 'Reconnecting…',
+      ended: 'Stream ended / chat closed',
+      error: s.message || 'Error'
+    } as Record<string, string>)[s.state] ?? s.state
+  )
+
+export default function App() {
+  const [s, setS] = useState<S | null>(null)
+  const [url, setUrl] = useState('')
+  const [dur, setDur] = useState(60)
+  const [custom, setCustom] = useState('')
+  const [left, setLeft] = useState(0)
+  const [showLink, setShowLink] = useState(true)
+  const [big, setBig] = useState(false)
+  const [view, setView] = useState<'poll' | 'overall'>('poll')
+  const [confirmReset, setConfirmReset] = useState(false)
+  const [signOutAsk, setSignOutAsk] = useState(false)
+  const [closeLeft, setCloseLeft] = useState<number | null>(null)
+  const closeAt = useRef(0)
+  const [celeb, setCeleb] = useState<{ name: string; correct: number; secs: number } | null>(null)
+  const [picked, setPicked] = useState<string[]>([])
+  const [intAns, setIntAns] = useState('')
+  const gripOn = useRef(false)
+  // Close confirmation: counts down and closes by itself unless the teacher taps Cancel.
+  useEffect(() => {
+    if (closeLeft === null) return
+    const tick = () => {
+      const l = Math.ceil((closeAt.current - Date.now()) / 1000)
+      if (l <= 0) window.api.close()
+      else setCloseLeft(l)
+    }
+    const t = setInterval(tick, 200)
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && setCloseLeft(null)
+    window.addEventListener('keydown', key)
+    return () => {
+      clearInterval(t)
+      window.removeEventListener('keydown', key)
+    }
+  }, [closeLeft === null])
+  const gripPos = useRef<{ x: number; y: number } | null>(null)
+  const gripRaf = useRef(0)
+
+  useEffect(() => {
+    window.api.state().then(setS)
+    return window.api.onState(setS)
+  }, [])
+  useEffect(() => {
+    if (!s) return
+    if (s.phase === 'running') {
+      setShowLink(false)
+      setView('poll')
+    }
+    if (s.phase === 'revealed') setBig(true)
+    if (s.phase === 'idle') setBig(false)
+    if (s.phase !== 'closed') {
+      setPicked([])
+      setIntAns('')
+    }
+  }, [s?.phase])
+  useEffect(() => {
+    if (s?.phase !== 'running') return setLeft(0)
+    const t = setInterval(() => setLeft(Math.max(0, Math.ceil((s.endsAt - Date.now()) / 1000))), 250)
+    setLeft(Math.max(0, Math.ceil((s.endsAt - Date.now()) / 1000)))
+    return () => clearInterval(t)
+  }, [s?.phase, s?.endsAt])
+
+  if (!s) return null
+  if (s.locked) return <Lock wait={s.lockWait ?? 0} busy={!!s.lockBusy} status={s.lockStatus ?? ''} lastUser={s.lockUser ?? ''} />
+  const connected = s.status.state === 'connected'
+  const busy = s.status.state === 'connecting' || s.status.state === 'reconnecting'
+  const seconds = custom ? Math.max(5, Math.min(600, parseInt(custom) || 60)) : dur
+  const dot = connected && s.health && s.health !== 'ok' ? (s.health === 'unreadable' ? 'bad' : 'warn') : connected ? 'ok' : busy ? 'warn' : s.status.state === 'error' ? 'bad' : 'off'
+  const max = Math.max(1, ...s.bars.map((b) => b.count))
+  const info = MODES.find((m) => m.id === s.mode)
+  const home = s.mode === null
+  const intOk = /^[+\-\u2212]?\d{1,9}$/.test(intAns.trim())
+
+  return (
+    <div className={'app' + (big ? ' big' : '')}>
+      <header className="title">
+        <img className="logo" src={logo} alt="" />
+        <span className="name">Unacademy YT Poll</span>
+        <button className={'dotbtn ' + dot} title="Chat Status" onClick={() => setShowLink((v) => !v)}>
+          <i /> <b>{showLink ? '▴' : '▾'}</b>
+        </button>
+        <button className="wbtn" title="Collapse To Floating Icon" onClick={() => window.api.collapse()}>–</button>
+        <button className="wbtn" title={s.maximized ? 'Restore Size' : 'Maximize'} onClick={() => window.api.maxToggle()}>
+          {s.maximized ? (
+            <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><rect x="1.5" y="4.5" width="8" height="8" rx="1.5" /><path d="M4.5 4.5v-2a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2" /></svg>
+          ) : (
+            <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><rect x="1.8" y="1.8" width="10.4" height="10.4" rx="2" /></svg>
+          )}
+        </button>
+        <button className="wbtn" title="Close" onClick={() => { closeAt.current = Date.now() + CLOSE_SECS * 1000; setCloseLeft(CLOSE_SECS) }}>✕</button>
+      </header>
+
+      {s.acc && (s.acc.offlineHoursLeft !== null || s.acc.daysLeft !== null) && (
+        <div className={'accbar' + (s.acc.offlineHoursLeft !== null ? ' warn' : '')}>
+          {s.acc.offlineHoursLeft !== null
+            ? `No Internet — Access Stays On For About ${s.acc.offlineHoursLeft}h More`
+            : s.acc.daysLeft === 0
+              ? 'Your Subscription Ends Today. Please Contact The Admin To Renew.'
+              : `Your Subscription Ends In ${s.acc.daysLeft} Day${s.acc.daysLeft === 1 ? '' : 's'}. Please Contact The Admin To Renew.`}
+        </div>
+      )}
+
+      {showLink && (
+        <section className="link">
+          <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste YouTube Live Link Here" spellCheck={false} />
+          {connected || busy ? (
+            <button className="btn" onClick={() => window.api.watchStop()}>Disconnect</button>
+          ) : (
+            <button className="btn primary" disabled={!url.trim()} onClick={() => window.api.watchStart(url)}>Connect</button>
+          )}
+          <div className={'msg ' + dot}>{statusText(s.status, s.health)}</div>
+          <div className="who">
+            <span>Signed In As <b>{s.user}</b></span>
+            <button className={'linkbtn' + (signOutAsk ? ' danger' : '')} disabled={s.phase === 'running'} onClick={() => { if (!signOutAsk) { setSignOutAsk(true); setTimeout(() => setSignOutAsk(false), 4000) } else window.api.logout() }}>
+              {signOutAsk ? 'Tap Again To Sign Out' : 'Sign Out'}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {!home && info && view !== 'overall' && (
+        <div className="modebar">
+          <button className="chip" disabled={s.phase === 'running'} title="Change Poll Type" onClick={() => { setView('poll'); window.api.setMode(null) }}>‹ Poll Types</button>
+          <span className="modename"><span className={'modeico a-' + info.id}><ModeIcon id={info.id} size={15} /></span>{info.title}</span>
+          <span className="spacer" />
+          {s.overall.polls > 0 && s.phase !== 'running' && (
+            <button className={'chip trophy' + (view === 'overall' ? ' on' : '')} onClick={() => { setView(view === 'overall' ? 'poll' : 'overall'); setConfirmReset(false) }}>
+              <Trophy size={14} /> Overall ({s.overall.polls})
+            </button>
+          )}
+        </div>
+      )}
+
+      {!home && view !== 'overall' && (
+      <section className="chips">
+        <span className="chiplabel">Timer</span>
+        {DURS.map((d) => (
+          <button key={d} className={'chip' + (!custom && dur === d ? ' on' : '')} disabled={s.phase === 'running'} onClick={() => { setDur(d); setCustom('') }}>
+            {d}s
+          </button>
+        ))}
+        <input className="chip custom" inputMode="numeric" placeholder="Custom Sec" title="Type Your Own Seconds" value={custom} disabled={s.phase === 'running'} onChange={(e) => setCustom(e.target.value.replace(/\D/g, '').slice(0, 3))} />
+      </section>
+      )}
+
+      {view === 'overall' && s.phase !== 'running' ? (
+        <section className="panel overall">
+          <div className="oh">
+            <div>
+              <div className="otitle"><Trophy size={22} /> Overall Champions</div>
+              <div className="osub">After {s.overall.polls} {s.overall.polls === 1 ? 'Poll' : 'Polls'} · 1 Point Per Correct Answer</div>
+            </div>
+            <button className="arrow" title="Back To Poll" onClick={() => setView('poll')}>✕</button>
+          </div>
+          {s.overall.board.length > 0 && <div className="colhead"><span>Rank</span><span>Student</span><span>Score · Time</span></div>}
+          {s.overall.board.length === 0 ? (
+            <div className="empty">
+              <div className="emptyicon"><Trophy size={46} /></div>
+              <div className="emptyh">Leaderboard Awaits Its First Champion</div>
+              <div className="emptyp">Scores Appear Here Once You Reveal The Answer Of A Poll.</div>
+            </div>
+          ) : null}
+          <ol className="obody">
+            {s.overall.board.map((r) => (
+              <li key={r.rank} className={'r' + r.rank + (r.rank === 1 ? ' tap' : '')} title={r.rank === 1 ? 'Tap To Celebrate' : undefined} onClick={r.rank === 1 ? () => setCeleb({ name: r.name, correct: r.correct, secs: r.secs }) : undefined}>
+                <b>{r.rank <= 3 ? <Medal rank={r.rank as 1 | 2 | 3} size={r.rank === 1 ? 38 : 34} /> : r.rank}</b>
+                <span className="who">{r.rank === 1 && <Crown size={17} />}<span className="nm">{r.name}</span></span>
+                <em>{r.correct}/{s.overall.polls} · {r.secs.toFixed(1)}s</em>
+              </li>
+            ))}
+          </ol>
+          <button className="btn resetbtn" onClick={() => { if (confirmReset) { window.api.sessionReset(); setView('poll'); setConfirmReset(false) } else setConfirmReset(true) }}>
+            {confirmReset ? 'Tap Again To Clear All Scores' : 'Reset Class Scores'}
+          </button>
+        </section>
+      ) : home ? (
+      <section className="panel home">
+        <div className="homerow">
+          <div className="homehead">Choose A Poll Type</div>
+          {s.overall.polls > 0 && s.phase !== 'running' && (
+            <button className={'chip trophy' + (view === 'overall' ? ' on' : '')} onClick={() => { setView(view === 'overall' ? 'poll' : 'overall'); setConfirmReset(false) }}>
+              <Trophy size={14} /> Overall ({s.overall.polls})
+            </button>
+          )}
+        </div>
+        <div className="cards">
+          {MODES.map((m) => (
+            <button key={m.id} className={'card a-' + m.id} onClick={() => window.api.setMode(m.id)}>
+              <span className="plate"><ModeIcon id={m.id} size={30} /></span>
+              <span className="ctitle">{m.title}</span>
+              <span className="csub">{m.sub}</span>
+            </button>
+          ))}
+        </div>
+        <div className="homenote">{connected && s.health === 'unreadable' ? 'Chat Cannot Be Read Right Now, So Poll Results May Stay Empty.' : connected ? 'Live Chat Is Connected. Pick A Poll Type To Begin.' : 'Paste The Live Link Above And Press Connect, Then Pick A Poll Type.'}</div>
+      </section>
+      ) : (
+      <section className="panel">
+        <div className="countrow">
+          <span />
+          <div className="count">
+            <span>{s.total} {s.total === 1 ? 'Participant' : 'Participants'}</span>
+            <small>{info?.hint}</small>
+            <small className="ex">{info?.ex}</small>
+          </div>
+          <div className="clock">{s.phase === 'running' ? left + 's' : s.phase === 'idle' ? '' : 'Closed'}</div>
+        </div>
+        {s.mode === 'int' && s.bars.length > 0 && <div className="subcap">Most Common Answers</div>}
+        {s.bars.map((b) => (
+          <div key={b.key} className={'opt k-' + (/^[A-D]$/.test(b.key) ? b.key : b.key === 'TRUE' ? 'T' : b.key === 'FALSE' ? 'F' : 'n') + (b.right ? ' right' : '') + (s.correct && !b.right ? ' dim' : '')}>
+            <span className={'letter' + (b.label.length > 2 ? ' wide' : '')}>{b.label}</span>
+            <div className="track"><div className="fill" style={{ width: (b.count / max) * 100 + '%' }} /></div>
+            <span className="pct">{b.pct}%</span>
+          </div>
+        ))}
+        {s.mode === 'int' && s.bars.length === 0 && <div className="waiting">Waiting For Numeric Answers…</div>}
+
+        {s.phase === 'closed' && s.mode === 'single' && (
+          <div className="pick">
+            <div>Select The Correct Option</div>
+            <div className="row">{OPTS.map((o) => <button key={o} className="btn big" onClick={() => window.api.pollReveal(o)}>{o}</button>)}</div>
+          </div>
+        )}
+        {s.phase === 'closed' && s.mode === 'multi' && (
+          <div className="pick">
+            <div>Select All Correct Options</div>
+            <div className="row">
+              {OPTS.map((o) => (
+                <button key={o} className={'btn big tog' + (picked.includes(o) ? ' sel' : '')} onClick={() => setPicked((p) => (p.includes(o) ? p.filter((x) => x !== o) : [...p, o]))}>{o}</button>
+              ))}
+            </div>
+            <button className="btn go" disabled={picked.length === 0} onClick={() => window.api.pollReveal([...picked].sort().join(','))}>
+              Reveal {picked.length ? [...picked].sort().join(' + ') : 'Answer'}
+            </button>
+          </div>
+        )}
+        {s.phase === 'closed' && s.mode === 'tf' && (
+          <div className="pick">
+            <div>Is The Statement…</div>
+            <div className="row">
+              <button className="btn big tf true" onClick={() => window.api.pollReveal('TRUE')}>True</button>
+              <button className="btn big tf false" onClick={() => window.api.pollReveal('FALSE')}>False</button>
+            </div>
+          </div>
+        )}
+        {s.phase === 'closed' && s.mode === 'int' && (
+          <div className="pick">
+            <div>Enter The Correct Integer</div>
+            <div className="row">
+              <input className="intin" inputMode="numeric" placeholder="E.G. 42 Or -7" value={intAns} onChange={(e) => setIntAns(e.target.value.slice(0, 11))} onKeyDown={(e) => { if (e.key === 'Enter' && intOk) window.api.pollReveal(intAns.trim()) }} />
+              <button className="btn go" disabled={!intOk} onClick={() => window.api.pollReveal(intAns.trim())}>Reveal</button>
+            </div>
+          </div>
+        )}
+
+        {s.phase === 'revealed' && (
+          <div className="board">
+            <div className="bh">
+              <span className="bt"><Trophy size={18} /> Top 10 · Correct: {s.correctLabel}</span>
+              <button className="arrow" title="Shrink / Expand" onClick={() => setBig((v) => !v)}>{big ? '▴' : '▾'}</button>
+            </div>
+            <div className="bsub">{s.total} {s.total === 1 ? 'Participant' : 'Participants'} · {s.correctCount} Correct</div>
+            {s.board.length > 0 && <div className="colhead"><span>Rank</span><span>Student</span><span>Time</span></div>}
+            {s.board.length === 0 && (() => {
+              const what = s.mode === 'tf' ? 'True / False' : s.mode === 'int' ? 'Integer' : s.mode === 'multi' ? 'Multiple Correct' : 'Single Correct'
+              const none = s.total === 0
+              return (
+                <div className="empty small">
+                  <div className="emptyh">{none ? 'No Responses Received' : 'No Correct Responses'}</div>
+                  <div className="emptyp">
+                    {none
+                      ? `No Student Answered This ${what} Poll Before It Closed.`
+                      : `${s.total} ${s.total === 1 ? 'Student Answered' : 'Students Answered'}, But None Matched The Correct Answer.`}
+                  </div>
+                </div>
+              )
+            })()}
+            <ol className="blist">
+              {s.board.map((r) => (
+                <li key={r.rank} className={'r' + r.rank}>
+                  <b>{r.rank <= 3 ? <Medal rank={r.rank as 1 | 2 | 3} size={r.rank === 1 ? 38 : 34} /> : r.rank}</b>
+                  <span className="who">{r.rank === 1 && <Crown size={17} />}<span className="nm">{r.name}</span></span>
+                  <em>{r.secs.toFixed(1)}s</em>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </section>
+      )}
+
+      <footer className="actions">
+        <button className="btn go" disabled={!connected || home || s.phase === 'running'} onClick={() => window.api.pollStart(seconds)}>Start Poll</button>
+        <button className="btn stop" disabled={s.phase !== 'running'} onClick={() => window.api.pollEnd()}>End Poll</button>
+        <button className="btn" disabled={home || s.phase === 'idle' || s.phase === 'running'} onClick={() => window.api.pollReset()}>New Poll</button>
+        <button className="btn" title="Save All Answers As A Spreadsheet File (Opens In Excel / Google Sheets)" disabled={s.total === 0 || s.phase === 'running'} onClick={() => window.api.csv()}>Save Results</button>
+      </footer>
+      {!s.maximized && (
+        <div
+          className="grip"
+          title="Drag To Resize"
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId)
+            gripOn.current = true
+            gripPos.current = null
+            window.api.resizeStart(e.screenX, e.screenY)
+          }}
+          onPointerMove={(e) => {
+            if (!gripOn.current) return
+            gripPos.current = { x: e.screenX, y: e.screenY }
+            if (gripRaf.current) return
+            gripRaf.current = requestAnimationFrame(() => {
+              gripRaf.current = 0
+              const p = gripPos.current
+              if (p && gripOn.current) window.api.resizeMove(p.x, p.y)
+            })
+          }}
+          onPointerUp={() => {
+            gripOn.current = false
+            window.api.resizeEnd()
+          }}
+          onPointerCancel={() => {
+            gripOn.current = false
+            window.api.resizeEnd()
+          }}
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M14 5L5 14M14 10l-4 4" /></svg>
+        </div>
+      )}
+      {closeLeft !== null && (
+        <div className="confirm" onClick={() => setCloseLeft(null)}>
+          <div className="cdialog" role="alertdialog" onClick={(e) => e.stopPropagation()}>
+            <div className="cdicon">
+              <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 3v9" /><path d="M6.4 6.6a8 8 0 1 0 11.2 0" /></svg>
+            </div>
+            <div className="cdtitle">{s.phase === 'running' ? 'A Poll Is Still Running' : 'Close Unacademy YT Poll?'}</div>
+            <div className="cdtext">
+              {s.phase === 'running'
+                ? 'Closing Now Will End The Live Poll And Its Answers Will Be Lost.'
+                : s.overall.polls > 0
+                ? `Overall Scores Of ${s.overall.polls} ${s.overall.polls === 1 ? 'Poll' : 'Polls'} Will Be Cleared.`
+                : 'Are You Sure You Want To Close The App?'}
+            </div>
+            <div className="cdtimer">Closing Automatically In <b>{closeLeft}s</b></div>
+            <div className="cdbar"><i style={{ animationDuration: CLOSE_SECS + 's' }} /></div>
+            <div className="cdbtns">
+              <button className="btn cdcancel" onClick={() => setCloseLeft(null)}>Cancel</button>
+              <button className="btn cdclose" onClick={() => window.api.close()}>Close Now</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {celeb && <Celebration who={celeb} polls={s.overall.polls} onClose={() => setCeleb(null)} />}
+    </div>
+  )
+}
+
+const CLOSE_SECS = 10
+const CONFETTI_COLORS = ['#fbbf24', '#f97316', '#ef4444', '#22c55e', '#38bdf8', '#a78bfa', '#f472b6', '#ffffff']
+// built once: every piece gets its own direction, speed and spin, so each blast looks different
+const makeConfetti = () =>
+  Array.from({ length: 90 }, (_, i) => {
+    const left = i % 2 === 0
+    const dir = left ? 1 : -1
+    return {
+      side: left ? 'l' : 'r',
+      dx: dir * (30 + Math.random() * 190),
+      up: 190 + Math.random() * 330,
+      fall: 120 + Math.random() * 260,
+      rot: (Math.random() * 900 - 450) | 0,
+      size: 6 + Math.random() * 7,
+      color: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
+      delay: Math.random() * 0.22,
+      round: Math.random() < 0.3
+    }
+  })
+
+/** Rank-1 celebration: two party poppers blast confetti, then the champion's name appears. Tap anywhere to close. */
+function Celebration({ who, polls, onClose }: { who: { name: string; correct: number; secs: number }; polls: number; onClose: () => void }) {
+  const [bits] = useState(makeConfetti)
+  useEffect(() => {
+    const t = setTimeout(onClose, 12000)
+    return () => clearTimeout(t)
+  }, [])
+  return (
+    <div className="celeb" onClick={onClose}>
+      {bits.map((b, i) => (
+        <i
+          key={i}
+          className={'cf ' + b.side + (b.round ? ' round' : '')}
+          style={{ '--dx': b.dx + 'px', '--up': -b.up + 'px', '--fall': b.fall + 'px', '--rot': b.rot + 'deg', width: b.size, height: b.size * (b.round ? 1 : 1.7), background: b.color, animationDelay: b.delay + 's' } as CSSProperties}
+        />
+      ))}
+      <div className="popper l"><svg width="46" height="46" viewBox="0 0 48 48" aria-hidden><path d="M6 44L18 14l16 16z" fill="#f59e0b"/><path d="M6 44L18 14l5 5z" fill="#fde68a"/><path d="M12 32l10 10M16 24l14 14" stroke="#ef4444" strokeWidth="2.4" strokeLinecap="round"/><circle cx="34" cy="10" r="2.6" fill="#38bdf8"/><circle cx="42" cy="20" r="2.2" fill="#f472b6"/><circle cx="26" cy="6" r="2" fill="#22c55e"/></svg></div>
+      <div className="popper r"><svg width="46" height="46" viewBox="0 0 48 48" aria-hidden><path d="M6 44L18 14l16 16z" fill="#f59e0b"/><path d="M6 44L18 14l5 5z" fill="#fde68a"/><path d="M12 32l10 10M16 24l14 14" stroke="#ef4444" strokeWidth="2.4" strokeLinecap="round"/><circle cx="34" cy="10" r="2.6" fill="#38bdf8"/><circle cx="42" cy="20" r="2.2" fill="#f472b6"/><circle cx="26" cy="6" r="2" fill="#22c55e"/></svg></div>
+      <div className="cbox">
+        <div className="cglow" />
+        <div className="crank">Rank 1</div>
+        <div className="ccrown"><Crown size={46} /></div>
+        <div className="cname">{who.name}</div>
+        <div className="cdesc">Overall Champion</div>
+        <div className="cscore">{who.correct} / {polls} Correct · {who.secs.toFixed(1)}s</div>
+        <div className="chint">Tap Anywhere To Close</div>
+      </div>
+    </div>
+  )
+}

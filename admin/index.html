@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>PollVerse Admin</title>
+<style>
+:root{--bg:#0b1020;--card:#131a30;--line:#26314f;--tx:#e8eefc;--mut:#8fa0c4;--ok:#34d399;--am:#fbbf24;--bad:#f87171;--ac:#22d3ee}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:0}h2{font-size:16px;margin:18px 0 8px}
+.bar{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+input,textarea,select{width:100%;background:#0b1222;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:inherit}
+textarea{min-height:140px;font-family:ui-monospace,Menlo,monospace}
+input:focus,textarea:focus{outline:2px solid #22d3ee55;border-color:var(--ac)}
+button{font:inherit;font-weight:600;border:1px solid var(--line);background:#1b2542;color:var(--tx);border-radius:10px;padding:9px 13px;cursor:pointer}
+button:hover{border-color:var(--ac)}button:disabled{opacity:.5;cursor:not-allowed}
+button.pri{background:linear-gradient(#2dd4bf,#10b981);color:#04130e;border:0}
+button.dng{color:var(--bad)}
+.tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}.tabs button.on{background:var(--ac);color:#03181d;border:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}.stat b{display:block;font-size:22px}.stat span{color:var(--mut);font-size:12px}
+.row{display:grid;grid-template-columns:1.2fr 1fr 1.2fr;gap:8px;align-items:center;padding:12px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.acts{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.acts button{padding:7px 10px;font-size:13px}
+.badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700}
+.b-active{background:#34d39922;color:var(--ok)}.b-pending{background:#fbbf2422;color:var(--am)}.b-suspended,.b-expired{background:#f8717122;color:var(--bad)}.b-owner{background:#22d3ee22;color:var(--ac)}
+.mut{color:var(--mut);font-size:13px}.err{color:var(--bad);min-height:20px;font-weight:600}.okm{color:var(--ok);font-weight:600}
+.login{max-width:380px;margin:12vh auto 0}.login .card{display:grid;gap:10px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px;border-top:1px solid var(--line);vertical-align:top;word-break:break-word}th{color:var(--mut);font-weight:600}
+dialog{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:14px;max-width:420px;width:92vw}dialog::backdrop{background:#000a}
+.mono{font-family:ui-monospace,Menlo,monospace;background:#0b1222;border:1px solid var(--line);border-radius:8px;padding:8px 10px;word-break:break-all}
+.hide{display:none!important}
+@media(max-width:560px){.row{grid-template-columns:1fr 1fr}.row>:first-child{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<div id="login" class="login">
+  <h1 style="text-align:center;margin-bottom:12px">PollVerse Admin</h1>
+  <div class="card">
+    <input id="lu" placeholder="Owner username" autocapitalize="none" autocomplete="username" spellcheck="false">
+    <input id="lp" type="password" placeholder="Password" autocomplete="current-password">
+    <div id="lerr" class="err"></div>
+    <button id="lgo" class="pri">Sign In</button>
+  </div>
+</div>
+
+<div id="app" class="hide">
+  <div class="bar">
+    <h1>PollVerse Admin</h1>
+    <div><span id="who" class="mut"></span> <button id="out">Sign Out</button></div>
+  </div>
+  <div class="tabs">
+    <button data-t="teachers" class="on">Teachers</button>
+    <button data-t="add">Add Teachers</button>
+    <button data-t="audit">Audit Log</button>
+  </div>
+  <div id="msg" class="err"></div>
+
+  <section id="t-teachers">
+    <div class="stats" id="stats"></div>
+    <input id="q" placeholder="Search username…" style="margin-bottom:10px" autocapitalize="none">
+    <div class="card" id="list" style="padding:0 0"></div>
+  </section>
+
+  <section id="t-add" class="hide">
+    <div class="card" style="display:grid;gap:10px">
+      <div class="mut">One username per line. Letters a–z, numbers and _ only (3–24 characters). Passwords are generated for you.</div>
+      <textarea id="names" placeholder="teacher_ravi&#10;teacher_meena&#10;…" spellcheck="false" autocapitalize="none"></textarea>
+      <label class="mut">Plan
+        <select id="plan"><option value="30">Monthly (30 days)</option><option value="183">Half-Yearly (183 days)</option><option value="365">Yearly (365 days)</option><option value="0">Create as Pending (no access yet)</option><option value="custom">Custom days…</option></select></label>
+      <input id="days" type="number" min="0" max="400" value="30" class="hide" aria-label="Custom days">
+      <button id="create" class="pri">Create Accounts</button>
+    </div>
+    <div id="created" class="card hide" style="margin-top:12px">
+      <div class="okm">Save these now — passwords are shown only once.</div>
+      <div style="margin:8px 0;display:flex;gap:8px;flex-wrap:wrap"><button id="dl">Download CSV</button><button id="cp">Copy All</button></div>
+      <table id="ctable"></table>
+    </div>
+  </section>
+
+  <section id="t-audit" class="hide"><div class="card"><table id="atable"></table></div></section>
+</div>
+</div>
+
+<dialog id="dlg"><div id="dbody" style="display:grid;gap:10px"></div></dialog>
+
+<script>
+'use strict'
+const SUPABASE_URL = 'https://uxnzgealtafxtsplqsxf.supabase.co'
+// PUBLIC publishable key (safe to be visible). No secret key exists in this page.
+const KEY = 'sb_publishable_D0F90fkSPiNCz74mR_pzrw_EaMCHdxY'
+const DOMAIN = 'pollverse.example'
+const USER_RE = /^[a-z0-9_]{3,24}$/
+const PLANS = [['Monthly', 30], ['Half-Yearly', 183], ['Yearly', 365]] // days
+
+let tok = '', refresh = '', me = '', teachers = []
+
+const $ = (id) => document.getElementById(id)
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag)
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === 'class') e.className = v
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v)
+    else e.setAttribute(k, v)
+  }
+  for (const c of kids.flat()) if (c != null) e.append(c.nodeType ? c : document.createTextNode(String(c)))
+  return e
+}
+
+async function raw(path, opts = {}) {
+  const res = await fetch(SUPABASE_URL + path, {
+    method: opts.method || 'POST',
+    headers: { apikey: KEY, 'Content-Type': 'application/json', ...(opts.auth === false ? {} : { Authorization: 'Bearer ' + tok }) },
+    body: opts.body === undefined ? undefined : JSON.stringify(opts.body)
+  })
+  let body = null
+  try { body = await res.json() } catch {}
+  return { ok: res.ok, status: res.status, body }
+}
+async function api(path, body) {
+  let r = await raw(path, { body })
+  if (r.status === 401 && refresh) {
+    const t = await raw('/auth/v1/token?grant_type=refresh_token', { auth: false, body: { refresh_token: refresh } })
+    if (t.ok) { tok = t.body.access_token; refresh = t.body.refresh_token; r = await raw(path, { body }) }
+  }
+  if (r.status === 401) { signOut('Session ended. Please sign in again.'); throw new Error('signed out') }
+  if (!r.ok) throw new Error(r.body?.message || r.body?.error || ('Error ' + r.status))
+  return r.body
+}
+const rpc = (name, args) => api('/rest/v1/rpc/' + name, args || {})
+const fn = (body) => api('/functions/v1/admin-users', body)
+
+function say(t, ok) { const m = $('msg'); m.textContent = t || ''; m.className = ok ? 'okm' : 'err' }
+async function guard(label, f, keep) {
+  if (!keep) say('')
+  try { return await f() } catch (e) { if (e.message !== 'signed out') say(label + ': ' + e.message) }
+}
+
+/* ---------- sign in / out ---------- */
+async function signIn() {
+  $('lerr').textContent = ''
+  const u = $('lu').value.trim().toLowerCase(), p = $('lp').value
+  if (!USER_RE.test(u) || !p) return void ($('lerr').textContent = 'Enter your owner username and password.')
+  $('lgo').disabled = true
+  try {
+    const r = await raw('/auth/v1/token?grant_type=password', { auth: false, body: { email: u + '@' + DOMAIN, password: p } })
+    if (!r.ok) throw new Error(r.status === 400 ? 'Incorrect username or password.' : 'Could not sign in (' + r.status + ').')
+    tok = r.body.access_token; refresh = r.body.refresh_token
+    const o = await raw('/rest/v1/rpc/is_owner', { body: {} })
+    if (o.body !== true) { tok = refresh = ''; throw new Error('This account is not an owner.') }
+    me = u; $('lp').value = ''
+    $('login').classList.add('hide'); $('app').classList.remove('hide'); $('who').textContent = u
+    await loadTeachers()
+  } catch (e) { $('lerr').textContent = e.message } finally { $('lgo').disabled = false }
+}
+function signOut(note) {
+  tok = refresh = me = ''; teachers = []
+  $('app').classList.add('hide'); $('login').classList.remove('hide'); $('lerr').textContent = note || ''
+  $('created').classList.add('hide'); $('ctable').replaceChildren(); $('list').replaceChildren()
+}
+
+/* ---------- teachers ---------- */
+const fmtDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' }) : '—')
+const daysLeft = (s) => (s ? Math.ceil((Date.parse(s) - Date.now()) / 86400000) : null)
+async function loadTeachers() { await guard('Could not load teachers', async () => { teachers = await rpc('admin_list_teachers'); renderTeachers() }, true) }
+
+function renderTeachers() {
+  const q = $('q').value.trim().toLowerCase()
+  const t = teachers.filter((x) => x.role !== 'owner')
+  const c = { active: 0, soon: 0, expired: 0, suspended: 0, pending: 0 }
+  for (const x of t) {
+    c[x.status] = (c[x.status] || 0) + 1
+    const d = daysLeft(x.expires_at)
+    if (x.status === 'active' && d !== null && d <= 7) c.soon++
+  }
+  $('stats').replaceChildren(...[['Active', c.active], ['Ending ≤7d', c.soon], ['Expired', c.expired], ['Suspended', c.suspended], ['Pending', c.pending]].map(([l, n]) => h('div', { class: 'stat' }, h('b', {}, n), h('span', {}, l))))
+  const rows = t.filter((x) => x.username.includes(q)).map((x) => {
+    const d = daysLeft(x.expires_at)
+    const susp = x.stored_status === 'suspended'
+    return h('div', { class: 'row' },
+      h('div', {}, h('b', {}, x.username), h('div', { class: 'mut' }, 'Last login: ' + fmtDate(x.last_sign_in_at))),
+      h('div', {}, h('span', { class: 'badge b-' + x.status }, x.status)),
+      h('div', { class: 'mut' }, 'Expires: ' + fmtDate(x.expires_at) + (d !== null && x.status === 'active' ? ' (' + d + 'd left)' : '')),
+      h('div', { class: 'acts' },
+        h('button', { class: 'pri', onclick: () => renew(x) }, 'Renew'),
+        h('button', { onclick: () => act(susp ? 'Activate' : 'Suspend', () => rpc('admin_set_status', { p_username: x.username, p_status: susp ? 'active' : 'suspended' }), x.username + (susp ? ' activated.' : ' suspended.')) }, susp || x.stored_status === 'pending' ? 'Activate' : 'Suspend'),
+        h('button', { onclick: () => setExpiry(x) }, 'Set Expiry'),
+        h('button', { onclick: () => resetPw(x.username) }, 'Reset Password'),
+        h('button', { class: 'dng', onclick: () => del(x.username) }, 'Delete')))
+  })
+  $('list').replaceChildren(...(rows.length ? rows : [h('div', { class: 'row mut' }, t.length ? 'No match.' : 'No teachers yet. Use “Add Teachers”.')]))
+}
+async function act(label, f, done) { await guard(label + ' failed', async () => { await f(); say(done, true); await loadTeachers() }) }
+
+/* ---------- dialogs ---------- */
+function dialog(...kids) { $('dbody').replaceChildren(...kids); const d = $('dlg'); if (!d.open) d.showModal(); return d }
+const closeDlg = () => $('dlg').close()
+function genPw(n = 10) {
+  const A = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+  let s = ''
+  const lim = 256 - (256 % A.length)
+  while (s.length < n) for (const b of crypto.getRandomValues(new Uint8Array(n))) if (b < lim && s.length < n) s += A[b % A.length]
+  return s
+}
+function renew(x) {
+  const base = Math.max(Date.now(), x.expires_at ? Date.parse(x.expires_at) : 0)
+  const btns = PLANS.map(([name, d]) => h('button', { class: 'pri', style: 'text-align:left;padding:12px', onclick: () => { closeDlg(); act('Renew', () => rpc('admin_renew', { p_username: x.username, p_days: d }), x.username + ' renewed: ' + name + ' (' + d + ' days).') } },
+    name + ' · ' + d + ' days', h('div', { style: 'font-weight:400;font-size:12px' }, 'New expiry: ' + fmtDate(new Date(base + d * 86400000).toISOString()))))
+  dialog(h('b', {}, 'Renew ' + x.username), h('div', { class: 'mut' }, 'Makes the account Active. Days are added after the current expiry if it is still in the future, otherwise from today.'), ...btns, h('div', { class: 'acts' }, h('button', { onclick: closeDlg }, 'Cancel')))
+}
+function setExpiry(x) {
+  const inp = h('input', { type: 'date', value: x.expires_at ? x.expires_at.slice(0, 10) : '' })
+  dialog(h('b', {}, 'Expiry for ' + x.username), inp, h('div', { class: 'mut' }, 'Leave empty for no expiry. Access ends at the end of that day (server time, UTC).'),
+    h('div', { class: 'acts' }, h('button', { class: 'pri', onclick: () => { closeDlg(); const v = inp.value ? inp.value + 'T23:59:59Z' : null; act('Set expiry', () => rpc('admin_set_expiry', { p_username: x.username, p_expires_at: v }), 'Expiry updated for ' + x.username + '.') } }, 'Save'), h('button', { onclick: closeDlg }, 'Cancel')))
+}
+function resetPw(u) {
+  const pw = genPw()
+  const box = h('div', { class: 'mono' }, pw)
+  dialog(h('b', {}, 'Reset password for ' + u), h('div', { class: 'mut' }, 'A new password has been generated. Press Apply, then send it to the teacher.'), box,
+    h('div', { class: 'acts' },
+      h('button', { class: 'pri', onclick: async (e) => { e.target.disabled = true; await guard('Reset failed', async () => { await fn({ action: 'reset_password', username: u, password: pw }); say('Password reset for ' + u + '.', true); e.target.textContent = 'Applied ✓' }) } }, 'Apply'),
+      h('button', { onclick: () => navigator.clipboard?.writeText(u + ' / ' + pw) }, 'Copy'), h('button', { onclick: closeDlg }, 'Close')))
+}
+function del(u) {
+  const inp = h('input', { placeholder: 'Type the username to confirm', autocapitalize: 'none' })
+  dialog(h('b', { class: 'err' }, 'Delete ' + u + '?'), h('div', { class: 'mut' }, 'The account is removed permanently. To only stop access, use Suspend instead.'), inp,
+    h('div', { class: 'acts' }, h('button', { class: 'dng', onclick: () => { if (inp.value.trim().toLowerCase() !== u) return; closeDlg(); act('Delete', () => fn({ action: 'delete', username: u }), u + ' deleted.') } }, 'Delete Forever'), h('button', { onclick: closeDlg }, 'Cancel')))
+}
+
+/* ---------- add teachers ---------- */
+let lastCreated = []
+async function createMany() {
+  const names = [...new Set($('names').value.split(/[\s,;]+/).map((s) => s.trim().toLowerCase()).filter(Boolean))]
+  const bad = names.filter((n) => !USER_RE.test(n))
+  if (!names.length) return say('Enter at least one username.')
+  if (bad.length) return say('Invalid usernames: ' + bad.slice(0, 5).join(', '))
+  if (names.length > 100) return say('Maximum 100 at a time.')
+  const days = Math.floor(Number($('days').value))
+  if (!(days >= 0 && days <= 400)) return say('Days must be 0–400.')
+  $('create').disabled = true
+  await guard('Create failed', async () => {
+    const accounts = names.map((username) => ({ username, password: genPw(), days }))
+    const r = await fn({ action: 'create_many', accounts })
+    const pw = Object.fromEntries(accounts.map((a) => [a.username, a.password]))
+    lastCreated = r.results.map((x) => ({ username: x.username, password: x.ok ? pw[x.username] : '', result: x.ok ? 'created' : x.error }))
+    $('ctable').replaceChildren(h('tr', {}, h('th', {}, 'Username'), h('th', {}, 'Password'), h('th', {}, 'Result')),
+      ...lastCreated.map((x) => h('tr', {}, h('td', {}, x.username), h('td', { class: 'mono' }, x.password || '—'), h('td', { class: x.result === 'created' ? 'okm' : 'err' }, x.result))))
+    $('created').classList.remove('hide')
+    say(lastCreated.filter((x) => x.result === 'created').length + ' of ' + lastCreated.length + ' accounts created.', true)
+    $('names').value = ''
+    await loadTeachers()
+  })
+  $('create').disabled = false
+}
+function csvOf(rows) { return 'username,password,result\n' + rows.map((r) => [r.username, r.password, r.result].join(',')).join('\n') + '\n' }
+
+/* ---------- audit ---------- */
+async function loadAudit() {
+  await guard('Could not load audit log', async () => {
+    const a = await rpc('admin_audit', { p_limit: 200 })
+    $('atable').replaceChildren(h('tr', {}, h('th', {}, 'When'), h('th', {}, 'By'), h('th', {}, 'Action'), h('th', {}, 'Teacher'), h('th', {}, 'Details')),
+      ...a.map((x) => h('tr', {}, h('td', {}, new Date(x.at).toLocaleString()), h('td', {}, x.actor_username || ''), h('td', {}, x.action), h('td', {}, x.target_username || ''), h('td', { class: 'mut' }, JSON.stringify(x.detail)))))
+  })
+}
+
+/* ---------- wiring ---------- */
+$('lgo').onclick = signIn
+$('lp').addEventListener('keydown', (e) => { if (e.key === 'Enter') signIn() })
+$('out').onclick = () => signOut('')
+$('q').oninput = renderTeachers
+$('create').onclick = createMany
+$('plan').onchange = () => { const v = $('plan').value; $('days').classList.toggle('hide', v !== 'custom'); if (v !== 'custom') $('days').value = v }
+$('cp').onclick = () => navigator.clipboard?.writeText(lastCreated.filter((x) => x.password).map((x) => x.username + ' / ' + x.password).join('\n'))
+$('dl').onclick = () => {
+  const a = h('a', { href: URL.createObjectURL(new Blob([csvOf(lastCreated)], { type: 'text/csv' })), download: 'pollverse-new-teachers.csv' })
+  document.body.append(a); a.click(); a.remove()
+}
+document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => {
+  document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b))
+  for (const t of ['teachers', 'add', 'audit']) $('t-' + t).classList.toggle('hide', t !== b.dataset.t)
+  say('')
+  if (b.dataset.t === 'audit') loadAudit(); if (b.dataset.t === 'teachers') loadTeachers()
+}))
+</script>
+</body>
+</html>
