@@ -20,6 +20,9 @@ declare global {
       bubbleDragStart(x: number, y: number): void
       bubbleDragMove(x: number, y: number): void
       bubbleDragEnd(): void
+      contactOpen(what: 'mail' | 'insta', plan?: string, name?: string): Promise<boolean>
+      contactCopy(): Promise<boolean>
+      lockSize(tall: boolean): void
       collapse(): Promise<void>
       expand(): Promise<void>
       login(username: string, pw: string): Promise<{ r: 'ok' | 'bad' | 'badname' | 'wait' | 'offline' | 'error'; wait: number; status: string }>

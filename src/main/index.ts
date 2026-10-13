@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, dialog, nativeImage, screen } from 'electron'
+import { app, BrowserWindow, ipcMain, dialog, nativeImage, screen, shell, clipboard } from 'electron'
 import { join } from 'path'
 import { writeFileSync, readFileSync, mkdirSync, rmSync } from 'fs'
 import { ChatWatcher } from '../core/watcher.ts'
@@ -10,6 +10,7 @@ import { Licence } from '../core/licence.ts'
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.ts'
 import { normalizeCorrect, labelFor } from '../core/answers.ts'
 import type { Mode, WatcherStatus } from '../core/types.ts'
+import { buildMailto, CONTACT_EMAIL, INSTAGRAM_URL } from '../core/contact.ts'
 import { guardIpc, lockDownWebContents, singleInstance } from './security.ts'
 
 const ICON = join(__dirname, '../../build/icon.png')
@@ -21,7 +22,8 @@ let resizing: { cx: number; cy: number; w: number; h: number } | null = null
 const BUBBLE = 96
 const BOARD_MAX = 25 // students ranked in a poll's leaderboard (10 are visible at a time; scroll for the rest)
 // Compact sizes: sign-in is a small card, the poll panel is a slim strip (bigger on request; the grip / maximize still work)
-const LOGIN_SIZE = { w: 300, h: 404 }
+const LOGIN_SIZE = { w: 300, h: 432 }
+const SUB_SIZE = { w: 330, h: 610 }
 let appSize = { w: 320, h: 600 }
 let sizedFor: 'login' | 'app' | null = null
 let bdrag: { cx: number; cy: number; x: number; y: number } | null = null
@@ -467,6 +469,31 @@ app.whenReady().then(() => {
     return r
   })
   ipcMain.handle('win:close', () => app.quit())
+  // "New user? Get a subscription": works before sign-in. The page only names WHAT to open; the addresses are fixed here.
+  ipcMain.handle('contact:open', async (_e, what: string, plan?: string, name?: string) => {
+    try {
+      if (what === 'mail') await shell.openExternal(buildMailto(plan, name))
+      else if (what === 'insta') await shell.openExternal(INSTAGRAM_URL)
+      else return false
+      return true
+    } catch {
+      return false
+    }
+  })
+  ipcMain.handle('contact:copy', () => {
+    clipboard.writeText(CONTACT_EMAIL)
+    return true
+  })
+  // sign-in card is small; the subscription page needs a little more room (grows from the bottom-right corner)
+  ipcMain.on('win:lockSize', (_e, tall: boolean) => {
+    if (!win || win.isDestroyed() || unlocked() || win.isMaximized()) return
+    const b = win.getBounds()
+    const t = tall ? SUB_SIZE : LOGIN_SIZE
+    const wa = screen.getDisplayMatching(b).workArea
+    const w = Math.min(t.w, wa.width)
+    const h = Math.min(t.h, wa.height)
+    win.setBounds({ x: Math.min(Math.max(b.x + b.width - w, wa.x), wa.x + wa.width - w), y: Math.min(Math.max(b.y + b.height - h, wa.y), wa.y + wa.height - h), width: w, height: h })
+  })
 })
 
 // Free the account for other devices when the app quits (best effort, never delays quitting by more than 1.5 s).

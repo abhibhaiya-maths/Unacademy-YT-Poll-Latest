@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import logo from './logo.png'
+import qr from './insta-qr.jpg'
 
-type View = 'login' | 'change'
+type View = 'login' | 'change' | 'sub'
+const PLANS = ['Monthly', 'Half-Yearly', 'Yearly', 'Lifetime']
+const EMAIL = 'abhinay.sds@gmail.com' // shown for reading only; the real address used by the buttons lives in the main process
 
 const Eye = ({ off }: { off: boolean }) => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -41,6 +44,9 @@ export default function Lock({ wait, busy, status, lastUser }: { wait: number; b
   const [msg, setMsg] = useState<{ t: string; ok?: boolean } | null>(null)
   const [pause, setPause] = useState(wait)
   const [shake, setShake] = useState(0)
+  const [plan, setPlan] = useState('Monthly')
+  const [nm, setNm] = useState('')
+  const [copied, setCopied] = useState(false)
   const first = useRef<HTMLInputElement>(null)
   const pwRef = useRef<HTMLInputElement>(null)
 
@@ -49,6 +55,9 @@ export default function Lock({ wait, busy, status, lastUser }: { wait: number; b
     if (view === 'login' && user) pwRef.current?.focus()
     else first.current?.focus()
   }, [view, busy])
+  useEffect(() => {
+    window.api.lockSize(view === 'sub') // the subscription page needs a little more room
+  }, [view])
   useEffect(() => {
     if (lastUser && !user) setUser(lastUser)
   }, [lastUser])
@@ -125,7 +134,7 @@ export default function Lock({ wait, busy, status, lastUser }: { wait: number; b
         <button className="wbtn" title="Close" onClick={() => window.api.close()}>✕</button>
       </header>
 
-      <div className={'lockbody' + (view === 'change' ? ' change' : '')}>
+      <div className={'lockbody' + (view !== 'login' ? ' ' + view : '')}>
         <div className="lockicon">
           <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <rect x="4.5" y="10.5" width="15" height="10" rx="2.6" />
@@ -153,6 +162,40 @@ export default function Lock({ wait, busy, status, lastUser }: { wait: number; b
             <div className={'lockmsg' + (msg?.ok ? ' ok' : '')}>{line}</div>
             <button className="btn go lockgo" disabled={!user || !pw || pause > 0 || working} onClick={login}>{working ? 'Signing In…' : 'Sign In'}</button>
             <button className="linkbtn" onClick={() => { setMsg(null); setView('change') }}>Change Password</button>
+            <div className="newuser">New To Unacademy YT Poll? <button className="linkbtn inl" onClick={() => { setMsg(null); setView('sub') }}>Request A Subscription</button></div>
+          </>
+        ) : view === 'sub' ? (
+          <>
+            <div className="lockh">Request A Subscription</div>
+            <div className="lockp">Select Your Preferred Plan, Then Reach Us Through Either Option Below.</div>
+            <div className="pwcol">
+              <input className="pwin" type="text" placeholder="Your Full Name (Optional)" maxLength={60} value={nm} autoComplete="off" onChange={(e) => setNm(e.target.value)} />
+              <div className="plans">
+                {PLANS.map((p) => (
+                  <button key={p} className={'chip' + (plan === p ? ' on' : '')} onClick={() => setPlan(p)}>{p}</button>
+                ))}
+              </div>
+            </div>
+            <div className="subbox">
+              <div className="subh">Contact By Email</div>
+              <div className="mailaddr">{EMAIL}</div>
+              <div className="subbtns">
+                <button className="btn go" onClick={() => window.api.contactOpen('mail', plan, nm)}>Send Email</button>
+                <button className="btn" onClick={() => { window.api.contactCopy(); setCopied(true); setTimeout(() => setCopied(false), 1800) }}>{copied ? 'Copied ✓' : 'Copy Address'}</button>
+              </div>
+              <div className="subnote">Opens Your Email App With The Request Prepared. If It Does Not Open, Copy The Address.</div>
+            </div>
+            <div className="subbox">
+              <div className="subh">Contact On Instagram</div>
+              <div className="instarow">
+                <img className="qr" src={qr} alt="Instagram QR code" draggable={false} />
+                <div className="instaside">
+                  <div className="subnote">Scan The QR Code With Your Phone, Then Message Us Your Preferred Plan.</div>
+                  <button className="btn" onClick={() => window.api.contactOpen('insta')}>Open Instagram</button>
+                </div>
+              </div>
+            </div>
+            <button className="linkbtn" onClick={() => setView('login')}>Back To Sign In</button>
           </>
         ) : (
           <>

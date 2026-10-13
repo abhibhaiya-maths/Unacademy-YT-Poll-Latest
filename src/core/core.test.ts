@@ -775,3 +775,19 @@ test('admin fn: create failure other than "exists" reports the real reason', asy
   assert.equal(r.body.results[0].error, 'weak_password')
   assert.match(r.body.results[0].detail, /at least 8/)
 })
+
+/* ---- subscription contact ---- */
+import { buildMailto, CONTACT_EMAIL, INSTAGRAM_URL } from './contact.ts'
+test('contact: mailto goes to the owner with plan + name filled in; bad input cannot change the address', () => {
+  const u = buildMailto('Yearly', 'Ravi Kumar')
+  assert.ok(u.startsWith('mailto:' + CONTACT_EMAIL + '?subject='))
+  const body = decodeURIComponent(u.split('&body=')[1])
+  assert.match(body, /Name: Ravi Kumar/)
+  assert.match(body, /Plan: Yearly/)
+  const evil = buildMailto('<script>', 'x\r\nBcc: evil@x.com')
+  assert.ok(evil.startsWith('mailto:' + CONTACT_EMAIL + '?'))
+  assert.ok(!/^bcc:/im.test(decodeURIComponent(evil.split('&body=')[1])), 'injected line break was flattened')
+  assert.ok(!evil.includes('&bcc='))
+  assert.match(decodeURIComponent(evil.split('&body=')[1]), /Plan: Monthly/)
+  assert.ok(INSTAGRAM_URL.startsWith('https://www.instagram.com/'))
+})

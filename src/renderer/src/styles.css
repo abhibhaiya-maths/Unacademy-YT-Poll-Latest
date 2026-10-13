@@ -458,3 +458,27 @@ html, body { touch-action: manipulation; -webkit-touch-callout: none; }
 @media (max-height: 520px) { .app { gap: 4px; } .card .plate { width: 34px; height: 34px; } .card { padding: 6px 9px; } .opt { padding: 3px 9px; } }
 @media (max-width: 380px) { .app.rev .modename { font-size: 0; } .app.rev .modename .modeico { font-size: 14px; } }
 @media (max-width: 380px) { .osub { max-width: 215px; line-height: 1.25; } }
+
+/* ===== subscription page (sign-in screen) ===== */
+.newuser { margin-top: 2px; font-size: 12px; color: #9fb3da; line-height: 1.2; }
+.linkbtn.inl { display: inline; padding: 6px 4px; font-size: 12.5px; font-weight: 800; text-decoration: underline; }
+.lockbody { overflow-y: auto; justify-content: safe center; }
+.plans { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 4px; }
+.plans .chip { padding: 8px 2px; font-size: 11.5px; text-align: center; min-height: 36px; }
+.subbox { width: 100%; max-width: 300px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px; border: 1px solid #24365c; border-radius: 14px; background: #0c1428; }
+.subh { font-size: 12px; font-weight: 800; color: var(--am); letter-spacing: .3px; }
+.mailaddr { font-size: 15px; font-weight: 700; color: #e8eefc; user-select: text; word-break: break-all; }
+.subbtns { display: grid; grid-template-columns: 1.2fr 1fr; gap: 6px; width: 100%; }
+.subbtns .btn, .subbox > .btn { min-height: 40px; padding: 8px 6px; font-size: 13px; box-shadow: 0 3px 0 #0a1020; }
+.subbox > .btn { width: 100%; }
+.subnote { font-size: 11px; color: #8ea0c6; line-height: 1.35; }
+.qr { width: 150px; height: auto; border-radius: 10px; background: #fff; padding: 4px; }
+@media (max-width: 380px) { .lockbody .lockp { max-width: 290px; } }
+
+.lockbody.sub { gap: 5px; } .lockbody.sub .lockicon { display: none; }
+.lockbody.sub .lockh { font-size: 19px; }
+.instarow { display: grid; grid-template-columns: 132px 1fr; gap: 10px; align-items: center; width: 100%; text-align: left; }
+.instarow .qr { width: 132px; padding: 3px; }
+.instaside { display: flex; flex-direction: column; gap: 6px; }
+.instaside .btn { width: 100%; }
+.subbox { gap: 5px; padding: 8px 10px; }
