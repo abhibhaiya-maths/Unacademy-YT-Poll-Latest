@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import logo from './logo.png'
 import Lock from './Lock'
+import UpdateBar from './UpdateBar'
+import type { UpdateInfo } from './UpdateBar'
 import { ModeIcon, Trophy, Medal, Crown } from './Icons'
 
 type Mode = 'single' | 'multi' | 'tf' | 'int'
@@ -14,6 +16,7 @@ type S = {
   lockBusy?: boolean
   lockUser?: string
   user?: string
+  update?: UpdateInfo
   acc?: { user: string; daysLeft: number | null; offlineHoursLeft: number | null }
   lockStatus?: string
   mode: Mode | null
@@ -120,7 +123,7 @@ export default function App() {
   }, [s?.phase, s?.endsAt])
 
   if (!s) return null
-  if (s.locked) return <Lock wait={s.lockWait ?? 0} busy={!!s.lockBusy} status={s.lockStatus ?? ''} lastUser={s.lockUser ?? ''} />
+  if (s.locked) return <Lock wait={s.lockWait ?? 0} busy={!!s.lockBusy} status={s.lockStatus ?? ''} lastUser={s.lockUser ?? ''} update={s.update} />
   const connected = s.status.state === 'connected'
   const busy = s.status.state === 'connecting' || s.status.state === 'reconnecting'
   const seconds = custom ? Math.max(5, Math.min(600, parseInt(custom) || 60)) : dur
@@ -149,6 +152,7 @@ export default function App() {
         <button className="wbtn" title="Close" onClick={() => { closeAt.current = Date.now() + CLOSE_SECS * 1000; setCloseLeft(CLOSE_SECS) }}>✕</button>
       </header>
 
+      <UpdateBar u={s.update} pollRunning={s.phase === 'running'} />
       {s.acc && (s.acc.offlineHoursLeft !== null || s.acc.daysLeft !== null) && (
         <div className={'accbar' + (s.acc.offlineHoursLeft !== null ? ' warn' : '')}>
           {s.acc.offlineHoursLeft !== null

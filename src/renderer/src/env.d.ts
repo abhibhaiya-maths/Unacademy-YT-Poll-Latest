@@ -21,6 +21,7 @@ declare global {
       bubbleDragMove(x: number, y: number): void
       bubbleDragEnd(): void
       contactOpen(what: 'mail' | 'insta', plan?: string, name?: string): Promise<boolean>
+      updateInstall(): Promise<boolean>
       readClipboard(): Promise<string>
       contactCopy(): Promise<boolean>
       lockSize(tall: boolean): void

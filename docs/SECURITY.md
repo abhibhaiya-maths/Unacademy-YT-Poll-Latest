@@ -63,3 +63,11 @@ Prefer longer passwords for important accounts and always for the owner.
 - Windows `.exe` is unsigned, so Windows SmartScreen may warn on first run.
 - Terms: the Supabase and Cloudflare pricing pages state no restriction on commercial use for the Free plans
   (checked October 2026), but the full terms of service were not reviewed. Re-check before scaling up.
+
+
+## Auto-update
+
+- The app only READS public release files from the releases repo. No token or secret exists inside the app.
+- The publishing token (`RELEASES_TOKEN`) lives only in GitHub Actions secrets, limited to the releases repo (Contents: read/write). Anyone holding it could publish a build that every installed app would trust, so it must never be shared, and should expire yearly.
+- The update is checked against the hash in `latest.yml`. The installer is not code-signed yet, so Windows may show an "unknown publisher" notice on the first manual install.
+- An update is never installed in the middle of a live poll.

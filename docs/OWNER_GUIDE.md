@@ -76,3 +76,19 @@ karo, owner banao, phir panel se teachers dobara banao (naye passwords). CSV se 
 | Panel: "Could not load teachers" | Apna session khatam ho gaya (dubara sign in), ya Supabase paused. |
 | Add Teachers / Reset fail | Supabase -> Edge Functions -> `smart-service` -> Logs dekho; "Verify JWT" OFF hona chahiye. |
 | Teacher ki app lock ho gayi class ke beech | Status check karo; expiry nikal gayi ho to Renew (app me dobara login). |
+
+
+## Auto-update (naya version apne aap)
+
+**Ek baar ka setup (tumhe karna hai):**
+1. GitHub par naya **Public** repo banao: naam `PollVerse-Releases` (README add kar sakte ho). Isme sirf .exe jayega, code nahi.
+2. GitHub -> Settings -> Developer settings -> Personal access tokens -> **Fine-grained tokens** -> Generate new token. Repository access: **Only select repositories** -> sirf `PollVerse-Releases`. Permissions -> Repository permissions -> **Contents: Read and write**. Expiry: 1 saal. Token copy karo (ye kisi ko mat bhejna, mujhe bhi nahi).
+3. Apne **private code repo** me: Settings -> Secrets and variables -> Actions -> **New repository secret**. Name: `RELEASES_TOKEN`, Secret: wo token. Save.
+
+**Har naye version ke liye:**
+1. Code upload karo (`package.json` me `version` badhana zaroori hai, jaise 1.18.0 -> 1.19.0).
+2. Actions -> Build Windows app -> Run workflow -> **publish** ka tick lagao -> Run.
+3. Green hone par `PollVerse-Releases` me naya release dikhega. Smart board par app 30 minute ke andar (ya agli baar khulne par) naya version download kar leta hai aur **Restart & Update** bar dikhata hai. Poll chal raha ho to button "After The Poll" dikhata hai.
+4. Bina publish ke sirf test .exe chahiye to publish tick mat lagao (purana tareeka).
+
+**Dhyan:** Pehla version smart board par ek baar manually install karna padta hai. Version number purane se bada hi hona chahiye, warna app update nahi dekhega. Token expire ho jaye to naya token banakar secret badal dena.

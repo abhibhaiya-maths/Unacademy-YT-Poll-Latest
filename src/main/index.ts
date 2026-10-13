@@ -11,6 +11,7 @@ import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.ts'
 import { normalizeCorrect, labelFor } from '../core/answers.ts'
 import type { Mode, WatcherStatus } from '../core/types.ts'
 import { buildMailto, CONTACT_EMAIL, INSTAGRAM_URL } from '../core/contact.ts'
+import { initUpdater, type UpdateInfo } from './updater.ts'
 import { guardIpc, lockDownWebContents, singleInstance } from './security.ts'
 
 const ICON = join(__dirname, '../../build/icon.png')
@@ -25,8 +26,10 @@ const BOARD_MAX = 25 // students ranked in a poll's leaderboard (10 are visible 
 const LOGIN_SIZE = { w: 300, h: 432 }
 const SUB_SIZE = { w: 330, h: 610 }
 let appSize = { w: 320, h: 600 }
+let updateInfo: UpdateInfo = { state: 'none' }
+let updater: ReturnType<typeof initUpdater> | null = null
 let sizedFor: 'login' | 'app' | null = null
-let bdrag: { cx: number; cy: number; x: number; y: number } | null = null
+let bdrag: { cx: number; cy: number; x: number; y: number; lx: number; ly: number } | null = null
 const WEB = { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
 
 const engine = new PollEngine()
@@ -120,7 +123,8 @@ function snapshot() {
     pollNo,
     overall: { polls: session.pollCount(), board: session.leaderboard(10) },
     chat: watcher.stats,
-    health: chatHealth()
+    health: chatHealth(),
+    update: updateInfo
   }
   const who = cloud.current()
   if (unlocked()) return { ...snap, locked: false, lockWait: 0, lockBusy: false, lockStatus: '', user: who?.displayName ?? '', acc: licence.info() }
@@ -147,7 +151,7 @@ function fitWindow() {
 function push() {
   fitWindow()
   const snap = snapshot()
-  for (const w of [win, bubble]) if (w && !w.isDestroyed()) w.webContents.send('state', snap)
+  for (const w of [win, bubble]) if (w && !w.isDestroyed() && !(w === bubble && bdrag)) w.webContents.send('state', snap)
 }
 // batch UI updates (max ~4/sec) so heavy chat never freezes the panel
 setInterval(() => {
@@ -278,6 +282,7 @@ function expand() {
 
 // Other apps (e.g. a full-screen whiteboard) can push themselves above us, so keep re-claiming the top.
 setInterval(() => {
+  if (bdrag) return // never touch the window stack while the icon is being dragged (this caused a stutter every 1.5 s)
   const w = collapsed ? bubble : win
   if (w && !w.isDestroyed() && w.isVisible()) {
     w.setAlwaysOnTop(true, 'screen-saver')
@@ -304,6 +309,10 @@ app.whenReady().then(() => {
   app.on('activate', dockIcon)
   createWindow()
   createBubble()
+  updater = initUpdater((u) => {
+    updateInfo = u
+    dirty = true
+  })
   // Re-ask the server every 2 minutes; if the owner suspended this account (or it expired), lock at once.
   setInterval(async () => {
     if (!unlocked()) return
@@ -418,11 +427,16 @@ app.whenReady().then(() => {
   ipcMain.on('bubble:dragStart', (_e, sx: number, sy: number) => {
     if (!bubble || bubble.isDestroyed()) return
     const [x, y] = bubble.getPosition()
-    bdrag = { cx: Number(sx) || 0, cy: Number(sy) || 0, x, y }
+    bdrag = { cx: Number(sx) || 0, cy: Number(sy) || 0, x, y, lx: x, ly: y }
   })
   ipcMain.on('bubble:dragMove', (_e, sx: number, sy: number) => {
     if (!bubble || bubble.isDestroyed() || !bdrag) return
-    bubble.setPosition(Math.round(bdrag.x + (Number(sx) || 0) - bdrag.cx), Math.round(bdrag.y + (Number(sy) || 0) - bdrag.cy))
+    const x = Math.round(bdrag.x + (Number(sx) || 0) - bdrag.cx)
+    const y = Math.round(bdrag.y + (Number(sy) || 0) - bdrag.cy)
+    if (x === bdrag.lx && y === bdrag.ly) return // finger has not moved: skip the (costly) window move
+    bdrag.lx = x
+    bdrag.ly = y
+    bubble.setPosition(x, y, false)
   })
   ipcMain.on('bubble:dragEnd', () => {
     if (!bubble || bubble.isDestroyed() || !bdrag) return
@@ -431,6 +445,7 @@ app.whenReady().then(() => {
     const at = clampToScreen(x, y) // never leave the icon half off-screen
     bubble.setPosition(at.x, at.y)
     bubblePos = at
+    push() // bring the icon's timer / status up to date after the drag
   })
   ipcMain.handle('win:collapse', () => collapse())
   ipcMain.handle('win:expand', () => expand())
@@ -481,6 +496,10 @@ app.whenReady().then(() => {
     }
   })
   // "Paste" button next to the live-link box (the page itself may not read the clipboard)
+  ipcMain.handle('update:install', () => {
+    if (phase === 'running') return false // never restart in the middle of a live poll
+    return updater?.install() ?? false
+  })
   ipcMain.handle('clipboard:readText', () => String(clipboard.readText() ?? '').trim().slice(0, 300))
   ipcMain.handle('contact:copy', () => {
     clipboard.writeText(CONTACT_EMAIL)

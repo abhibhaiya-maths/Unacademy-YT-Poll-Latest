@@ -1,7 +1,7 @@
 {
   "name": "unacademy-yt-poll-watcher",
   "productName": "Unacademy YT Poll",
-  "version": "1.17.0",
+  "version": "1.18.0",
   "description": "Live class poll panel — reads YouTube Live chat without sign-in",
   "main": "out/main/index.js",
   "author": "Abhi Bhaiya",
@@ -11,11 +11,13 @@
     "test": "node --test src/core/core.test.ts",
     "dist": "electron-vite build && electron-builder --win --x64 --publish never",
     "typecheck": "tsc -p .",
-    "check:secrets": "node scripts/check-secrets.mjs"
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "release": "electron-vite build && electron-builder --win --x64 --publish always"
   },
   "dependencies": {
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "electron-updater": "^6.3.9"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
@@ -49,6 +51,14 @@
       "oneClick": true,
       "perMachine": false,
       "artifactName": "Unacademy-YT-Poll-Setup-${version}.${ext}"
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "abhibhaiya-maths",
+        "repo": "PollVerse-Releases",
+        "releaseType": "release"
+      }
+    ]
   }
 }

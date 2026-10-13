@@ -35,19 +35,17 @@ export default function Bubble() {
   const move = (e: React.PointerEvent<HTMLDivElement>) => {
     const d = g.current
     if (!d || d.id !== e.pointerId) return
-    d.last = { x: e.screenX, y: e.screenY }
-    if (!d.moved && Math.hypot(e.screenX - d.sx, e.screenY - d.sy) > TAP_PX) d.moved = true
-    if (d.raf) return
-    d.raf = requestAnimationFrame(() => {
-      d.raf = 0
-      if (g.current === d) window.api.bubbleDragMove(d.last.x, d.last.y)
-    })
+    // newest finger position of this frame (touch screens deliver several samples per frame); sent at once, no extra delay
+    const list = e.nativeEvent.getCoalescedEvents?.() ?? []
+    const last = list.length ? list[list.length - 1] : e.nativeEvent
+    d.last = { x: last.screenX, y: last.screenY }
+    if (!d.moved && Math.hypot(d.last.x - d.sx, d.last.y - d.sy) > TAP_PX) d.moved = true
+    if (d.moved) window.api.bubbleDragMove(d.last.x, d.last.y)
   }
   const up = (e: React.PointerEvent<HTMLDivElement>, cancel = false) => {
     const d = g.current
     if (!d || d.id !== e.pointerId) return
     g.current = null
-    if (d.raf) cancelAnimationFrame(d.raf)
     if (d.moved) window.api.bubbleDragMove(e.screenX, e.screenY)
     window.api.bubbleDragEnd()
     if (!d.moved && !cancel) window.api.expand()

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import logo from './logo.png'
 import qr from './insta-qr.jpg'
+import UpdateBar from './UpdateBar'
+import type { UpdateInfo } from './UpdateBar'
 
 type View = 'login' | 'change' | 'sub'
 const PLANS = ['Monthly', 'Half-Yearly', 'Yearly', 'Lifetime']
@@ -32,7 +34,7 @@ const ERR_MSG: Record<string, string> = {
 }
 
 /** Sign-in screen shown every time the app opens (until the server confirms an active account). */
-export default function Lock({ wait, busy, status, lastUser }: { wait: number; busy: boolean; status: string; lastUser: string }) {
+export default function Lock({ wait, busy, status, lastUser, update }: { wait: number; busy: boolean; status: string; lastUser: string; update?: UpdateInfo }) {
   const [view, setView] = useState<View>('login')
   const [user, setUser] = useState(lastUser)
   const [pw, setPw] = useState('')
@@ -135,6 +137,7 @@ export default function Lock({ wait, busy, status, lastUser }: { wait: number; b
         <button className="wbtn" title="Close" onClick={() => window.api.close()}>✕</button>
       </header>
 
+      <UpdateBar u={update} />
       <div className={'lockbody' + (view !== 'login' ? ' ' + view : '')}>
         <div className="lockicon">
           <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
