@@ -1,4 +1,4 @@
-import { app, ipcMain, session } from 'electron'
+import { app, ipcMain, session, Menu } from 'electron'
 import { isTrustedUrl } from '../core/trust.ts'
 
 const devUrl = () => process.env['ELECTRON_RENDERER_URL'] ?? null
@@ -24,6 +24,21 @@ export function lockDownWebContents() {
     })
     wc.setWindowOpenHandler(() => ({ action: 'deny' }))
     wc.on('will-attach-webview', (ev) => ev.preventDefault())
+    // Right-click / touch long-press on a text box: Cut, Copy, Paste, Select All (Electron shows nothing by default)
+    wc.on('context-menu', (_ev, params) => {
+      if (!params.isEditable && !params.selectionText) return
+      const f = params.editFlags
+      const items: Electron.MenuItemConstructorOptions[] = params.isEditable
+        ? [
+            { label: 'Cut', role: 'cut', enabled: f.canCut },
+            { label: 'Copy', role: 'copy', enabled: f.canCopy },
+            { label: 'Paste', role: 'paste', enabled: f.canPaste },
+            { type: 'separator' },
+            { label: 'Select All', role: 'selectAll', enabled: f.canSelectAll }
+          ]
+        : [{ label: 'Copy', role: 'copy', enabled: f.canCopy }]
+      Menu.buildFromTemplate(items).popup()
+    })
   })
   const s = session.defaultSession
   s.setPermissionRequestHandler((_wc, _perm, cb) => cb(false))

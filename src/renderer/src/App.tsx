@@ -161,7 +161,8 @@ export default function App() {
 
       {showLink && (
         <section className="link">
-          <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste YouTube Live Link Here" spellCheck={false} />
+          <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste Live Link Here" spellCheck={false} />
+          <button className="btn pastebtn" title="Paste The Copied Link" disabled={connected || busy} onClick={async () => { const t = await window.api.readClipboard(); if (t) setUrl(t) }}>Paste</button>
           {connected || busy ? (
             <button className="btn" onClick={() => window.api.watchStop()}>Disconnect</button>
           ) : (

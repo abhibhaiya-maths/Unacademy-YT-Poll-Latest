@@ -480,6 +480,8 @@ app.whenReady().then(() => {
       return false
     }
   })
+  // "Paste" button next to the live-link box (the page itself may not read the clipboard)
+  ipcMain.handle('clipboard:readText', () => String(clipboard.readText() ?? '').trim().slice(0, 300))
   ipcMain.handle('contact:copy', () => {
     clipboard.writeText(CONTACT_EMAIL)
     return true

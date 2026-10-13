@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('api', {
   logout: () => ipcRenderer.invoke('auth:logout'),
   changePassword: (username: string, current: string, next: string) => ipcRenderer.invoke('auth:change', username, current, next),
   contactOpen: (what: 'mail' | 'insta', plan?: string, name?: string) => ipcRenderer.invoke('contact:open', what, plan, name),
+  readClipboard: () => ipcRenderer.invoke('clipboard:readText') as Promise<string>,
   contactCopy: () => ipcRenderer.invoke('contact:copy'),
   lockSize: (tall: boolean) => ipcRenderer.send('win:lockSize', tall),
   close: () => ipcRenderer.invoke('win:close')

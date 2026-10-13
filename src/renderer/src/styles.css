@@ -489,3 +489,8 @@ html, body { touch-action: manipulation; -webkit-touch-callout: none; }
 .qrzoom { position: fixed; inset: 0; z-index: 50; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px; cursor: zoom-out; -webkit-app-region: no-drag; }
 .qrzoom img { width: 100%; max-height: calc(100% - 34px); object-fit: contain; }
 .qrclose { font-size: 13px; font-weight: 800; color: #475569; }
+
+/* link row: input + Paste + Connect */
+.link { grid-template-columns: 1fr auto auto; }
+.pastebtn { padding: 8px 12px; font-size: 13px; }
+@media (max-width: 380px) { .pastebtn { padding: 6px 9px; font-size: 12px; box-shadow: 0 3px 0 #0a1020; } .link input { min-width: 0; } }
