@@ -19,6 +19,12 @@ let collapsed = false
 let bubblePos: { x: number; y: number } | null = null
 let resizing: { cx: number; cy: number; w: number; h: number } | null = null
 const BUBBLE = 96
+const BOARD_MAX = 25 // students ranked in a poll's leaderboard (10 are visible at a time; scroll for the rest)
+// Compact sizes: sign-in is a small card, the poll panel is a slim strip (bigger on request; the grip / maximize still work)
+const LOGIN_SIZE = { w: 300, h: 404 }
+let appSize = { w: 320, h: 600 }
+let sizedFor: 'login' | 'app' | null = null
+let bdrag: { cx: number; cy: number; x: number; y: number } | null = null
 const WEB = { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
 
 const engine = new PollEngine()
@@ -107,7 +113,7 @@ function snapshot() {
     total: engine.total(),
     bars: mode ? engine.bars(phase === 'revealed' ? correct : null) : [],
     maximized: !!win && !win.isDestroyed() && win.isMaximized(),
-    board: phase === 'revealed' && correct ? engine.leaderboard(correct, 10) : [],
+    board: phase === 'revealed' && correct ? engine.leaderboard(correct, BOARD_MAX) : [],
     correctCount: phase === 'revealed' && correct ? engine.correctCount(correct) : 0,
     pollNo,
     overall: { polls: session.pollCount(), board: session.leaderboard(10) },
@@ -119,7 +125,25 @@ function snapshot() {
   // locked: show nothing from the class
   return { ...snap, locked: true, lockWait: cloud.waitSecs(), lockBusy: resuming, lockUser: lastUser(), lockStatus: licence.lockReason() || (who?.status ?? ''), user: '', status: { state: 'idle' } as typeof status, mode: null, phase: 'idle' as typeof phase, correct: null, correctLabel: null, total: 0, bars: [], board: [], correctCount: 0, overall: { polls: 0, board: [] } }
 }
+function fitWindow() {
+  if (!win || win.isDestroyed()) return
+  const want = unlocked() ? 'app' : 'login'
+  if (want === sizedFor) return
+  if (sizedFor === 'app' && !win.isMaximized()) appSize = { w: win.getBounds().width, h: win.getBounds().height } // remember what the teacher chose
+  sizedFor = want
+  if (win.isMaximized()) return
+  const b = win.getBounds()
+  const t = want === 'login' ? LOGIN_SIZE : appSize
+  const wa = screen.getDisplayMatching(b).workArea
+  const w = Math.min(t.w, wa.width)
+  const h = Math.min(t.h, wa.height)
+  // grow / shrink from the bottom-right corner, so the panel stays where the teacher put it
+  const x = Math.min(Math.max(b.x + b.width - w, wa.x), wa.x + wa.width - w)
+  const y = Math.min(Math.max(b.y + b.height - h, wa.y), wa.y + wa.height - h)
+  win.setBounds({ x, y, width: w, height: h })
+}
 function push() {
+  fitWindow()
   const snap = snapshot()
   for (const w of [win, bubble]) if (w && !w.isDestroyed()) w.webContents.send('state', snap)
 }
@@ -151,11 +175,17 @@ function load(w: BrowserWindow, hash: string) {
 }
 
 function createWindow() {
+  // first open: bottom-right corner of the main screen, a little away from the edges (drag it anywhere afterwards)
+  const wa = screen.getPrimaryDisplay().workArea
+  const startX = Math.max(wa.x, wa.x + wa.width - LOGIN_SIZE.w - 24)
+  const startY = Math.max(wa.y, wa.y + wa.height - LOGIN_SIZE.h - 40)
   win = new BrowserWindow({
-    width: 380,
-    height: 740,
-    minWidth: 340,
-    minHeight: 420,
+    x: startX,
+    y: startY,
+    width: LOGIN_SIZE.w,
+    height: LOGIN_SIZE.h,
+    minWidth: 280,
+    minHeight: 330,
     frame: false,
     alwaysOnTop: true,
     backgroundColor: '#070b14',
@@ -163,6 +193,7 @@ function createWindow() {
     webPreferences: WEB
   })
   win.setAlwaysOnTop(true, 'screen-saver')
+  sizedFor = 'login'
   win.on('maximize', push)
   win.on('unmaximize', push)
   // Ctrl + / Ctrl - / Ctrl 0 : make everything bigger or smaller
@@ -374,12 +405,30 @@ app.whenReady().then(() => {
   ipcMain.on('win:resizeMove', (_e, sx: number, sy: number) => {
     if (!win || !resizing) return
     const wa = screen.getDisplayMatching(win.getBounds()).workArea
-    const w = Math.min(Math.max(resizing.w + (Number(sx) || 0) - resizing.cx, 340), wa.width)
-    const h = Math.min(Math.max(resizing.h + (Number(sy) || 0) - resizing.cy, 420), wa.height)
+    const w = Math.min(Math.max(resizing.w + (Number(sx) || 0) - resizing.cx, 280), wa.width)
+    const h = Math.min(Math.max(resizing.h + (Number(sy) || 0) - resizing.cy, 380), wa.height)
     win.setSize(Math.round(w), Math.round(h))
   })
   ipcMain.on('win:resizeEnd', () => {
     resizing = null
+  })
+  // Floating icon: the page sends the pointer's screen position, so the WHOLE circle can be grabbed (mouse or finger).
+  ipcMain.on('bubble:dragStart', (_e, sx: number, sy: number) => {
+    if (!bubble || bubble.isDestroyed()) return
+    const [x, y] = bubble.getPosition()
+    bdrag = { cx: Number(sx) || 0, cy: Number(sy) || 0, x, y }
+  })
+  ipcMain.on('bubble:dragMove', (_e, sx: number, sy: number) => {
+    if (!bubble || bubble.isDestroyed() || !bdrag) return
+    bubble.setPosition(Math.round(bdrag.x + (Number(sx) || 0) - bdrag.cx), Math.round(bdrag.y + (Number(sy) || 0) - bdrag.cy))
+  })
+  ipcMain.on('bubble:dragEnd', () => {
+    if (!bubble || bubble.isDestroyed() || !bdrag) return
+    bdrag = null
+    const [x, y] = bubble.getPosition()
+    const at = clampToScreen(x, y) // never leave the icon half off-screen
+    bubble.setPosition(at.x, at.y)
+    bubblePos = at
   })
   ipcMain.handle('win:collapse', () => collapse())
   ipcMain.handle('win:expand', () => expand())
@@ -398,12 +447,15 @@ app.whenReady().then(() => {
       if (activeUser && activeUser !== normUsername(String(username ?? ''))) wipeClass()
       activeUser = normUsername(String(username ?? ''))
     }
+    // another device already holds this account: do not stay signed in here
+    if (r.access?.status === 'in_use') licence.logout()
     push()
     return { r: r.r, wait: r.wait, status: r.access?.status ?? '' }
   })
-  ipcMain.handle('auth:logout', () => {
+  ipcMain.handle('auth:logout', async () => {
     if (phase === 'running') return false
     wipeClass()
+    await licence.release()
     licence.logout()
     activeUser = ''
     push()
@@ -415,6 +467,15 @@ app.whenReady().then(() => {
     return r
   })
   ipcMain.handle('win:close', () => app.quit())
+})
+
+// Free the account for other devices when the app quits (best effort, never delays quitting by more than 1.5 s).
+let released = false
+app.on('before-quit', (e) => {
+  if (released) return
+  released = true
+  e.preventDefault()
+  Promise.race([licence.release(), new Promise((r) => setTimeout(r, 1500))]).finally(() => app.quit())
 })
 
 app.on('window-all-closed', () => {

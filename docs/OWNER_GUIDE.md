@@ -8,16 +8,32 @@ Admin panel: aapka private link (Cloudflare). Isse sirf aap kholo. Login = apna 
 |---|---|
 | Naye teachers banana | Panel -> **Add Teachers** -> ek line me ek username -> **Plan** (Monthly / Half-Yearly / Yearly / Pending / Custom days) -> **Create Accounts**. Jo passwords dikhen unhe **turant** CSV me download ya copy karo (dobara nahi dikhenge). Har teacher ko uska username + password alag se bhejo. |
 | Payment aayi (monthly / half-yearly / yearly) | **Teachers** -> uske saamne **Renew** -> plan chuno: **Monthly = 30 din**, **Half-Yearly = 183 din**, **Yearly = 365 din**. Click karne se pehle naya expiry date dikhta hai. Account Active ho jata hai; abhi ke baki din bhi nahi jate (naye din purani expiry ke baad jodte hain, expire ho chuka ho to aaj se). |
+| Lifetime access dena | **Renew** -> **♾ Lifetime**. Account kabhi expire nahi hoga jab tak tum **Suspend** na karo. Naye teacher ke liye **Add Teachers** me plan **Lifetime** chuno. (Baad me Monthly/Yearly dene par wo wapas time-limited ho jata hai.) |
 | Payment nahi aayi / access rokna | **Suspend**. 2 minute ke andar uski app lock ho jati hai. Wapas dena ho to **Activate** ya **Renew**. |
 | Teacher password bhool gaya | **Reset Password** -> **Apply** -> naya password teacher ko bhejo. Teacher baad me app me **Change Password** se apna rakh sakta hai. |
 | Kisi ko hamesha ke liye hatana | **Delete** (username type karna padta hai). Sirf rokna ho to Suspend karo. |
 | Kya hua dekhna | **Audit Log** tab: kisne, kab, kisko, kya kiya. |
+
+Badge **in use now** = account abhi kisi device par khula hai.
 
 Status matlab: **Active** = chal raha hai - **Pending** = account bana par abhi activate nahi - **Suspended** = aapne roka -
 **Expired** = expiry date nikal gayi.
 
 Teacher ko ye batao: app har baar password maangegi. Password ke aage-peeche ka space ignore hota hai. Internet chala
 jaye to app 24 ghante tak chalti rehti hai.
+
+## Ek account = ek device
+Ek teacher ka account ek hi jagah (ek computer/board) par chalta hai. Doosri jagah login karne par error aata hai:
+"This Account Is Already Open On Another Device...". Pehli jagah app band hote hi (ya crash/bijli jaane par **5 minute baad**) account free ho jata hai.
+Agar teacher ka purana computer kharab ho gaya aur wo 5 minute ruk nahi sakta: panel me us teacher ke saamne **"in use now"** dikhega
+aur **Force Sign-out** button milega - usse account turant free ho jata hai.
+Owner account par ye rule nahi lagta. Supabase me `003_single_session.sql` ek baar chalani padti hai.
+
+## Password rules
+Teachers ke password kam se kam **6 characters** ke ho sakte hain (6-digit PIN jaise `482915` ya letters+numbers).
+**Add Teachers** me "Starting password for everyone" bhar sakte ho (sabko wahi), ya khaali chhodo to har teacher ko alag random password milta hai.
+**Reset Password** me bhi apna password type kar sakte ho. Supabase me **Authentication -> Sign In / Providers -> Email -> Minimum password length = 6** hona chahiye.
+Dhyan: chhota/sabka same password kam surakshit hai (koi doosre ka username jaan kar andaza laga sakta hai). Owner account ka password hamesha lamba rakho.
 
 ## Apna owner account safe rakhna
 1. Mazboot, unique password; password manager me rakho.
@@ -57,5 +73,5 @@ karo, owner banao, phir panel se teachers dobara banao (naye passwords). CSV se 
 | Teacher: "Incorrect Username Or Password" | Username chhote letters me? Password sahi? Na mile to **Reset Password**. |
 | Teacher: "Awaiting Activation / Suspended / Expired" | Panel me status dekho -> **Renew** ya **Activate**. |
 | Panel: "Could not load teachers" | Apna session khatam ho gaya (dubara sign in), ya Supabase paused. |
-| Add Teachers / Reset fail | Supabase -> Edge Functions -> `admin-users` -> Logs dekho; "Verify JWT" OFF hona chahiye. |
+| Add Teachers / Reset fail | Supabase -> Edge Functions -> `smart-service` -> Logs dekho; "Verify JWT" OFF hona chahiye. |
 | Teacher ki app lock ho gayi class ke beech | Status check karo; expiry nikal gayi ho to Renew (app me dobara login). |

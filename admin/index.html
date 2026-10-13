@@ -73,8 +73,10 @@ dialog{background:var(--card);color:var(--tx);border:1px solid var(--line);borde
       <div class="mut">One username per line. Letters a–z, numbers and _ only (3–24 characters). Passwords are generated for you.</div>
       <textarea id="names" placeholder="teacher_ravi&#10;teacher_meena&#10;…" spellcheck="false" autocapitalize="none"></textarea>
       <label class="mut">Plan
-        <select id="plan"><option value="30">Monthly (30 days)</option><option value="183">Half-Yearly (183 days)</option><option value="365">Yearly (365 days)</option><option value="0">Create as Pending (no access yet)</option><option value="custom">Custom days…</option></select></label>
+        <select id="plan"><option value="30">Monthly (30 days)</option><option value="183">Half-Yearly (183 days)</option><option value="365">Yearly (365 days)</option><option value="lifetime">Lifetime (never expires)</option><option value="0">Create as Pending (no access yet)</option><option value="custom">Custom days…</option></select></label>
       <input id="days" type="number" min="0" max="400" value="30" class="hide" aria-label="Custom days">
+      <label class="mut">Starting password for everyone (optional - leave empty for a different random password each)
+        <input id="common" placeholder="e.g. 482915 or abc123 (6+ characters)" autocomplete="off" spellcheck="false"></label>
       <button id="create" class="pri">Create Accounts</button>
     </div>
     <div id="created" class="card hide" style="margin-top:12px">
@@ -100,6 +102,11 @@ const USER_RE = /^[a-z0-9_]{3,24}$/
 const PLANS = [['Monthly', 30], ['Half-Yearly', 183], ['Yearly', 365]] // days
 
 let tok = '', refresh = '', me = '', teachers = []
+// Keep the sign-in across a page refresh, but only for THIS tab: sessionStorage is wiped when the tab is closed.
+// Only the refresh token is kept (never the password); it is replaced every time it is used.
+const SK = 'pv_admin_session'
+const keep = () => { try { sessionStorage.setItem(SK, JSON.stringify({ refresh, me })) } catch {} }
+const forget = () => { try { sessionStorage.removeItem(SK) } catch {} }
 
 const $ = (id) => document.getElementById(id)
 function h(tag, attrs, ...kids) {
@@ -127,14 +134,14 @@ async function api(path, body) {
   let r = await raw(path, { body })
   if (r.status === 401 && refresh) {
     const t = await raw('/auth/v1/token?grant_type=refresh_token', { auth: false, body: { refresh_token: refresh } })
-    if (t.ok) { tok = t.body.access_token; refresh = t.body.refresh_token; r = await raw(path, { body }) }
+    if (t.ok) { tok = t.body.access_token; refresh = t.body.refresh_token; keep(); r = await raw(path, { body }) }
   }
   if (r.status === 401) { signOut('Session ended. Please sign in again.'); throw new Error('signed out') }
   if (!r.ok) throw new Error(r.body?.message || r.body?.error || ('Error ' + r.status))
   return r.body
 }
 const rpc = (name, args) => api('/rest/v1/rpc/' + name, args || {})
-const fn = (body) => api('/functions/v1/admin-users', body)
+const fn = (body) => api('/functions/v1/smart-service', body)
 
 function say(t, ok) { const m = $('msg'); m.textContent = t || ''; m.className = ok ? 'okm' : 'err' }
 async function guard(label, f, keep) {
@@ -154,12 +161,13 @@ async function signIn() {
     tok = r.body.access_token; refresh = r.body.refresh_token
     const o = await raw('/rest/v1/rpc/is_owner', { body: {} })
     if (o.body !== true) { tok = refresh = ''; throw new Error('This account is not an owner.') }
-    me = u; $('lp').value = ''
+    me = u; $('lp').value = ''; keep()
     $('login').classList.add('hide'); $('app').classList.remove('hide'); $('who').textContent = u
     await loadTeachers()
   } catch (e) { $('lerr').textContent = e.message } finally { $('lgo').disabled = false }
 }
 function signOut(note) {
+  forget()
   tok = refresh = me = ''; teachers = []
   $('app').classList.add('hide'); $('login').classList.remove('hide'); $('lerr').textContent = note || ''
   $('created').classList.add('hide'); $('ctable').replaceChildren(); $('list').replaceChildren()
@@ -185,11 +193,12 @@ function renderTeachers() {
     const susp = x.stored_status === 'suspended'
     return h('div', { class: 'row' },
       h('div', {}, h('b', {}, x.username), h('div', { class: 'mut' }, 'Last login: ' + fmtDate(x.last_sign_in_at))),
-      h('div', {}, h('span', { class: 'badge b-' + x.status }, x.status)),
-      h('div', { class: 'mut' }, 'Expires: ' + fmtDate(x.expires_at) + (d !== null && x.status === 'active' ? ' (' + d + 'd left)' : '')),
+      h('div', {}, h('span', { class: 'badge b-' + x.status }, x.status), x.in_use ? h('span', { class: 'badge b-pending', style: 'margin-left:6px' }, 'in use now') : null),
+      h('div', { class: 'mut' }, (x.status === 'active' && !x.expires_at ? '♾ Lifetime access' : 'Expires: ' + fmtDate(x.expires_at) + (d !== null && x.status === 'active' ? ' (' + d + 'd left)' : ''))),
       h('div', { class: 'acts' },
         h('button', { class: 'pri', onclick: () => renew(x) }, 'Renew'),
         h('button', { onclick: () => act(susp ? 'Activate' : 'Suspend', () => rpc('admin_set_status', { p_username: x.username, p_status: susp ? 'active' : 'suspended' }), x.username + (susp ? ' activated.' : ' suspended.')) }, susp || x.stored_status === 'pending' ? 'Activate' : 'Suspend'),
+        x.in_use ? h('button', { onclick: () => act('Force sign-out', () => rpc('admin_clear_session', { p_username: x.username }), x.username + ' freed. The other device is locked at its next check.') }, 'Force Sign-out') : null,
         h('button', { onclick: () => setExpiry(x) }, 'Set Expiry'),
         h('button', { onclick: () => resetPw(x.username) }, 'Reset Password'),
         h('button', { class: 'dng', onclick: () => del(x.username) }, 'Delete')))
@@ -212,7 +221,9 @@ function renew(x) {
   const base = Math.max(Date.now(), x.expires_at ? Date.parse(x.expires_at) : 0)
   const btns = PLANS.map(([name, d]) => h('button', { class: 'pri', style: 'text-align:left;padding:12px', onclick: () => { closeDlg(); act('Renew', () => rpc('admin_renew', { p_username: x.username, p_days: d }), x.username + ' renewed: ' + name + ' (' + d + ' days).') } },
     name + ' · ' + d + ' days', h('div', { style: 'font-weight:400;font-size:12px' }, 'New expiry: ' + fmtDate(new Date(base + d * 86400000).toISOString()))))
-  dialog(h('b', {}, 'Renew ' + x.username), h('div', { class: 'mut' }, 'Makes the account Active. Days are added after the current expiry if it is still in the future, otherwise from today.'), ...btns, h('div', { class: 'acts' }, h('button', { onclick: closeDlg }, 'Cancel')))
+  const life = h('button', { class: 'pri', style: 'text-align:left;padding:12px', onclick: () => { closeDlg(); act('Lifetime', async () => { await rpc('admin_set_status', { p_username: x.username, p_status: 'active' }); await rpc('admin_set_expiry', { p_username: x.username, p_expires_at: null }) }, x.username + ' now has Lifetime access (never expires).') } },
+    '♾ Lifetime · never expires', h('div', { style: 'font-weight:400;font-size:12px' }, 'Account stays Active until you Suspend it. Choosing a monthly/yearly plan later makes it time-limited again.'))
+  dialog(h('b', {}, 'Renew ' + x.username), h('div', { class: 'mut' }, 'Makes the account Active. Days are added after the current expiry if it is still in the future, otherwise from today.'), ...btns, life, h('div', { class: 'acts' }, h('button', { onclick: closeDlg }, 'Cancel')))
 }
 function setExpiry(x) {
   const inp = h('input', { type: 'date', value: x.expires_at ? x.expires_at.slice(0, 10) : '' })
@@ -220,12 +231,11 @@ function setExpiry(x) {
     h('div', { class: 'acts' }, h('button', { class: 'pri', onclick: () => { closeDlg(); const v = inp.value ? inp.value + 'T23:59:59Z' : null; act('Set expiry', () => rpc('admin_set_expiry', { p_username: x.username, p_expires_at: v }), 'Expiry updated for ' + x.username + '.') } }, 'Save'), h('button', { onclick: closeDlg }, 'Cancel')))
 }
 function resetPw(u) {
-  const pw = genPw()
-  const box = h('div', { class: 'mono' }, pw)
-  dialog(h('b', {}, 'Reset password for ' + u), h('div', { class: 'mut' }, 'A new password has been generated. Press Apply, then send it to the teacher.'), box,
+  const box = h('input', { class: 'mono', value: genPw(), spellcheck: 'false', autocapitalize: 'none', 'aria-label': 'New password' })
+  dialog(h('b', {}, 'Reset password for ' + u), h('div', { class: 'mut' }, 'A random password is filled in. You may type your own (6 or more characters, a PIN like 482915 also works). Press Apply, then send it to the teacher.'), box,
     h('div', { class: 'acts' },
-      h('button', { class: 'pri', onclick: async (e) => { e.target.disabled = true; await guard('Reset failed', async () => { await fn({ action: 'reset_password', username: u, password: pw }); say('Password reset for ' + u + '.', true); e.target.textContent = 'Applied ✓' }) } }, 'Apply'),
-      h('button', { onclick: () => navigator.clipboard?.writeText(u + ' / ' + pw) }, 'Copy'), h('button', { onclick: closeDlg }, 'Close')))
+      h('button', { class: 'pri', onclick: async (e) => { const pw = box.value.trim(); if (pw.length < 6) return say('Password needs at least 6 characters.'); e.target.disabled = true; await guard('Reset failed', async () => { await fn({ action: 'reset_password', username: u, password: pw }); say('Password reset for ' + u + '.', true); e.target.textContent = 'Applied ✓' }); e.target.disabled = false } }, 'Apply'),
+      h('button', { onclick: () => navigator.clipboard?.writeText(u + ' / ' + box.value.trim()) }, 'Copy'), h('button', { onclick: closeDlg }, 'Close')))
 }
 function del(u) {
   const inp = h('input', { placeholder: 'Type the username to confirm', autocapitalize: 'none' })
@@ -241,19 +251,23 @@ async function createMany() {
   if (!names.length) return say('Enter at least one username.')
   if (bad.length) return say('Invalid usernames: ' + bad.slice(0, 5).join(', '))
   if (names.length > 100) return say('Maximum 100 at a time.')
-  const days = Math.floor(Number($('days').value))
-  if (!(days >= 0 && days <= 400)) return say('Days must be 0–400.')
+  const life = $('plan').value === 'lifetime'
+  const days = life ? 'lifetime' : Math.floor(Number($('days').value))
+  if (!life && !(days >= 0 && days <= 400)) return say('Days must be 0–400.')
+  const common = $('common').value.trim()
+  if (common && common.length < 6) return say('Starting password needs at least 6 characters.')
   $('create').disabled = true
   await guard('Create failed', async () => {
-    const accounts = names.map((username) => ({ username, password: genPw(), days }))
+    const accounts = names.map((username) => ({ username, password: common || genPw(), days }))
     const r = await fn({ action: 'create_many', accounts })
     const pw = Object.fromEntries(accounts.map((a) => [a.username, a.password]))
-    lastCreated = r.results.map((x) => ({ username: x.username, password: x.ok ? pw[x.username] : '', result: x.ok ? 'created' : x.error }))
+    lastCreated = r.results.map((x) => ({ username: x.username, password: x.ok ? pw[x.username] : '', result: x.ok ? 'created' : x.error + (x.detail ? ' (' + x.detail + ')' : '') }))
     $('ctable').replaceChildren(h('tr', {}, h('th', {}, 'Username'), h('th', {}, 'Password'), h('th', {}, 'Result')),
       ...lastCreated.map((x) => h('tr', {}, h('td', {}, x.username), h('td', { class: 'mono' }, x.password || '—'), h('td', { class: x.result === 'created' ? 'okm' : 'err' }, x.result))))
     $('created').classList.remove('hide')
     say(lastCreated.filter((x) => x.result === 'created').length + ' of ' + lastCreated.length + ' accounts created.', true)
     $('names').value = ''
+    $('common').value = ''
     await loadTeachers()
   })
   $('create').disabled = false
@@ -275,7 +289,7 @@ $('lp').addEventListener('keydown', (e) => { if (e.key === 'Enter') signIn() })
 $('out').onclick = () => signOut('')
 $('q').oninput = renderTeachers
 $('create').onclick = createMany
-$('plan').onchange = () => { const v = $('plan').value; $('days').classList.toggle('hide', v !== 'custom'); if (v !== 'custom') $('days').value = v }
+$('plan').onchange = () => { const v = $('plan').value; $('days').classList.toggle('hide', v !== 'custom'); if (v !== 'custom' && v !== 'lifetime') $('days').value = v }
 $('cp').onclick = () => navigator.clipboard?.writeText(lastCreated.filter((x) => x.password).map((x) => x.username + ' / ' + x.password).join('\n'))
 $('dl').onclick = () => {
   const a = h('a', { href: URL.createObjectURL(new Blob([csvOf(lastCreated)], { type: 'text/csv' })), download: 'pollverse-new-teachers.csv' })
@@ -287,6 +301,22 @@ document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => {
   say('')
   if (b.dataset.t === 'audit') loadAudit(); if (b.dataset.t === 'teachers') loadTeachers()
 }))
+/* back after a refresh: resume the saved sign-in of this tab (if any) */
+;(async () => {
+  let saved = null
+  try { saved = JSON.parse(sessionStorage.getItem(SK) || 'null') } catch {}
+  if (!saved?.refresh || !USER_RE.test(saved.me || '')) return
+  try {
+    const t = await raw('/auth/v1/token?grant_type=refresh_token', { auth: false, body: { refresh_token: saved.refresh } })
+    if (!t.ok) throw new Error('expired')
+    tok = t.body.access_token; refresh = t.body.refresh_token; me = saved.me
+    const o = await raw('/rest/v1/rpc/is_owner', { body: {} })
+    if (o.body !== true) throw new Error('not owner')
+    keep()
+    $('login').classList.add('hide'); $('app').classList.remove('hide'); $('who').textContent = me
+    await loadTeachers()
+  } catch { forget(); tok = refresh = me = '' }
+})()
 </script>
 </body>
 </html>

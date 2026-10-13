@@ -66,27 +66,34 @@ export async function handle(
   const b = input.body ?? {}
   const norm = (u: any) => String(u ?? '').trim().toLowerCase()
 
-  async function createOne(u: string, pw: string, days: number) {
+  async function createOne(u: string, pw: string, days: number | 'lifetime') {
     if (!USERNAME_RE.test(u)) return { username: u, ok: false, error: 'bad_username' }
-    if (typeof pw !== 'string' || pw.length < 8 || pw.length > 72) return { username: u, ok: false, error: 'bad_password' }
-    const d = Math.floor(Number(days))
-    if (!(d >= 0 && d <= 400)) return { username: u, ok: false, error: 'bad_days' }
+    if (typeof pw !== 'string' || pw.length < 6 || pw.length > 72) return { username: u, ok: false, error: 'bad_password' }
+    const life = days === 'lifetime'
+    const d = life ? 0 : Math.floor(Number(days))
+    if (!life && !(d >= 0 && d <= 400)) return { username: u, ok: false, error: 'bad_days' }
     const r = await f(env.url + '/auth/v1/admin/users', {
       method: 'POST',
       headers: svc,
       body: JSON.stringify({ email: emailFor(u), password: pw, email_confirm: true })
     })
     const body = await j(r)
-    if (!r.ok) return { username: u, ok: false, error: r.status === 422 ? 'exists' : 'create_failed' }
-    if (d > 0) {
-      const exp = new Date(now() + d * 86400_000).toISOString()
+    if (!r.ok) {
+      // say what the login service really complained about (422 is not always "already exists")
+      const code = String(body?.error_code ?? body?.code ?? '')
+      const why = String(body?.msg ?? body?.message ?? body?.error_description ?? '').slice(0, 140)
+      const error = /exists|registered/i.test(code + ' ' + why) ? 'exists' : /weak_password/i.test(code) ? 'weak_password' : 'create_failed'
+      return { username: u, ok: false, error, detail: why || code || 'HTTP ' + r.status }
+    }
+    if (life || d > 0) {
+      const exp = life ? null : new Date(now() + d * 86400_000).toISOString()
       await f(`${env.url}/rest/v1/profiles?id=eq.${body.id}`, {
         method: 'PATCH',
         headers: { ...svc, Prefer: 'return=minimal' },
         body: JSON.stringify({ status: 'active', expires_at: exp })
       })
     }
-    await audit('create_account', u, { days: d })
+    await audit('create_account', u, { days: life ? 'lifetime' : d })
     return { username: u, ok: true }
   }
 
@@ -104,7 +111,7 @@ export async function handle(
     }
     case 'reset_password': {
       const u = norm(b.username)
-      if (typeof b.password !== 'string' || b.password.length < 8 || b.password.length > 72) return { status: 400, body: { error: 'bad_password' } }
+      if (typeof b.password !== 'string' || b.password.length < 6 || b.password.length > 72) return { status: 400, body: { error: 'bad_password' } }
       const p = USERNAME_RE.test(u) ? await profile(u) : null
       if (!p) return { status: 404, body: { error: 'no_such_user' } }
       if (p.role === 'owner') return { status: 403, body: { error: 'owner_protected' } }

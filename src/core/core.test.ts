@@ -675,3 +675,103 @@ test('cloud login: spaces/tabs copied along with a password are ignored; blank p
   assert.equal((await c.login('ravi_01', '   goodpass1 \t')).r, 'ok')
   assert.equal((await c.login('ravi_01', '    ')).r, 'badname')
 })
+
+test('password length: 6 characters (e.g. a 6-digit PIN) is allowed, 5 is not', async () => {
+  const c = new CloudAuth({ url: 'u', key: 'k', fetch: mockCloud().fetch, store: memTok() })
+  assert.equal((await c.changePassword('ravi_01', 'goodpass1', '48291')).r, 'short')
+  assert.equal((await c.changePassword('ravi_01', 'goodpass1', '482915')).r, 'ok')
+  assert.equal((await c.login('ravi_01', '482915')).r, 'ok')
+  const m = mockAdmin()
+  const r = await adminHandle(call({ action: 'create_many', accounts: [{ username: 'pin_user', password: '482915', days: 30 }, { username: 'too_short', password: '48291', days: 30 }] }), ENV, m.f)
+  assert.deepEqual(r.body.results.map((x: any) => (x.ok ? 'ok' : x.error)), ['ok', 'bad_password'])
+})
+
+/* ---- one account, one device ---- */
+test('single device: second login gets in_use and stays signed out; release is sent on quit', async () => {
+  const calls: string[] = []
+  let status = 'active'
+  const f: any = async (url: string, init: any) => {
+    calls.push(url.replace('https://x', ''))
+    const r = (v: any) => ({ ok: true, status: 200, json: async () => v })
+    if (url.includes('grant_type=password')) return r({ access_token: 'at', refresh_token: 'rt', expires_in: 3600 })
+    if (url.endsWith('/rpc/get_my_access')) return r({ username: 'ravi_01', display_name: 'ravi_01', role: 'teacher', status, expires_at: null, server_time: 'now' })
+    return r({})
+  }
+  const c = new CloudAuth({ url: 'https://x', key: 'k', fetch: f, store: memTok() })
+  const a = await c.login('ravi_01', 'goodpass1')
+  assert.equal(a.access?.status, 'active')
+  await c.release()
+  assert.ok(calls.includes('/rest/v1/rpc/release_session'), 'release sent for the active session')
+  status = 'in_use'
+  const c2 = new CloudAuth({ url: 'https://x', key: 'k', fetch: f, store: memTok() })
+  const b = await c2.login('ravi_01', 'goodpass1')
+  assert.equal(b.access?.status, 'in_use')
+  assert.equal(c2.isActive(), false)
+  const n = calls.length
+  await c2.release()
+  assert.equal(calls.length, n, 'a blocked device does not send a release')
+})
+
+test('single device: an active session that is taken over locks at the next check, with the in_use reason', async () => {
+  const t = { m: 0, w: 1_000_000 }
+  let status = 'active'
+  const cloud: any = {
+    cur: null as any,
+    current() { return this.cur },
+    async login() { this.cur = { username: 'r', displayName: 'r', role: 'teacher', status, expiresAt: null, serverTime: new Date(t.w).toISOString() }; return { r: 'ok', wait: 0, access: this.cur } },
+    async refreshAccess() { this.cur = { ...this.cur, status }; return this.cur },
+    logout() { this.cur = null }
+  }
+  const L = new Licence(cloud, { mono: () => t.m, wall: () => t.w })
+  await L.login('r', 'p')
+  assert.equal(L.allowed(), true)
+  status = 'in_use'
+  await L.tick()
+  assert.equal(L.allowed(), false)
+  assert.equal(L.lockReason(), 'in_use')
+})
+
+/* ---- lifetime plan ---- */
+test('lifetime: active with no expiry never expires, never shows a warning, even years later', async () => {
+  const f = fakeCloud(acc({ expiresAt: null }))
+  const t = clk()
+  const L = new Licence(f.c, t.clock)
+  await L.login('ravi', 'x')
+  t.adv(5 * 365 * 86400_000)
+  assert.equal(L.allowed(), true)
+  assert.equal(L.info().daysLeft, null)
+})
+
+test('admin fn: Lifetime account is created Active with expires_at = null', async () => {
+  const m = mockAdmin()
+  const r = await adminHandle(call({ action: 'create_many', accounts: [{ username: 'life_01', password: 'password123', days: 'lifetime' }, { username: 'bad_01', password: 'password123', days: 'forever' }] }), ENV, m.f)
+  assert.deepEqual(r.body.results.map((x: any) => (x.ok ? 'ok' : x.error)), ['ok', 'bad_days'])
+  const patch = m.calls.find((c) => c.method === 'PATCH')!
+  assert.equal(patch.body.status, 'active')
+  assert.equal(patch.body.expires_at, null)
+  assert.ok(m.calls.some((c) => c.url.endsWith('/rest/v1/audit_log') && c.body.detail?.days === 'lifetime'))
+})
+
+test('poll leaderboard ranks 25 students fastest first; overall board stays at 10', () => {
+  const e = new PollEngine()
+  e.start(0)
+  for (let i = 1; i <= 30; i++) e.ingest(msg('m' + i, 'u' + i, 'a', i * 1000))
+  const b = e.leaderboard('A', 25)
+  assert.equal(b.length, 25)
+  assert.deepEqual([b[0].rank, b[24].rank], [1, 25])
+  assert.equal(b[0].channelId, 'u1')
+  assert.equal(b[24].channelId, 'u25')
+  assert.ok(b.every((r, i) => i === 0 || r.secs >= b[i - 1].secs))
+  assert.equal(e.leaderboard('A').length, 10) // default limit unchanged
+})
+
+test('admin fn: create failure other than "exists" reports the real reason', async () => {
+  const m = mockAdmin()
+  const f2: any = async (url: string, init: any) => {
+    if (String(url).endsWith('/auth/v1/admin/users') && init?.method === 'POST') return { ok: false, status: 422, json: async () => ({ error_code: 'weak_password', msg: 'Password should be at least 8 characters.' }) }
+    return m.f(url, init)
+  }
+  const r = await adminHandle(call({ action: 'create_many', accounts: [{ username: 'newbie_1', password: '482915', days: 30 }] }), ENV, f2)
+  assert.equal(r.body.results[0].error, 'weak_password')
+  assert.match(r.body.results[0].detail, /at least 8/)
+})

@@ -6,6 +6,7 @@ export type Cloud = {
   login(u: string, p: string): Promise<{ r: string; wait: number; access?: Access }>
   refreshAccess(): Promise<Access | 'offline' | 'signedout'>
   logout(): void
+  release?(): Promise<void>
 }
 export type Clock = { mono(): number; wall(): number }
 
@@ -60,6 +61,11 @@ export class Licence {
     if (r === 'offline') this.offline = true
     else if (r === 'signedout') this.ended = true
     else this.stamp(r)
+  }
+
+  /** Free this account for other devices (call before quitting / signing out). */
+  async release() {
+    await this.cloud.release?.()
   }
 
   logout() {

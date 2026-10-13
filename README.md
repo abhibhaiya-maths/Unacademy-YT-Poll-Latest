@@ -17,7 +17,7 @@ accounts, monthly renewal and suspension from a private web admin panel.
 | Poll engine, chat watcher, login + licence logic (pure TypeScript, unit-tested) | `src/core/` | inside the app |
 | Electron main process (windows, security, login wiring) | `src/main/` | teacher's computer |
 | UI | `src/renderer/` | teacher's computer |
-| Database schema + owner functions | `supabase/001_init.sql`, `supabase/002_admin.sql` | Supabase (free) |
+| Database schema + owner functions | `supabase/001_init.sql`, `002_admin.sql`, `003_single_session.sql` | Supabase (free) |
 | Account-management server function | `supabase/functions/admin-users/` | Supabase Edge Function |
 | Owner admin web page | `admin/` | Cloudflare (free), static files |
 | Secret scanner | `scripts/check-secrets.mjs` | local + CI |

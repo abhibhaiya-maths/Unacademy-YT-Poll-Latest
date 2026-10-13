@@ -353,6 +353,108 @@ html, body { touch-action: manipulation; -webkit-touch-callout: none; }
 .bopen img { width: 52px; height: 52px; }
 .accbar{margin:0 10px;padding:7px 10px;border-radius:10px;font-size:12px;font-weight:700;text-align:center;color:#fcd34d;background:#f59e0b1f;border:1px solid #f59e0b55}
 .accbar.warn{color:#fca5a5;background:#ef44441c;border-color:#ef444455}
-.who{grid-column:1 / -1;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--mut)}
-.who b{color:var(--txt)}
-.who .linkbtn{font-size:13px;padding:8px 12px}.who .linkbtn.danger{color:#fca5a5;background:#ef444422}.who .linkbtn:disabled{opacity:.4}
+.link .who{grid-column:1 / -1;display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px;color:var(--mut)}
+.link .who b{color:var(--txt)}
+.link .who .linkbtn{font-size:13px;padding:8px 12px}.link .who .linkbtn.danger{color:#fca5a5;background:#ef444422}.link .who .linkbtn:disabled{opacity:.4}
+
+/* ===== v39: bubble = whole circle is grabbable (JS drag), logo is just a picture ===== */
+.bubble, .bdisc, .bdot, .bbadge { -webkit-app-region: no-drag; }
+.bubble { cursor: grab; }
+.bubble:active { cursor: grabbing; }
+.bdisc { cursor: inherit; }
+.blogo { position: relative; width: 54px; height: 54px; border-radius: 14px; pointer-events: none; filter: drop-shadow(0 0 9px #22d3ecaa) drop-shadow(0 3px 5px #000a); }
+
+/* ===== v39: leaderboard shows 10 names at a time (up to 25 ranked, scroll for the rest) ===== */
+.blist { --row: 36px; scroll-snap-type: y proximity; max-height: calc(10 * var(--row) + 9 * 3px); }
+.board li, .board li.r1, .board li.r2, .board li.r3, .app.big .board li, .app.big .board li.r1, .app.big .board li.r2, .app.big .board li.r3 { height: var(--row); min-height: var(--row); padding-top: 0; padding-bottom: 0; flex-shrink: 0; scroll-snap-align: start; }
+.board li.r1 b, .board li.r2 b, .board li.r3 b { font-size: 22px; display: grid; place-items: center; }
+.board li b svg { width: 28px; height: 31px; } .board li.r1 b svg { width: 30px; height: 33px; }
+.board ol { gap: 3px; }
+.board ol::-webkit-scrollbar { width: 6px; } .board ol::-webkit-scrollbar-thumb { background: #2a3a5f; border-radius: 9px; }
+.bsub { font-size: 12px; color: var(--mut); margin-bottom: 4px; }
+
+/* ===== v39: compact mode — narrow window (default 320px) shows every control in a small footprint ===== */
+@media (max-width: 380px) {
+  .app { padding: 6px 8px 22px; gap: 6px; }
+  .logo { width: 20px; height: 20px; }
+  .title { gap: 4px; }
+  .title .name { font-size: 13px; letter-spacing: 0; }
+  .wbtn, .dotbtn { height: 32px; min-width: 32px; border-radius: 9px; }
+  .dotbtn { min-width: 40px; padding: 0 6px; gap: 4px; }
+  .link { gap: 4px; }
+  .link input { padding: 7px 8px; font-size: 12px; border-radius: 9px; }
+  .link .btn { padding: 6px 10px; font-size: 12.5px; box-shadow: 0 3px 0 #0a1020; }
+  .msg { font-size: 11px; }
+  .link .who { font-size: 11px; } .link .who .linkbtn { padding: 5px 8px; font-size: 12px; }
+  .accbar { margin: 0; padding: 5px 8px; font-size: 11px; }
+  .chips { gap: 4px; flex-wrap: nowrap; }
+  .chip { padding: 5px 8px; font-size: 12px; min-height: 30px; }
+  .chip.custom { width: 48px; padding: 5px 2px; }
+  .chiplabel { font-size: 11px; }
+  .modebar { gap: 6px; } .modename { font-size: 12.5px; }
+  .panel { gap: 5px; }
+  .panel.home { gap: 6px; }
+  .homehead { font-size: 15px; margin-top: 0; }
+  .homenote { font-size: 11px; }
+  .cards { gap: 6px; max-height: none; }
+  .card { padding: 8px 9px; gap: 3px; border-radius: 13px; box-shadow: 0 4px 0 #0a1020, 0 6px 14px #0008, inset 0 1px 0 #ffffff14; }
+  .card .plate { width: 40px; height: 40px; flex-shrink: 0; }
+  .card .plate svg { width: 24px; height: 24px; }
+  .ctitle { font-size: 13px; } .csub { font-size: 10.5px; line-height: 1.25; }
+  .count { font-size: 12px; gap: 1px; } .count small { font-size: 10.5px; line-height: 1.25; }
+  .clock { font-size: 20px; }
+  .opt { gap: 8px; padding: 5px 9px; border-radius: 11px; box-shadow: inset 0 1px 0 #ffffff0d, 0 2px 0 #060a14; }
+  .opt .letter { font-size: 20px; width: 24px; }
+  .opt .letter.wide { min-width: 48px; font-size: 17px; }
+  .opt .track { height: 12px; } .opt .pct { width: 44px; font-size: 15px; }
+  .pick { gap: 5px; font-size: 13px; }
+  .btn.big { font-size: 19px; padding: 8px 0; }
+  .btn.tf.true, .btn.tf.false { font-size: 16px; }
+  .intin { padding: 7px 10px; font-size: 17px; }
+  .actions { gap: 4px; }
+  .actions .btn { padding: 9px 2px; font-size: 11.5px; min-height: 38px; border-radius: 10px; box-shadow: 0 3px 0 #0a1020, 0 5px 10px #0008; }
+  .board { padding: 6px 7px; }
+  .bh { font-size: 13px; margin-bottom: 2px; }
+  .blist { --row: 29px; }
+  .colhead { display: none; }
+  .modebar .spacer { flex: 0 0 0; } .modename { flex: 1 1 auto; }
+  .board ol, .blist { gap: 2px; } .blist { max-height: calc(10 * var(--row) + 9 * 2px); } .bsub { padding-right: 36px; }
+  .bh .arrow { height: 28px; min-width: 32px; position: absolute; right: 6px; top: 4px; } .board { position: relative; }
+  .modename { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+  .app.rev .modename { font-size: 12px; }
+  .app.rev .board { padding-top: 4px; }
+  .app.rev .bh { margin-bottom: 0; }
+  .board li { font-size: 13.5px; gap: 8px; grid-template-columns: 30px 1fr auto; padding-left: 7px; padding-right: 7px; }
+  .board li.r1, .board li.r2, .board li.r3 { font-size: 14.5px; }
+  .board li.r1 b, .board li.r2 b, .board li.r3 b { font-size: 20px; }
+  .board li b svg { width: 22px; height: 25px; } .board li.r1 b svg { width: 24px; height: 27px; }
+  .panel.overall li b svg { width: 26px; height: 29px; } .panel.overall li.r1 b svg { width: 28px; height: 31px; }
+  .colhead { grid-template-columns: 30px 1fr auto; gap: 8px; padding: 0 7px 2px; font-size: 10px; }
+  .bsub { font-size: 11px; margin-bottom: 2px; }
+  .panel.overall li { grid-template-columns: 30px 1fr auto; padding: 3px 8px; font-size: 13.5px; }
+  .panel.overall li.r1, .panel.overall li.r2, .panel.overall li.r3 { padding: 5px 8px; font-size: 15px; }
+  .otitle { font-size: 16px; } .osub { font-size: 11px; }
+  .grip { width: 34px; height: 34px; }
+  /* sign-in card */
+  .lockbody { gap: 6px; padding: 0 6px 12px; justify-content: safe center; overflow-y: auto; }
+  .lockicon { width: 54px; height: 54px; } .lockicon svg { width: 26px; height: 26px; }
+  .lockh { font-size: 20px; margin-top: 0; } .lockp { font-size: 12px; line-height: 1.35; }
+  .pwcol { gap: 7px; } .pwin { height: 42px; font-size: 15px; border-radius: 11px; }
+  .eye { width: 38px; height: 34px; top: 4px; }
+  .lockmsg { min-height: 16px; font-size: 12px; }
+  .lockgo { height: 44px; font-size: 16px; }
+  .lockbody .linkbtn { padding: 6px 12px; font-size: 13px; }
+  .lockbody.change .lockicon { display: none; }
+  /* after the answer is revealed: slim result chips + the top-10 list gets the room */
+  .app.rev .chips, .app.rev .countrow { display: none; }
+  .app.rev .panel { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: repeat(3, min-content) minmax(0, 1fr); column-gap: 5px; row-gap: 0; }
+  .app.rev .opt { padding: 3px 8px; margin-bottom: 4px; min-width: 0; }
+  .app.rev .opt .letter { font-size: 16px; width: auto; min-width: 22px; } .app.rev .opt .letter.wide { font-size: 14px; min-width: 40px; }
+  .app.rev .opt .track { height: 8px; } .app.rev .opt .pct { width: auto; font-size: 13px; }
+  .app.rev .board { grid-column: 1 / -1; grid-row: 4; margin-top: 2px; }
+  .app.rev .subcap, .app.rev .waiting { grid-column: 1 / -1; }
+}
+/* low-height windows (e.g. small laptop with the dock bar): trim vertical padding a bit more */
+@media (max-height: 520px) { .app { gap: 4px; } .card .plate { width: 34px; height: 34px; } .card { padding: 6px 9px; } .opt { padding: 3px 9px; } }
+@media (max-width: 380px) { .app.rev .modename { font-size: 0; } .app.rev .modename .modeico { font-size: 14px; } }
+@media (max-width: 380px) { .osub { max-width: 215px; line-height: 1.25; } }

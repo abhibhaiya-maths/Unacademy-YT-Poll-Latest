@@ -27,6 +27,12 @@ The old local `padhleindia` / `ytpoll` passwords were removed in v1.14.0.
   so moving the computer clock backwards does not extend it. Expiry is also estimated from server time + elapsed time.
 - The password is asked every time the app opens; nothing is remembered on disk except the last *username*.
 
+## One device per account
+`get_my_access()` records the login's own session id (from the signed token) and answers `in_use` to any other session while the
+first keeps checking in (every 2 minutes; the claim expires after 5 minutes of silence). The app releases the claim on quit.
+Owner accounts are exempt. This stops casual sharing of one login between several people; it is not a defence against someone
+who modifies the app itself (the poll logic runs on the teacher's own computer).
+
 ## App hardening (Electron)
 `contextIsolation`, `sandbox`, no `nodeIntegration`; IPC accepted only from the app's own pages; navigation,
 new windows, `<webview>` and all permission requests are denied; single instance; CSV export neutralises
@@ -37,6 +43,12 @@ connecting is never counted as votes.
 Static files only. `_headers` sets a strict Content-Security-Policy (can only talk to the Supabase project),
 `X-Frame-Options: DENY`, `no-store`, and `robots.txt` asks search engines to stay out. The owner session lives in
 memory only (refresh = sign in again). Keep the page address private.
+
+## Password strength
+Minimum 6 characters (owner's choice, so a 6-digit PIN is allowed). Short or shared passwords are guessable by someone who knows a
+username; Supabase rate-limits sign-ins, and the app pauses 30 seconds after 5 wrong tries, but a script can talk to Supabase directly.
+Impact if a teacher account is guessed: free use of the app for that teacher (no student data is stored in the cloud).
+Prefer longer passwords for important accounts and always for the owner.
 
 ## What you must still do yourself
 1. Use a strong, unique owner password and keep a **second owner account** as a spare (see the Owner guide).

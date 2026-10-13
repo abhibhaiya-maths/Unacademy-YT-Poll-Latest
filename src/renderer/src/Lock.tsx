@@ -16,14 +16,15 @@ const STATUS_MSG: Record<string, string> = {
   pending: 'Your Account Is Awaiting Activation. Please Contact The Admin.',
   suspended: 'Your Account Is Suspended. Please Contact The Admin.',
   expired: 'Your Subscription Has Expired. Please Contact The Admin To Renew.',
+  in_use: 'This Account Is Already Open On Another Device. Close The App There, or Try Again In 5 Minutes.',
   none: 'No Account Found. Please Contact The Admin.',
   ended: 'Your Session Has Ended. Please Sign In Again.',
-  offline: 'Internet Was Off For Too Long. Please Connect And Sign In Again.'
+  offline: 'Internet Was Off For Too Long. Please Connect and Sign In Again.'
 }
 const ERR_MSG: Record<string, string> = {
-  bad: 'Incorrect Username Or Password. Please Try Again.',
-  badname: 'Enter Your Username And Password.',
-  offline: 'No Internet Connection. Please Check And Try Again.',
+  bad: 'Incorrect Username or Password. Please Try Again.',
+  badname: 'Enter Your Username and Password.',
+  offline: 'No Internet Connection. Please Check and Try Again.',
   error: 'Something Went Wrong. Please Try Again.'
 }
 
@@ -90,15 +91,15 @@ export default function Lock({ wait, busy, status, lastUser }: { wait: number; b
 
   const save = async () => {
     if (pause > 0 || working) return
-    if (!user || !cur) return fail('Enter Your Username And Old Password.')
-    if (nw.length < 8) return fail('New Password Needs At Least 8 Characters.')
+    if (!user || !cur) return fail('Enter Your Username and Old Password.')
+    if (nw.length < 6) return fail('New Password Needs At Least 6 Characters.')
     if (nw !== nw2) return fail('The Two New Passwords Do Not Match.')
     setWorking(true)
     try {
       const { r, wait: w } = await window.api.changePassword(user, cur, nw)
       if (r === 'wait') return paused(w)
-      if (r === 'bad') return w > 0 ? paused(w) : fail('Username Or Old Password Is Incorrect.')
-      if (r === 'short') return fail('New Password Is Not Accepted. Use 8+ Characters.')
+      if (r === 'bad') return w > 0 ? paused(w) : fail('Username or Old Password Is Incorrect.')
+      if (r === 'short') return fail('New Password Is Not Accepted. Use 6+ Characters.')
       if (r !== 'ok') return fail(ERR_MSG[r] ?? ERR_MSG.error)
       setCur('')
       setNw('')
@@ -120,10 +121,11 @@ export default function Lock({ wait, busy, status, lastUser }: { wait: number; b
       <header className="title">
         <img className="logo" src={logo} alt="" />
         <span className="name">Unacademy YT Poll</span>
+        <button className="wbtn" title="Minimise To Floating Icon" onClick={() => window.api.collapse()}>–</button>
         <button className="wbtn" title="Close" onClick={() => window.api.close()}>✕</button>
       </header>
 
-      <div className="lockbody">
+      <div className={'lockbody' + (view === 'change' ? ' change' : '')}>
         <div className="lockicon">
           <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <rect x="4.5" y="10.5" width="15" height="10" rx="2.6" />
@@ -159,7 +161,7 @@ export default function Lock({ wait, busy, status, lastUser }: { wait: number; b
             <div className={'pwcol' + (shake ? ' shake' : '')} key={shake}>
               <input ref={first} className="pwin" type="text" placeholder="Username" value={user} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(e) => setUser(e.target.value)} />
               <input className="pwin" type={type} placeholder="Old Password" value={cur} autoComplete="off" onChange={(e) => setCur(e.target.value)} />
-              <input className="pwin" type={type} placeholder="New Password (8+ Characters)" value={nw} autoComplete="off" onChange={(e) => setNw(e.target.value)} />
+              <input className="pwin" type={type} placeholder="New Password (6+ Characters)" value={nw} autoComplete="off" onChange={(e) => setNw(e.target.value)} />
               <div className="pwrow">
                 <input className="pwin" type={type} placeholder="Confirm New Password" value={nw2} autoComplete="off" onChange={(e) => setNw2(e.target.value)} onKeyDown={key(save)} />
                 <button className="eye" title={show ? 'Hide' : 'Show'} onClick={() => setShow((v) => !v)}><Eye off={show} /></button>

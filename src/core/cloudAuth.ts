@@ -9,7 +9,7 @@ export type Access = {
   username: string
   displayName: string
   role: 'teacher' | 'owner'
-  status: 'active' | 'suspended' | 'expired' | 'pending' | 'none'
+  status: 'active' | 'suspended' | 'expired' | 'pending' | 'in_use' | 'none'
   expiresAt: string | null
   serverTime: string | null
 }
@@ -21,7 +21,7 @@ export type ChangeResult = { r: 'ok' | 'bad' | 'badname' | 'short' | 'wait' | 'o
 
 export const USERNAME_RE = /^[a-z0-9_]{3,24}$/
 export const EMAIL_DOMAIN = 'pollverse.example'
-export const MIN_PASSWORD = 8
+export const MIN_PASSWORD = 6
 export const MAX_FAILS = 5
 export const LOCKOUT_MS = 30_000
 const TIMEOUT_MS = 12_000
@@ -62,7 +62,7 @@ export class CloudAuth {
     return this.access?.status === 'active'
   }
 
-  private async call(path: string, init: { method?: string; body?: any; bearer?: string }) {
+  private async call(path: string, init: { method?: string; body?: any; bearer?: string; ms?: number }) {
     const headers: Record<string, string> = { apikey: this.cfg.key, 'Content-Type': 'application/json' }
     if (init.bearer) headers.Authorization = 'Bearer ' + init.bearer
     try {
@@ -70,7 +70,7 @@ export class CloudAuth {
         method: init.method ?? 'POST',
         headers,
         body: init.body === undefined ? undefined : JSON.stringify(init.body),
-        signal: typeof AbortSignal !== 'undefined' && (AbortSignal as any).timeout ? (AbortSignal as any).timeout(TIMEOUT_MS) : undefined
+        signal: typeof AbortSignal !== 'undefined' && (AbortSignal as any).timeout ? (AbortSignal as any).timeout(init.ms ?? TIMEOUT_MS) : undefined
       })
       let body: any = null
       try {
@@ -97,7 +97,7 @@ export class CloudAuth {
     if (r.status === 401 || r.status === 403) throw new DeniedErr('denied')
     if (!r.ok || !r.body) throw new Error('access ' + r.status)
     const b = r.body
-    const st = ['active', 'suspended', 'expired', 'pending'].includes(b.status) ? b.status : 'none'
+    const st = ['active', 'suspended', 'expired', 'pending', 'in_use'].includes(b.status) ? b.status : 'none'
     const a: Access = {
       username: String(b.username ?? ''),
       displayName: String(b.display_name ?? b.username ?? ''),
@@ -180,7 +180,7 @@ export class CloudAuth {
     }
   }
 
-  /** Teacher changes their own password: old one is checked by the server, new one needs 8+ characters. */
+  /** Teacher changes their own password: old one is checked by the server, new one needs 6+ characters. */
   async changePassword(usernameIn: string, currentIn: string, nextIn: string): Promise<ChangeResult> {
     const current = cleanPw(currentIn)
     const next = cleanPw(nextIn)
@@ -195,6 +195,16 @@ export class CloudAuth {
     } catch (e) {
       this.logout()
       return { r: e instanceof NetErr ? 'offline' : 'error', wait: 0 }
+    }
+  }
+
+  /** Tell the server this device is done, so the account can be opened elsewhere at once (best effort). */
+  async release(): Promise<void> {
+    if (!this.accessToken || this.access?.status !== 'active') return
+    try {
+      await this.call('/rest/v1/rpc/release_session', { bearer: this.accessToken, body: {}, ms: 1500 })
+    } catch {
+      /* the claim simply expires after 5 minutes */
     }
   }
 

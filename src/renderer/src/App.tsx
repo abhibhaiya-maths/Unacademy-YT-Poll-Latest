@@ -32,15 +32,16 @@ type S = {
 const OPTS = ['A', 'B', 'C', 'D']
 const DURS = [30, 45, 60, 90]
 
-const MODES: { id: Mode; title: string; sub: string; hint: string; ex: string }[] = [
-  { id: 'single', title: 'MCQ · Single Correct', sub: 'One Right Option: A, B, C Or D', hint: 'Type A, B, C Or D', ex: 'Example: b · BBB · option b' },
-  { id: 'multi', title: 'MCQ · Multiple Correct', sub: 'More Than One Right Option', hint: 'Type Every Right Option', ex: 'Example: AC · A+C · a and c' },
-  { id: 'tf', title: 'True / False', sub: 'Statement Is True Or False', hint: 'Type True Or False', ex: 'Example: T · true · FALSE · f' },
-  { id: 'int', title: 'Integer Answer', sub: 'A Whole-Number Answer', hint: 'Type A Whole Number', ex: 'Example: 12 · -5 · x = 7' }
+const MODES: { id: Mode; title: string; sub: string; hint: string }[] = [
+  { id: 'single', title: 'MCQ · Single Correct', sub: 'One Correct Option: A, B, C or D', hint: 'Type A, B, C or D' },
+  { id: 'multi', title: 'MCQ · Multiple Correct', sub: 'Two or More Correct Options', hint: 'Type All Correct Options' },
+  { id: 'tf', title: 'True / False', sub: 'Statement Is True or False', hint: 'Type True or False' },
+  { id: 'int', title: 'Integer Answer', sub: 'A Whole-Number Answer', hint: 'Type A Whole Number' }
 ]
 
 /** Capitalise the first letter of every word (student names are never passed through this). */
-const tc = (t: string) => t.replace(/(^|[\s(\-–·/])([a-z])/g, (_m, p, c) => p + c.toUpperCase())
+const tc = (t: string) => t.replace(/(^|[\s(\-–·/])([a-z])/g, (_m, p, c) => p + c.toUpperCase()).replace(/(?<=\S )(Or|And)(?= )/g, (w) => w.toLowerCase())
+
 
 const statusText = (s: S['status'], health?: string) =>
   health === 'unreadable'
@@ -130,7 +131,7 @@ export default function App() {
   const intOk = /^[+\-\u2212]?\d{1,9}$/.test(intAns.trim())
 
   return (
-    <div className={'app' + (big ? ' big' : '')}>
+    <div className={'app' + (big ? ' big' : '') + (s.phase === 'revealed' && view !== 'overall' && !home ? ' rev' : '')}>
       <header className="title">
         <img className="logo" src={logo} alt="" />
         <span className="name">Unacademy YT Poll</span>
@@ -259,7 +260,6 @@ export default function App() {
           <div className="count">
             <span>{s.total} {s.total === 1 ? 'Participant' : 'Participants'}</span>
             <small>{info?.hint}</small>
-            <small className="ex">{info?.ex}</small>
           </div>
           <div className="clock">{s.phase === 'running' ? left + 's' : s.phase === 'idle' ? '' : 'Closed'}</div>
         </div>
@@ -305,7 +305,7 @@ export default function App() {
           <div className="pick">
             <div>Enter The Correct Integer</div>
             <div className="row">
-              <input className="intin" inputMode="numeric" placeholder="E.G. 42 Or -7" value={intAns} onChange={(e) => setIntAns(e.target.value.slice(0, 11))} onKeyDown={(e) => { if (e.key === 'Enter' && intOk) window.api.pollReveal(intAns.trim()) }} />
+              <input className="intin" inputMode="numeric" placeholder="Enter A Whole Number" value={intAns} onChange={(e) => setIntAns(e.target.value.slice(0, 11))} onKeyDown={(e) => { if (e.key === 'Enter' && intOk) window.api.pollReveal(intAns.trim()) }} />
               <button className="btn go" disabled={!intOk} onClick={() => window.api.pollReveal(intAns.trim())}>Reveal</button>
             </div>
           </div>
@@ -314,10 +314,10 @@ export default function App() {
         {s.phase === 'revealed' && (
           <div className="board">
             <div className="bh">
-              <span className="bt"><Trophy size={18} /> Top 10 · Correct: {s.correctLabel}</span>
+              <span className="bt"><Trophy size={18} /> Leaderboard · Correct: {s.correctLabel}</span>
               <button className="arrow" title="Shrink / Expand" onClick={() => setBig((v) => !v)}>{big ? '▴' : '▾'}</button>
             </div>
-            <div className="bsub">{s.total} {s.total === 1 ? 'Participant' : 'Participants'} · {s.correctCount} Correct</div>
+            <div className="bsub">{s.total} {s.total === 1 ? 'Participant' : 'Participants'} · {s.correctCount} Correct{s.board.length > 10 ? ' · Scroll For More' : ''}</div>
             {s.board.length > 0 && <div className="colhead"><span>Rank</span><span>Student</span><span>Time</span></div>}
             {s.board.length === 0 && (() => {
               const what = s.mode === 'tf' ? 'True / False' : s.mode === 'int' ? 'Integer' : s.mode === 'multi' ? 'Multiple Correct' : 'Single Correct'
