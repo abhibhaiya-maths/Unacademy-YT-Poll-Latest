@@ -47,6 +47,7 @@ export default function Lock({ wait, busy, status, lastUser }: { wait: number; b
   const [plan, setPlan] = useState('Monthly')
   const [nm, setNm] = useState('')
   const [copied, setCopied] = useState(false)
+  const [zoom, setZoom] = useState(false) // QR shown full-window so a phone can scan it from a distance
   const first = useRef<HTMLInputElement>(null)
   const pwRef = useRef<HTMLInputElement>(null)
 
@@ -188,7 +189,10 @@ export default function Lock({ wait, busy, status, lastUser }: { wait: number; b
             <div className="subbox">
               <div className="subh">Contact On Instagram</div>
               <div className="instarow">
-                <img className="qr" src={qr} alt="Instagram QR code" draggable={false} />
+                <button className="qrbtn" title="Tap To Enlarge" onClick={() => setZoom(true)}>
+                  <img className="qr" src={qr} alt="Instagram QR code" draggable={false} />
+                  <span className="qrhint">Tap To Enlarge</span>
+                </button>
                 <div className="instaside">
                   <div className="subnote">Scan The QR Code With Your Phone, Then Message Us Your Preferred Plan.</div>
                   <button className="btn" onClick={() => window.api.contactOpen('insta')}>Open Instagram</button>
@@ -216,6 +220,12 @@ export default function Lock({ wait, busy, status, lastUser }: { wait: number; b
           </>
         )}
       </div>
+      {zoom && (
+        <div className="qrzoom" onClick={() => setZoom(false)}>
+          <img src={qr} alt="Instagram QR code" draggable={false} />
+          <div className="qrclose">Tap Anywhere To Close</div>
+        </div>
+      )}
     </div>
   )
 }

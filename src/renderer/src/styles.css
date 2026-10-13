@@ -482,3 +482,10 @@ html, body { touch-action: manipulation; -webkit-touch-callout: none; }
 .instaside { display: flex; flex-direction: column; gap: 6px; }
 .instaside .btn { width: 100%; }
 .subbox { gap: 5px; padding: 8px 10px; }
+
+/* QR: small preview in the card, full-window white sheet when tapped (phones scan it easily) */
+.qrbtn { position: relative; padding: 0; border: 0; background: none; cursor: zoom-in; display: block; border-radius: 10px; }
+.qrhint { position: absolute; left: 0; right: 0; top: 4px; margin: 0 auto; width: max-content; padding: 2px 8px; font-size: 10px; font-weight: 800; color: #fff; background: #0b1222cc; border-radius: 99px; pointer-events: none; }
+.qrzoom { position: fixed; inset: 0; z-index: 50; background: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 8px; cursor: zoom-out; -webkit-app-region: no-drag; }
+.qrzoom img { width: 100%; max-height: calc(100% - 34px); object-fit: contain; }
+.qrclose { font-size: 13px; font-weight: 800; color: #475569; }
