@@ -1,4 +1,4 @@
-export type UpdateInfo = { state: 'none' | 'downloading' | 'ready'; version?: string; pct?: number }
+export type UpdateInfo = { state: 'none' | 'checking' | 'uptodate' | 'failed' | 'dev' | 'downloading' | 'ready'; version?: string; pct?: number }
 
 /** Slim bar shown when a new version is ready. Installing never interrupts a running poll. */
 export default function UpdateBar({ u, pollRunning = false }: { u?: UpdateInfo; pollRunning?: boolean }) {
@@ -9,6 +9,30 @@ export default function UpdateBar({ u, pollRunning = false }: { u?: UpdateInfo; 
       <button className="btn go" disabled={pollRunning} onClick={() => window.api.updateInstall()}>
         {pollRunning ? 'After The Poll' : 'Restart & Update'}
       </button>
+    </div>
+  )
+}
+
+const MSG: Record<string, string> = {
+  checking: 'Checking For Updates…',
+  uptodate: 'You Are Up To Date ✓',
+  failed: 'Could Not Check — Please Check The Internet',
+  dev: 'Updates Work In The Installed App Only'
+}
+
+/** Small line at the bottom: current version + a "Check For Updates" button. */
+export function VersionLine({ version, u }: { version?: string; u?: UpdateInfo }) {
+  const st = u?.state ?? 'none'
+  const busy = st === 'checking' || st === 'downloading' || st === 'ready'
+  const text = st === 'downloading' ? `Downloading Update${u?.pct ? ' · ' + u.pct + '%' : '…'}` : st === 'ready' ? 'Update Ready — Tap Restart & Update' : MSG[st]
+  return (
+    <div className="verline">
+      <span>{version ? 'Version ' + version : ''}</span>
+      {text ? (
+        <span className={'vmsg ' + st}>{text}</span>
+      ) : (
+        <button className="linkbtn vchk" disabled={busy} onClick={() => window.api.updateCheck()}>Check For Updates</button>
+      )}
     </div>
   )
 }

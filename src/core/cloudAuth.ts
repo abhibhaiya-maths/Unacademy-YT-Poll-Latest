@@ -186,7 +186,7 @@ export class CloudAuth {
     const next = cleanPw(nextIn)
     if (next.length < MIN_PASSWORD) return { r: 'short', wait: 0 }
     const l = await this.login(usernameIn, current)
-    if (l.r !== 'ok') return { r: l.r === 'ok' ? 'error' : (l.r as ChangeResult['r']), wait: l.wait }
+    if (l.r !== 'ok') return { r: l.r as ChangeResult['r'], wait: l.wait }
     try {
       const r = await this.call('/auth/v1/user', { method: 'PUT', bearer: this.accessToken, body: { password: next, current_password: current } })
       this.logout() // always make them sign in again with the new password

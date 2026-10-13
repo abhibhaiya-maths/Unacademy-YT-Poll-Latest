@@ -29,7 +29,7 @@ let appSize = { w: 320, h: 600 }
 let updateInfo: UpdateInfo = { state: 'none' }
 let updater: ReturnType<typeof initUpdater> | null = null
 let sizedFor: 'login' | 'app' | null = null
-let bdrag: { cx: number; cy: number; x: number; y: number; lx: number; ly: number } | null = null
+let bdrag: { cx: number; cy: number; x: number; y: number; lx: number; ly: number; tx: number; ty: number; timer: ReturnType<typeof setInterval> } | null = null
 const WEB = { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
 
 const engine = new PollEngine()
@@ -124,7 +124,8 @@ function snapshot() {
     overall: { polls: session.pollCount(), board: session.leaderboard(10) },
     chat: watcher.stats,
     health: chatHealth(),
-    update: updateInfo
+    update: updateInfo,
+    version: app.getVersion()
   }
   const who = cloud.current()
   if (unlocked()) return { ...snap, locked: false, lockWait: 0, lockBusy: false, lockStatus: '', user: who?.displayName ?? '', acc: licence.info() }
@@ -426,24 +427,32 @@ app.whenReady().then(() => {
   // Floating icon: the page sends the pointer's screen position, so the WHOLE circle can be grabbed (mouse or finger).
   ipcMain.on('bubble:dragStart', (_e, sx: number, sy: number) => {
     if (!bubble || bubble.isDestroyed()) return
+    if (bdrag) clearInterval(bdrag.timer)
     const [x, y] = bubble.getPosition()
-    bdrag = { cx: Number(sx) || 0, cy: Number(sy) || 0, x, y, lx: x, ly: y }
+    // The finger sends 100+ positions a second but moving a transparent window is slow on Windows, so the moves used to queue up
+    // (freeze, then a jump). Now we only remember the NEWEST position and move the window at most ~60 times a second.
+    const timer = setInterval(() => {
+      const d = bdrag
+      if (!d || !bubble || bubble.isDestroyed()) return
+      if (d.tx === d.lx && d.ty === d.ly) return
+      d.lx = d.tx
+      d.ly = d.ty
+      bubble.setBounds({ x: d.tx, y: d.ty, width: BUBBLE, height: BUBBLE }) // fixed size: no DPI rounding drift
+    }, 16)
+    bdrag = { cx: Number(sx) || 0, cy: Number(sy) || 0, x, y, lx: x, ly: y, tx: x, ty: y, timer }
   })
   ipcMain.on('bubble:dragMove', (_e, sx: number, sy: number) => {
     if (!bubble || bubble.isDestroyed() || !bdrag) return
-    const x = Math.round(bdrag.x + (Number(sx) || 0) - bdrag.cx)
-    const y = Math.round(bdrag.y + (Number(sy) || 0) - bdrag.cy)
-    if (x === bdrag.lx && y === bdrag.ly) return // finger has not moved: skip the (costly) window move
-    bdrag.lx = x
-    bdrag.ly = y
-    bubble.setPosition(x, y, false)
+    bdrag.tx = Math.round(bdrag.x + (Number(sx) || 0) - bdrag.cx)
+    bdrag.ty = Math.round(bdrag.y + (Number(sy) || 0) - bdrag.cy)
   })
   ipcMain.on('bubble:dragEnd', () => {
     if (!bubble || bubble.isDestroyed() || !bdrag) return
+    clearInterval(bdrag.timer)
+    const { tx, ty } = bdrag
     bdrag = null
-    const [x, y] = bubble.getPosition()
-    const at = clampToScreen(x, y) // never leave the icon half off-screen
-    bubble.setPosition(at.x, at.y)
+    const at = clampToScreen(tx, ty) // never leave the icon half off-screen
+    bubble.setBounds({ x: at.x, y: at.y, width: BUBBLE, height: BUBBLE })
     bubblePos = at
     push() // bring the icon's timer / status up to date after the drag
   })
@@ -496,6 +505,10 @@ app.whenReady().then(() => {
     }
   })
   // "Paste" button next to the live-link box (the page itself may not read the clipboard)
+  ipcMain.handle('update:check', () => {
+    updater?.check(true)
+    return true
+  })
   ipcMain.handle('update:install', () => {
     if (phase === 'running') return false // never restart in the middle of a live poll
     return updater?.install() ?? false

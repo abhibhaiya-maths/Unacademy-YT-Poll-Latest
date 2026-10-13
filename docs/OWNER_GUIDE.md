@@ -92,3 +92,10 @@ karo, owner banao, phir panel se teachers dobara banao (naye passwords). CSV se 
 4. Bina publish ke sirf test .exe chahiye to publish tick mat lagao (purana tareeka).
 
 **Dhyan:** Pehla version smart board par ek baar manually install karna padta hai. Version number purane se bada hi hona chahiye, warna app update nahi dekhega. Token expire ho jaye to naya token banakar secret badal dena.
+
+## Update ka button (v1.18.1+)
+App me neeche **Version x.y.z · Check For Updates** line dikhti hai (login screen par bhi). Button dabane par app GitHub se check karta hai:
+- "You Are Up To Date ✓" = latest hai.
+- Naya mila to download hota hai, phir upar hari bar me **Restart & Update** aata hai.
+- Bina internet ke "Could Not Check" dikhta hai.
+Ye sab sirf installed app me chalta hai (npm run dev me nahi).

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
 import logo from './logo.png'
 import qr from './insta-qr.jpg'
-import UpdateBar from './UpdateBar'
+import UpdateBar, { VersionLine } from './UpdateBar'
 import type { UpdateInfo } from './UpdateBar'
 
 type View = 'login' | 'change' | 'sub'
@@ -34,7 +34,7 @@ const ERR_MSG: Record<string, string> = {
 }
 
 /** Sign-in screen shown every time the app opens (until the server confirms an active account). */
-export default function Lock({ wait, busy, status, lastUser, update }: { wait: number; busy: boolean; status: string; lastUser: string; update?: UpdateInfo }) {
+export default function Lock({ wait, busy, status, lastUser, update, version }: { wait: number; busy: boolean; status: string; lastUser: string; update?: UpdateInfo; version?: string }) {
   const [view, setView] = useState<View>('login')
   const [user, setUser] = useState(lastUser)
   const [pw, setPw] = useState('')
@@ -167,6 +167,7 @@ export default function Lock({ wait, busy, status, lastUser, update }: { wait: n
             <button className="btn go lockgo" disabled={!user || !pw || pause > 0 || working} onClick={login}>{working ? 'Signing In…' : 'Sign In'}</button>
             <button className="linkbtn" onClick={() => { setMsg(null); setView('change') }}>Change Password</button>
             <div className="newuser">New To Unacademy YT Poll? <button className="linkbtn inl" onClick={() => { setMsg(null); setView('sub') }}>Request A Subscription</button></div>
+            <VersionLine version={version} u={update} />
           </>
         ) : view === 'sub' ? (
           <>

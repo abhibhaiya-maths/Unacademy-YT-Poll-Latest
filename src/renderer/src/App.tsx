@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import logo from './logo.png'
 import Lock from './Lock'
-import UpdateBar from './UpdateBar'
+import UpdateBar, { VersionLine } from './UpdateBar'
 import type { UpdateInfo } from './UpdateBar'
 import { ModeIcon, Trophy, Medal, Crown } from './Icons'
 
@@ -17,6 +17,7 @@ type S = {
   lockUser?: string
   user?: string
   update?: UpdateInfo
+  version?: string
   acc?: { user: string; daysLeft: number | null; offlineHoursLeft: number | null }
   lockStatus?: string
   mode: Mode | null
@@ -123,7 +124,7 @@ export default function App() {
   }, [s?.phase, s?.endsAt])
 
   if (!s) return null
-  if (s.locked) return <Lock wait={s.lockWait ?? 0} busy={!!s.lockBusy} status={s.lockStatus ?? ''} lastUser={s.lockUser ?? ''} update={s.update} />
+  if (s.locked) return <Lock wait={s.lockWait ?? 0} busy={!!s.lockBusy} status={s.lockStatus ?? ''} lastUser={s.lockUser ?? ''} update={s.update} version={s.version} />
   const connected = s.status.state === 'connected'
   const busy = s.status.state === 'connecting' || s.status.state === 'reconnecting'
   const seconds = custom ? Math.max(5, Math.min(600, parseInt(custom) || 60)) : dur
@@ -188,7 +189,7 @@ export default function App() {
           <span className="modename"><span className={'modeico a-' + info.id}><ModeIcon id={info.id} size={15} /></span>{info.title}</span>
           <span className="spacer" />
           {s.overall.polls > 0 && s.phase !== 'running' && (
-            <button className={'chip trophy' + (view === 'overall' ? ' on' : '')} onClick={() => { setView(view === 'overall' ? 'poll' : 'overall'); setConfirmReset(false) }}>
+            <button className="chip trophy" onClick={() => { setView('overall'); setConfirmReset(false) }}>
               <Trophy size={14} /> Overall ({s.overall.polls})
             </button>
           )}
@@ -242,7 +243,7 @@ export default function App() {
         <div className="homerow">
           <div className="homehead">Choose A Poll Type</div>
           {s.overall.polls > 0 && s.phase !== 'running' && (
-            <button className={'chip trophy' + (view === 'overall' ? ' on' : '')} onClick={() => { setView(view === 'overall' ? 'poll' : 'overall'); setConfirmReset(false) }}>
+            <button className="chip trophy" onClick={() => { setView('overall'); setConfirmReset(false) }}>
               <Trophy size={14} /> Overall ({s.overall.polls})
             </button>
           )}
@@ -358,6 +359,7 @@ export default function App() {
         <button className="btn" disabled={home || s.phase === 'idle' || s.phase === 'running'} onClick={() => window.api.pollReset()}>New Poll</button>
         <button className="btn" title="Save All Answers As A Spreadsheet File (Opens In Excel / Google Sheets)" disabled={s.total === 0 || s.phase === 'running'} onClick={() => window.api.csv()}>Save Results</button>
       </footer>
+      <VersionLine version={s.version} u={s.update} />
       {!s.maximized && (
         <div
           className="grip"

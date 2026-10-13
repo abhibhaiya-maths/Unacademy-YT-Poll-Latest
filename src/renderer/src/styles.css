@@ -498,3 +498,10 @@ html, body { touch-action: manipulation; -webkit-touch-callout: none; }
 /* update bar */
 .updbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px 6px 12px; border-radius: 12px; font-size: 12.5px; font-weight: 800; color: #a7f3d0; background: #10b9811f; border: 1px solid #10b98166; }
 .updbar .btn { padding: 7px 12px; font-size: 12.5px; min-height: 36px; box-shadow: 0 3px 0 #0a1020; white-space: nowrap; }
+
+/* version + check-for-updates line */
+.verline { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 22px; font-size: 11px; color: #7f93bd; }
+.verline .vchk { padding: 3px 8px; font-size: 11.5px; font-weight: 700; text-decoration: underline; min-height: 0; }
+.verline .vmsg { font-weight: 700; color: #a7f3d0; }
+.verline .vmsg.failed, .verline .vmsg.dev { color: #fcd34d; }
+.verline .vmsg.checking, .verline .vmsg.downloading { color: #7dd3fc; }
