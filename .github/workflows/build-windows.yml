@@ -1,5 +1,11 @@
 name: Build Windows app
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish this build to the public releases repo so every installed app updates itself (raise the version in package.json first)"
+        type: boolean
+        default: false
 
 # Least privilege: the build only needs to read the code.
 permissions:
@@ -23,8 +29,17 @@ jobs:
       - name: Type check (report only for now)
         run: npm run typecheck
         continue-on-error: true
-      - run: npm run build
-      - run: npm run dist
+      - name: Build only (no publish)
+        if: ${{ !inputs.publish }}
+        run: npm run dist
+      - name: Build and PUBLISH to the releases repo
+        if: ${{ inputs.publish }}
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if (-not $env:GH_TOKEN) { Write-Error "Secret RELEASES_TOKEN is missing (Settings > Secrets and variables > Actions)."; exit 1 }
+          npm run release
       - uses: actions/upload-artifact@v4
         with:
           name: Unacademy-YT-Poll-Windows
