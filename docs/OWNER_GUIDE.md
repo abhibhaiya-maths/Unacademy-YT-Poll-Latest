@@ -94,8 +94,28 @@ karo, owner banao, phir panel se teachers dobara banao (naye passwords). CSV se 
 **Dhyan:** Pehla version smart board par ek baar manually install karna padta hai. Version number purane se bada hi hona chahiye, warna app update nahi dekhega. Token expire ho jaye to naya token banakar secret badal dena.
 
 ## Update ka button (v1.18.1+)
-App me neeche **Version x.y.z · Check For Updates** line dikhti hai (login screen par bhi). Button dabane par app GitHub se check karta hai:
+**Login screen** ke neeche **Version x.y.z · Check For Updates** line dikhti hai (app ke andar nahi). Button dabane par app GitHub se check karta hai:
 - "You Are Up To Date ✓" = latest hai.
 - Naya mila to download hota hai, phir upar hari bar me **Restart & Update** aata hai.
 - Bina internet ke "Could Not Check" dikhta hai.
 Ye sab sirf installed app me chalta hai (npm run dev me nahi).
+
+## v1.19.0: Timer ring aur Add Time
+- Poll chalte waqt A/B/C/D ke percentage **nahi dikhte** (bacche copy na karein). Data app tak aata hi nahi.
+- Beech me bada gol timer: seconds ghat'te hain, ring hara → peela → laal hoti hai, aakhri 5 sec pulse karta hai.
+- Neeche **+15s +30s +45s +60s +90s** chips aur bada **+15s** button: har tap +15s jodta hai (2 tap = +30s). Ek poll maximum 30 minute tak badh sakta hai.
+- Timer 0 hote hi 2 second ka "TIME'S UP!" screen aata hai (tap karke skip), phir percentage wali screen. Timer chips ab 15/30/45/60/90.
+- Bubble: poora gola OS-native drag hai (smooth). Khula karne ke liye beech ke logo pe tap karo (Windows par gole pe kahin bhi chhota tap bhi chalta hai).
+
+## v1.19.2: kam jagah (compact window)
+- Login ke baad app ab **280×440** me khulta hai (pehle 320×600). Poll start, countdown, band hone ke baad ke options, sab isme fit hain.
+- "Timer" chips sirf poll start karne se pehle dikhte hain, baad me jagah bachane ke liye chhup jate hain.
+- Sahi jawab chunne ke baad leaderboard (10 naam) ke liye window **apne aap thodi badi (320×600)** hoti hai, aur **New Poll** dabate hi wapas chhoti (280×440).
+- Tum khud grip se size badlo ya ghatao to wahi size yaad rehta hai, aur auto-size us poll ke liye ruk jata hai.
+- v1.19.3: window ab **280×440** me khulta hai aur poll ke kisi bhi screen (start, countdown, band hone ke baad, sahi option chunna) me **scroll nahi** hota. Sirf leaderboard (25 naam) scroll karta hai.
+- Sabse chhota size jo app allow karta hai 280×380 hai, lekin us par band hone ke baad wali screen scroll karne lagti hai.
+- v1.19.4 (badla v1.19.6 me): A/B/C/D ke 0% wale bars Start Poll se pehle ab bhi dikhte hain. Chat-link wala box poll shuru hone ke baad kholne par content ke upar tairta hai.
+- v1.19.5: "Check For Updates" ab sirf login screen par hai. App ke andar sirf tab hari bar aati hai jab naya version download ho chuka ho (**Restart & Update**). Background me app har 30 minute me khud check karta rehta hai.
+- v1.19.6: poll-type cards ka text ab kat'ta nahi; chat-link box aur cards compact kiye. Window default **280×450**. Sabse bhaari screen (link box khula + poll type) 420px leti hai, to scroll nahi aata.
+- v1.19.7: poll-type cards ke andar ka icon + text ab box ke beech (vertical centre) me aata hai.
+- v1.19.8: A/B/C/D wali rows ab window ki khaali jagah apne aap baant leti hain (chipki nahi, neeche bematlab khaali jagah nahi). Window chhoti ho to rows patli ho jati hain, bari ho to chaudi.

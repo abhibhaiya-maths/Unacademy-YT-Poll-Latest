@@ -9,6 +9,7 @@ declare global {
       setMode(m: string | null): Promise<void>
       pollStart(seconds: number): Promise<void>
       pollEnd(): Promise<void>
+      pollAddTime(sec: number): Promise<boolean>
       pollReveal(o: string): Promise<void>
       pollReset(): Promise<void>
       sessionReset(): Promise<void>
@@ -17,15 +18,13 @@ declare global {
       resizeStart(x: number, y: number): void
       resizeMove(x: number, y: number): void
       resizeEnd(): void
-      bubbleDragStart(x: number, y: number): void
-      bubbleDragMove(x: number, y: number): void
-      bubbleDragEnd(): void
       contactOpen(what: 'mail' | 'insta', plan?: string, name?: string): Promise<boolean>
       updateCheck(): Promise<boolean>
       updateInstall(): Promise<boolean>
       readClipboard(): Promise<string>
       contactCopy(): Promise<boolean>
       lockSize(tall: boolean): void
+      boardSize(on: boolean): void
       collapse(): Promise<void>
       expand(): Promise<void>
       login(username: string, pw: string): Promise<{ r: 'ok' | 'bad' | 'badname' | 'wait' | 'offline' | 'error'; wait: number; status: string }>

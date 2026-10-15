@@ -505,3 +505,112 @@ html, body { touch-action: manipulation; -webkit-touch-callout: none; }
 .verline .vmsg { font-weight: 700; color: #a7f3d0; }
 .verline .vmsg.failed, .verline .vmsg.dev { color: #fcd34d; }
 .verline .vmsg.checking, .verline .vmsg.downloading { color: #7dd3fc; }
+
+/* ===== v43: floating icon = NATIVE drag on the whole circle (smooth on touch screens); small tap button in the middle ===== */
+.bubble { -webkit-app-region: no-drag; cursor: grab; }
+.bdisc, .bdot, .bbadge, .blogo { -webkit-app-region: drag; cursor: grab; }
+.bopen { -webkit-app-region: no-drag; position: absolute; left: 50%; top: 50%; width: 38px; height: 38px; margin: -19px 0 0 -19px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; z-index: 3; }
+
+/* ===== v43: running poll = countdown ring, no live percentages ===== */
+.runbox { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 4px 0; }
+.tring { position: relative; width: clamp(104px, 30vh, 170px); aspect-ratio: 1; flex-shrink: 0; }
+.tring svg { width: 100%; height: 100%; display: block; }
+.tring .trk { fill: none; stroke: #1a2742; stroke-width: 9; }
+.tring .arc { fill: none; stroke-width: 9; stroke-linecap: round; transition: stroke-dashoffset .12s linear; }
+.tring .tnum { position: absolute; inset: 0; display: grid; place-items: center; font-size: clamp(34px, 9.5vh, 56px); font-weight: 900; font-variant-numeric: tabular-nums; color: #f1f5ff; text-shadow: 0 0 14px #0009; }
+.tring.hot { animation: tpulse .6s ease-in-out infinite; }
+@keyframes tpulse { 50% { transform: scale(1.05); } }
+.runnote { font-size: 12px; color: #8ea0c6; text-align: center; line-height: 1.3; }
+.addt { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 100%; }
+.addrow { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; }
+.addrow .chip { min-width: 52px; font-weight: 800; }
+.plus15 { width: 100%; max-width: 260px; min-height: 46px; font-size: 17px; font-weight: 900; }
+.plus15 small { display: block; font-size: 10.5px; font-weight: 600; opacity: .75; }
+.bump { font-size: 13px; font-weight: 800; color: #a7f3d0; }
+@media (max-height: 560px) { .runbox { gap: 6px; } .plus15 { min-height: 40px; font-size: 15px; } .plus15 small { display: none; } }
+.tring svg { overflow: visible; }
+.runbox { justify-content: safe center; }
+@media (max-height: 560px) { .runnote { display: none; } .tring { width: clamp(92px, 24vh, 130px); } .addrow .chip { min-width: 46px; padding-left: 8px; padding-right: 8px; } }
+
+/* ===== v43: "Time's up" screen between the countdown and the results ===== */
+.panel { position: relative; }
+.timesup { position: absolute; inset: 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 10px; padding: 0 0 14px; background: #070b14; border-radius: 14px; cursor: pointer; animation: tufade .25s ease-out; }
+@keyframes tufade { from { opacity: 0; } }
+.tubanner { width: 100%; padding: 12px 10px; text-align: center; font-weight: 900; font-size: 14px; letter-spacing: .3px; text-transform: uppercase; color: #fff; background: linear-gradient(#ef5a4f, #d7392f); border-radius: 12px; box-shadow: 0 0 18px #ef444455; }
+.turing { width: clamp(130px, 38vh, 210px); aspect-ratio: 1; border-radius: 50%; border: clamp(7px, 1.7vh, 11px) solid #e8575a; display: grid; place-items: center; text-align: center; font-weight: 900; font-size: clamp(24px, 5.8vh, 38px); line-height: 1.1; text-transform: uppercase; color: #e8575a; box-shadow: 0 0 26px #ef444477, inset 0 0 22px #ef444433; animation: tupulse 1s ease-in-out infinite; }
+@keyframes tupulse { 50% { transform: scale(1.04); box-shadow: 0 0 38px #ef4444aa, inset 0 0 26px #ef444455; } }
+.tufoot { font-weight: 900; font-size: 13.5px; letter-spacing: .3px; text-transform: uppercase; color: #f4f7ff; }
+
+/* ===== v43: compact tier — every screen except the leaderboard fits without scrolling in a small window ===== */
+@media (max-height: 540px) {
+  .app { gap: 5px; padding-top: 6px; }
+  .panel { gap: 5px; }
+  .opt { padding: 3px 8px; gap: 8px; border-radius: 12px; box-shadow: inset 0 1px 0 #ffffff1c, 0 2px 0 #050913, 0 4px 9px #0007; }
+  .opt .letter { width: 28px; height: 28px; font-size: 16px; border-radius: 9px; }
+  .opt .letter.wide { min-width: 30px; font-size: 15px; padding: 0 9px; }
+  .opt .track { height: 13px; }
+  .opt .pct { font-size: 16px; width: 46px; }
+  .btn.big { font-size: 18px; padding: 7px 0; }
+  .row { gap: 6px; }
+  .count { gap: 0; } .count small { font-size: 10.5px; line-height: 1.15; }
+  .countrow .clock { font-size: 20px; }
+  .actions .btn, footer.actions .btn { padding-top: 8px; padding-bottom: 8px; }
+  .subcap { margin: 0; }
+}
+
+/* ===== v47: very compact window (<= 470px tall): nothing scrolls except the leaderboard ===== */
+@media (max-height: 470px) {
+  .app { gap: 4px; padding-top: 4px; }
+  .opt { padding: 2px 8px; gap: 8px; border-radius: 10px; box-shadow: inset 0 1px 0 #ffffff1c, 0 2px 0 #050913; }
+  .opt .letter { width: 26px; height: 26px; font-size: 15px; border-radius: 8px; }
+  .opt .letter.wide { width: auto; min-width: 26px; padding: 0 8px; font-size: 14px; }
+  .opt .track { height: 9px; }
+  .opt .pct { width: 40px; font-size: 14px; }
+  .pick { gap: 4px; font-size: 13px; }
+  .row { gap: 6px; }
+  .btn.big { font-size: 17px; padding: 6px 0; }
+  .app[data-ph='closed'] .count small { display: none; }
+  .countrow .count { gap: 0; }
+  .panel { gap: 5px; }
+  .footer, footer.actions { gap: 5px; }
+}
+@media (max-width: 300px) {
+  .chiplabel { display: none; }
+  .chips { gap: 4px; }
+  .chips .chip { padding-left: 8px; padding-right: 8px; min-width: 0; }
+  .chip.custom { width: 62px; font-size: 12px; padding-left: 4px; padding-right: 4px; }
+  .chips .chip { padding-left: 6px; padding-right: 6px; }
+}
+.readynote { text-align: center; color: #8ea0c6; font-size: 12.5px; line-height: 1.35; padding: 6px 10px; }
+
+/* the chat-link box, when opened during / after a poll, floats over the content so nothing has to scroll */
+.app:not([data-ph='idle']) > .link { position: absolute; left: 8px; right: 8px; top: 46px; z-index: 40; padding: 8px; background: #0d1629; border: 1px solid #2c3d63; border-radius: 12px; box-shadow: 0 10px 26px #000c; }
+
+/* ===== v50: compact window — chat-link box and poll-type cards are tightened so no text is cut off ===== */
+@media (max-height: 470px) {
+  .link { gap: 4px; }
+  .link input { padding: 6px 10px; font-size: 12.5px; }
+  .link .btn { min-height: 34px; padding-top: 5px; padding-bottom: 5px; font-size: 14px; }
+  .link .msg { font-size: 12px; line-height: 1.15; }
+  .link .who .linkbtn { padding: 2px 8px; font-size: 12px; min-height: 0; }
+  .homehead { font-size: 15px; }
+  .homenote { display: none; }
+  .card { padding: 6px 8px; gap: 2px; }
+  .card .plate { width: 30px; height: 30px; }
+  .card .plate svg { width: 18px; height: 18px; }
+  .card .otitle, .card .ctitle { font-size: 14px; line-height: 1.1; }
+  .card .osub, .card .csub { font-size: 10.5px; line-height: 1.15; }
+}
+}
+
+/* ===== v51: text sits in the vertical CENTRE of its box (poll-type cards were top-aligned) ===== */
+.card { justify-content: center; }
+@media (min-height: 471px) { .card { padding-top: 14px; padding-bottom: 14px; } }
+
+/* ===== v52: answer rows share the free height of the window (never cramped, never a big empty gap) ===== */
+.app:not(.big):not(.rev) .panel > .opt { flex: 1 1 32px; min-height: 30px; max-height: 76px; box-sizing: border-box; padding-top: 0; padding-bottom: 0; }
+.app:not(.big):not(.rev) .panel > .opt .letter { width: 28px; height: 28px; font-size: 16px; border-radius: 9px; }
+.app:not(.big):not(.rev) .panel > .opt .letter.wide { width: auto; min-width: 30px; font-size: 14px; }
+.app:not(.big):not(.rev) .panel > .opt .track { height: 11px; }
+.app:not(.big):not(.rev) .panel > .opt .pct { font-size: 16px; }
+.app:not(.big):not(.rev) .panel { gap: 6px; }

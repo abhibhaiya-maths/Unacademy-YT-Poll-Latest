@@ -10,6 +10,7 @@ import { Licence } from '../core/licence.ts'
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.ts'
 import { normalizeCorrect, labelFor } from '../core/answers.ts'
 import type { Mode, WatcherStatus } from '../core/types.ts'
+import { extendPoll } from '../core/timer.ts'
 import { buildMailto, CONTACT_EMAIL, INSTAGRAM_URL } from '../core/contact.ts'
 import { initUpdater, type UpdateInfo } from './updater.ts'
 import { guardIpc, lockDownWebContents, singleInstance } from './security.ts'
@@ -25,11 +26,13 @@ const BOARD_MAX = 25 // students ranked in a poll's leaderboard (10 are visible 
 // Compact sizes: sign-in is a small card, the poll panel is a slim strip (bigger on request; the grip / maximize still work)
 const LOGIN_SIZE = { w: 300, h: 432 }
 const SUB_SIZE = { w: 330, h: 610 }
-let appSize = { w: 320, h: 600 }
+let appSize = { w: 280, h: 450 } // compact default: poll start, countdown and results all fit in this
+const BOARD_SIZE = { w: 320, h: 600 } // only while the 10-name leaderboard is on screen; the window shrinks back afterwards
+let beforeBoard: { w: number; h: number } | null = null
 let updateInfo: UpdateInfo = { state: 'none' }
 let updater: ReturnType<typeof initUpdater> | null = null
 let sizedFor: 'login' | 'app' | null = null
-let bdrag: { cx: number; cy: number; x: number; y: number; lx: number; ly: number; tx: number; ty: number; timer: ReturnType<typeof setInterval> } | null = null
+let bubbleMoving = false // true while the icon is being dragged by the OS
 const WEB = { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
 
 const engine = new PollEngine()
@@ -40,6 +43,7 @@ let phase: 'idle' | 'running' | 'closed' | 'revealed' = 'idle'
 let mode: Mode | null = null
 let correct: string | null = null
 let endsAt = 0
+let totalMs = 0 // length of the running poll incl. any time added (the countdown ring is drawn against it)
 let timer: NodeJS.Timeout | null = null
 let dirty = false
 
@@ -115,8 +119,10 @@ function snapshot() {
     correct,
     correctLabel: mode && correct ? labelFor(mode, correct) : null,
     endsAt,
+    totalMs,
     total: engine.total(),
-    bars: mode ? engine.bars(phase === 'revealed' ? correct : null) : [],
+    // while the poll is running NO per-option numbers leave this process, so students cannot copy the leading answer
+    bars: mode && phase !== 'running' ? engine.bars(phase === 'revealed' ? correct : null) : [],
     maximized: !!win && !win.isDestroyed() && win.isMaximized(),
     board: phase === 'revealed' && correct ? engine.leaderboard(correct, BOARD_MAX) : [],
     correctCount: phase === 'revealed' && correct ? engine.correctCount(correct) : 0,
@@ -136,7 +142,8 @@ function fitWindow() {
   if (!win || win.isDestroyed()) return
   const want = unlocked() ? 'app' : 'login'
   if (want === sizedFor) return
-  if (sizedFor === 'app' && !win.isMaximized()) appSize = { w: win.getBounds().width, h: win.getBounds().height } // remember what the teacher chose
+  if (sizedFor === 'app' && !win.isMaximized()) appSize = beforeBoard ?? { w: win.getBounds().width, h: win.getBounds().height } // remember what the teacher chose
+  beforeBoard = null
   sizedFor = want
   if (win.isMaximized()) return
   const b = win.getBounds()
@@ -152,7 +159,7 @@ function fitWindow() {
 function push() {
   fitWindow()
   const snap = snapshot()
-  for (const w of [win, bubble]) if (w && !w.isDestroyed() && !(w === bubble && bdrag)) w.webContents.send('state', snap)
+  for (const w of [win, bubble]) if (w && !w.isDestroyed() && !(w === bubble && bubbleMoving)) w.webContents.send('state', snap)
 }
 // batch UI updates (max ~4/sec) so heavy chat never freezes the panel
 setInterval(() => {
@@ -249,6 +256,27 @@ function createBubble() {
   bubble.setAlwaysOnTop(true, 'screen-saver')
   macAllSpaces(bubble)
   load(bubble, 'bubble')
+  // The whole round icon is a native (operating-system) drag handle = perfectly smooth, no JavaScript in the loop.
+  // A plain tap on it never moves the window, so on Windows we notice "drag started and ended at the same place" and open the panel.
+  if (process.platform === 'win32') {
+    let from: number[] | null = null
+    bubble.hookWindowMessage(0x0231, () => { // WM_ENTERSIZEMOVE
+      from = bubble ? bubble.getPosition() : null
+      bubbleMoving = true
+    })
+    bubble.hookWindowMessage(0x0232, () => { // WM_EXITSIZEMOVE
+      bubbleMoving = false
+      if (!bubble || bubble.isDestroyed()) return
+      const [x, y] = bubble.getPosition()
+      const f = from
+      from = null
+      if (f && Math.abs(x - f[0]) < 4 && Math.abs(y - f[1]) < 4) return void setTimeout(expand, 0) // a tap
+      const at = clampToScreen(x, y) // never leave the icon half off-screen
+      if (at.x !== x || at.y !== y) bubble.setPosition(at.x, at.y)
+      bubblePos = at
+      push()
+    })
+  }
 }
 
 function clampToScreen(x: number, y: number) {
@@ -283,7 +311,7 @@ function expand() {
 
 // Other apps (e.g. a full-screen whiteboard) can push themselves above us, so keep re-claiming the top.
 setInterval(() => {
-  if (bdrag) return // never touch the window stack while the icon is being dragged (this caused a stutter every 1.5 s)
+  if (bubbleMoving) return // never touch the window stack while the icon is being dragged (this caused a stutter every 1.5 s)
   const w = collapsed ? bubble : win
   if (w && !w.isDestroyed() && w.isVisible()) {
     w.setAlwaysOnTop(true, 'screen-saver')
@@ -358,10 +386,22 @@ app.whenReady().then(() => {
     correct = null
     phase = 'running'
     endsAt = Date.now() + s * 1000
+    totalMs = s * 1000
     timer = setTimeout(closePoll, s * 1000)
     push()
   })
   ipcMain.handle('poll:end', () => closePoll())
+  ipcMain.handle('poll:addTime', (_e, sec: number) => {
+    if (!unlocked() || phase !== 'running') return false
+    const n = extendPoll(endsAt, totalMs, sec, Date.now())
+    if (!n) return false
+    endsAt = n.endsAt
+    totalMs = n.totalMs
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(closePoll, Math.max(0, endsAt - Date.now()))
+    push()
+    return true
+  })
   ipcMain.handle('mode:set', (_e, m: Mode | null) => {
     if (!unlocked()) return
     if (phase === 'running') return
@@ -409,6 +449,28 @@ app.whenReady().then(() => {
     else win.maximize()
   })
   // Resize grip: the page sends the finger/mouse screen position (works for touch too), at most once per frame.
+  // Leaderboard on screen = a little taller (10 names visible); back to the compact size afterwards.
+  ipcMain.on('win:board', (_e, on: boolean) => {
+    if (!win || win.isDestroyed() || !unlocked() || win.isMaximized()) return
+    const [cw, ch] = win.getSize()
+    const b = win.getBounds()
+    const wa = screen.getDisplayMatching(b).workArea
+    const to = (w0: number, h0: number) => {
+      const w = Math.min(w0, wa.width)
+      const h = Math.min(h0, wa.height)
+      win!.setBounds({ x: Math.min(Math.max(b.x + b.width - w, wa.x), wa.x + wa.width - w), y: Math.min(Math.max(b.y + b.height - h, wa.y), wa.y + wa.height - h), width: w, height: h })
+    }
+    if (on) {
+      if (!beforeBoard) beforeBoard = { w: cw, h: ch }
+      const w = Math.max(cw, BOARD_SIZE.w)
+      const h = Math.max(ch, BOARD_SIZE.h)
+      if (w !== cw || h !== ch) to(w, h)
+    } else if (beforeBoard) {
+      const t = beforeBoard
+      beforeBoard = null
+      to(t.w, t.h)
+    }
+  })
   ipcMain.on('win:resizeStart', (_e, sx: number, sy: number) => {
     if (!win || win.isMaximized()) return
     const [w, h] = win.getSize()
@@ -423,38 +485,7 @@ app.whenReady().then(() => {
   })
   ipcMain.on('win:resizeEnd', () => {
     resizing = null
-  })
-  // Floating icon: the page sends the pointer's screen position, so the WHOLE circle can be grabbed (mouse or finger).
-  ipcMain.on('bubble:dragStart', (_e, sx: number, sy: number) => {
-    if (!bubble || bubble.isDestroyed()) return
-    if (bdrag) clearInterval(bdrag.timer)
-    const [x, y] = bubble.getPosition()
-    // The finger sends 100+ positions a second but moving a transparent window is slow on Windows, so the moves used to queue up
-    // (freeze, then a jump). Now we only remember the NEWEST position and move the window at most ~60 times a second.
-    const timer = setInterval(() => {
-      const d = bdrag
-      if (!d || !bubble || bubble.isDestroyed()) return
-      if (d.tx === d.lx && d.ty === d.ly) return
-      d.lx = d.tx
-      d.ly = d.ty
-      bubble.setBounds({ x: d.tx, y: d.ty, width: BUBBLE, height: BUBBLE }) // fixed size: no DPI rounding drift
-    }, 16)
-    bdrag = { cx: Number(sx) || 0, cy: Number(sy) || 0, x, y, lx: x, ly: y, tx: x, ty: y, timer }
-  })
-  ipcMain.on('bubble:dragMove', (_e, sx: number, sy: number) => {
-    if (!bubble || bubble.isDestroyed() || !bdrag) return
-    bdrag.tx = Math.round(bdrag.x + (Number(sx) || 0) - bdrag.cx)
-    bdrag.ty = Math.round(bdrag.y + (Number(sy) || 0) - bdrag.cy)
-  })
-  ipcMain.on('bubble:dragEnd', () => {
-    if (!bubble || bubble.isDestroyed() || !bdrag) return
-    clearInterval(bdrag.timer)
-    const { tx, ty } = bdrag
-    bdrag = null
-    const at = clampToScreen(tx, ty) // never leave the icon half off-screen
-    bubble.setBounds({ x: at.x, y: at.y, width: BUBBLE, height: BUBBLE })
-    bubblePos = at
-    push() // bring the icon's timer / status up to date after the drag
+    beforeBoard = null // the teacher picked a size by hand: keep it
   })
   ipcMain.handle('win:collapse', () => collapse())
   ipcMain.handle('win:expand', () => expand())

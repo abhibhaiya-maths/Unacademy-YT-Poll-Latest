@@ -791,3 +791,18 @@ test('contact: mailto goes to the owner with plan + name filled in; bad input ca
   assert.match(decodeURIComponent(evil.split('&body=')[1]), /Plan: Monthly/)
   assert.ok(INSTAGRAM_URL.startsWith('https://www.instagram.com/'))
 })
+
+/* ---- add time to a running poll ---- */
+import { extendPoll } from './timer.ts'
+test('timer: adding time moves the end and the total; junk / ended / too-long requests are refused', () => {
+  const now = 1_000_000
+  const r = extendPoll(now + 10_000, 60_000, 15, now)!
+  assert.equal(r.endsAt, now + 25_000)
+  assert.equal(r.totalMs, 75_000)
+  const again = extendPoll(r.endsAt, r.totalMs, 30, now)! // two taps stack
+  assert.equal(again.endsAt, now + 55_000)
+  for (const bad of [0, 4, -15, NaN, 'abc', null, undefined, 301, 1e9]) assert.equal(extendPoll(now + 10_000, 60_000, bad, now), null)
+  assert.equal(extendPoll(now - 1, 60_000, 15, now), null) // already closed
+  assert.equal(extendPoll(now + 29 * 60_000, 60_000, 90, now), null) // would pass the 30-minute cap
+  assert.ok(extendPoll(now + 29 * 60_000, 60_000, 45, now))
+})

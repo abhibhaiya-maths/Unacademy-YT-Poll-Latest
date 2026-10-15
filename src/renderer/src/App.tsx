@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import logo from './logo.png'
 import Lock from './Lock'
-import UpdateBar, { VersionLine } from './UpdateBar'
+import UpdateBar from './UpdateBar'
+import { TimerRing, AddTime } from './TimerRing'
 import type { UpdateInfo } from './UpdateBar'
 import { ModeIcon, Trophy, Medal, Crown } from './Icons'
 
@@ -26,6 +27,7 @@ type S = {
   correct: string | null
   correctLabel: string | null
   endsAt: number
+  totalMs: number
   total: number
   bars: Bar[]
   board: { rank: number; name: string; secs: number }[]
@@ -34,7 +36,7 @@ type S = {
   chat: { received: number; duplicates: number; reconnects: number }
 }
 const OPTS = ['A', 'B', 'C', 'D']
-const DURS = [30, 45, 60, 90]
+const DURS = [15, 30, 45, 60, 90]
 
 const MODES: { id: Mode; title: string; sub: string; hint: string }[] = [
   { id: 'single', title: 'MCQ · Single Correct', sub: 'One Correct Option: A, B, C or D', hint: 'Type A, B, C or D' },
@@ -109,6 +111,7 @@ export default function App() {
       setShowLink(false)
       setView('poll')
     }
+    window.api.boardSize(s.phase === 'revealed')
     if (s.phase === 'revealed') setBig(true)
     if (s.phase === 'idle') setBig(false)
     if (s.phase !== 'closed') {
@@ -123,6 +126,21 @@ export default function App() {
     return () => clearInterval(t)
   }, [s?.phase, s?.endsAt])
 
+  // "Time's up" screen: shown for a few seconds when a running poll closes, then the usual results appear (tap to skip)
+  const [timesUp, setTimesUp] = useState(false)
+  const prevPhase = useRef<string | undefined>(undefined)
+  const tuTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => {
+    const ph = s?.phase
+    if (prevPhase.current === 'running' && ph === 'closed') {
+      setTimesUp(true)
+      if (tuTimer.current) clearTimeout(tuTimer.current)
+      tuTimer.current = setTimeout(() => setTimesUp(false), TIMESUP_MS)
+    } else if (ph !== 'closed') setTimesUp(false)
+    prevPhase.current = ph
+  }, [s?.phase])
+  useEffect(() => () => { if (tuTimer.current) clearTimeout(tuTimer.current) }, [])
+
   if (!s) return null
   if (s.locked) return <Lock wait={s.lockWait ?? 0} busy={!!s.lockBusy} status={s.lockStatus ?? ''} lastUser={s.lockUser ?? ''} update={s.update} version={s.version} />
   const connected = s.status.state === 'connected'
@@ -135,7 +153,7 @@ export default function App() {
   const intOk = /^[+\-\u2212]?\d{1,9}$/.test(intAns.trim())
 
   return (
-    <div className={'app' + (big ? ' big' : '') + (s.phase === 'revealed' && view !== 'overall' && !home ? ' rev' : '')}>
+    <div data-ph={s.phase} className={'app' + (big ? ' big' : '') + (s.phase === 'revealed' && view !== 'overall' && !home ? ' rev' : '')}>
       <header className="title">
         <img className="logo" src={logo} alt="" />
         <span className="name">Unacademy YT Poll</span>
@@ -196,7 +214,7 @@ export default function App() {
         </div>
       )}
 
-      {!home && view !== 'overall' && (
+      {!home && view !== 'overall' && s.phase === 'idle' && (
       <section className="chips">
         <span className="chiplabel">Timer</span>
         {DURS.map((d) => (
@@ -204,7 +222,7 @@ export default function App() {
             {d}s
           </button>
         ))}
-        <input className="chip custom" inputMode="numeric" placeholder="Custom Sec" title="Type Your Own Seconds" value={custom} disabled={s.phase === 'running'} onChange={(e) => setCustom(e.target.value.replace(/\D/g, '').slice(0, 3))} />
+        <input className="chip custom" inputMode="numeric" placeholder="Custom" title="Type Your Own Seconds" value={custom} disabled={s.phase === 'running'} onChange={(e) => setCustom(e.target.value.replace(/\D/g, '').slice(0, 3))} />
       </section>
       )}
 
@@ -261,14 +279,28 @@ export default function App() {
       </section>
       ) : (
       <section className="panel">
+        {timesUp && s.phase === 'closed' && (
+          <div className="timesup" onClick={() => setTimesUp(false)} title="Tap To Skip">
+            <div className="tubanner">Correct Answer Checking…</div>
+            <div className="turing"><span>Time’s<br />Up!</span></div>
+            <div className="tufoot">Wait For Your Rank…</div>
+          </div>
+        )}
         <div className="countrow">
           <span />
           <div className="count">
             <span>{s.total} {s.total === 1 ? 'Participant' : 'Participants'}</span>
             <small>{info?.hint}</small>
           </div>
-          <div className="clock">{s.phase === 'running' ? left + 's' : s.phase === 'idle' ? '' : 'Closed'}</div>
+          <div className="clock">{s.phase === 'running' || s.phase === 'idle' ? '' : 'Closed'}</div>
         </div>
+        {s.phase === 'running' && (
+          <div className="runbox">
+            <TimerRing endsAt={s.endsAt} totalMs={s.totalMs} />
+            <div className="runnote">Answers Are Hidden While The Poll Is Running. Results Appear When The Timer Ends.</div>
+            <AddTime />
+          </div>
+        )}
         {s.mode === 'int' && s.bars.length > 0 && <div className="subcap">Most Common Answers</div>}
         {s.bars.map((b) => (
           <div key={b.key} className={'opt k-' + (/^[A-D]$/.test(b.key) ? b.key : b.key === 'TRUE' ? 'T' : b.key === 'FALSE' ? 'F' : 'n') + (b.right ? ' right' : '') + (s.correct && !b.right ? ' dim' : '')}>
@@ -277,7 +309,7 @@ export default function App() {
             <span className="pct">{b.pct}%</span>
           </div>
         ))}
-        {s.mode === 'int' && s.bars.length === 0 && <div className="waiting">Waiting For Numeric Answers…</div>}
+        {s.mode === 'int' && s.bars.length === 0 && s.phase !== 'running' && <div className="waiting">Waiting For Numeric Answers…</div>}
 
         {s.phase === 'closed' && s.mode === 'single' && (
           <div className="pick">
@@ -359,7 +391,6 @@ export default function App() {
         <button className="btn" disabled={home || s.phase === 'idle' || s.phase === 'running'} onClick={() => window.api.pollReset()}>New Poll</button>
         <button className="btn" title="Save All Answers As A Spreadsheet File (Opens In Excel / Google Sheets)" disabled={s.total === 0 || s.phase === 'running'} onClick={() => window.api.csv()}>Save Results</button>
       </footer>
-      <VersionLine version={s.version} u={s.update} />
       {!s.maximized && (
         <div
           className="grip"
@@ -421,6 +452,7 @@ export default function App() {
 }
 
 const CLOSE_SECS = 10
+const TIMESUP_MS = 2000
 const CONFETTI_COLORS = ['#fbbf24', '#f97316', '#ef4444', '#22c55e', '#38bdf8', '#a78bfa', '#f472b6', '#ffffff']
 // built once: every piece gets its own direction, speed and spin, so each blast looks different
 const makeConfetti = () =>
