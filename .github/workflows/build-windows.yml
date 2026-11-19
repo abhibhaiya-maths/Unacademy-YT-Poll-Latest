@@ -31,16 +31,19 @@ jobs:
         continue-on-error: true
       - name: Build only (no publish)
         if: ${{ !inputs.publish }}
+        env:
+          PV_BYTECODE: '1'   # set to '0' to turn bytecode off if a build ever misbehaves
         run: npm run dist
       - name: Build and PUBLISH to the releases repo
         if: ${{ inputs.publish }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+          PV_BYTECODE: '1'
         run: |
           if (-not $env:GH_TOKEN) { Write-Error "Secret RELEASES_TOKEN is missing (Settings > Secrets and variables > Actions)."; exit 1 }
           npm run release
       - uses: actions/upload-artifact@v4
         with:
-          name: Unacademy-YT-Poll-Windows
+          name: PollVerse-Windows
           path: release/*.exe
