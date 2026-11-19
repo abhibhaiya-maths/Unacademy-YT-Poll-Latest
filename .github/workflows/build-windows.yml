@@ -29,11 +29,20 @@ jobs:
       - name: Type check (report only for now)
         run: npm run typecheck
         continue-on-error: true
-      - name: Build only (no publish)
+      - name: Build for testing -> hidden DRAFT release (no app updates itself)
         if: ${{ !inputs.publish }}
+        shell: pwsh
         env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
           PV_BYTECODE: '1'   # set to '0' to turn bytecode off if a build ever misbehaves
-        run: npm run dist
+        run: |
+          if (-not $env:GH_TOKEN) { Write-Error "Secret RELEASES_TOKEN is missing (Settings > Secrets and variables > Actions)."; exit 1 }
+          npx electron-vite build
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          node scripts/check-build.mjs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          npx electron-builder --win --x64 --publish always "-c.publish.releaseType=draft"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
       - name: Build and PUBLISH to the releases repo
         if: ${{ inputs.publish }}
         shell: pwsh
@@ -44,6 +53,8 @@ jobs:
           if (-not $env:GH_TOKEN) { Write-Error "Secret RELEASES_TOKEN is missing (Settings > Secrets and variables > Actions)."; exit 1 }
           npm run release
       - uses: actions/upload-artifact@v4
+        continue-on-error: true   # storage full? fine - the .exe is in the releases repo anyway
         with:
           name: PollVerse-Windows
           path: release/*.exe
+          retention-days: 3
