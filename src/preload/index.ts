@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('api', {
   collapse: () => ipcRenderer.invoke('win:collapse'),
   expand: () => ipcRenderer.invoke('win:expand'),
   login: (username: string, pw: string) => ipcRenderer.invoke('auth:login', username, pw),
+  brandLookup: (username: string) => ipcRenderer.invoke('brand:lookup', username) as Promise<boolean>,
   logout: () => ipcRenderer.invoke('auth:logout'),
   changePassword: (username: string, current: string, next: string) => ipcRenderer.invoke('auth:change', username, current, next),
   contactOpen: (what: 'mail' | 'insta', plan?: string, name?: string) => ipcRenderer.invoke('contact:open', what, plan, name),

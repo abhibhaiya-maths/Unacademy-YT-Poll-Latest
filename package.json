@@ -1,18 +1,19 @@
 {
-  "name": "unacademy-yt-poll-watcher",
-  "productName": "Unacademy YT Poll",
-  "version": "1.19.8",
-  "description": "Live class poll panel — reads YouTube Live chat without sign-in",
+  "name": "pollverse",
+  "productName": "PollVerse",
+  "version": "1.20.0",
+  "description": "PollVerse - live class poll panel. Reads YouTube Live chat without sign-in",
   "main": "out/main/index.js",
   "author": "Abhi Bhaiya",
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "test": "node --test src/core/core.test.ts",
-    "dist": "electron-vite build && electron-builder --win --x64 --publish never",
+    "dist": "electron-vite build && node scripts/check-build.mjs && electron-builder --win --x64 --publish never",
     "typecheck": "tsc -p .",
     "check:secrets": "node scripts/check-secrets.mjs",
-    "release": "electron-vite build && electron-builder --win --x64 --publish always"
+    "release": "electron-vite build && node scripts/check-build.mjs && electron-builder --win --x64 --publish always",
+    "check:build": "node scripts/check-build.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",
@@ -20,6 +21,7 @@
     "electron-updater": "^6.3.9"
   },
   "devDependencies": {
+    "@electron/fuses": "^1.8.0",
     "@types/node": "^22.0.0",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
@@ -32,7 +34,7 @@
   },
   "build": {
     "appId": "com.abhibhaiya.ytpoll",
-    "productName": "Unacademy YT Poll",
+    "productName": "PollVerse",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -50,7 +52,7 @@
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "artifactName": "Unacademy-YT-Poll-Setup-${version}.${ext}"
+      "artifactName": "PollVerse-Setup-${version}.${ext}"
     },
     "publish": [
       {
@@ -59,6 +61,11 @@
         "repo": "PollVerse-Releases",
         "releaseType": "release"
       }
-    ]
-  }
+    ],
+    "asar": true,
+    "afterPack": "scripts/afterPack.cjs",
+    "copyright": "Copyright (c) Abhi Bhaiya. All rights reserved."
+  },
+  "private": true,
+  "license": "UNLICENSED"
 }

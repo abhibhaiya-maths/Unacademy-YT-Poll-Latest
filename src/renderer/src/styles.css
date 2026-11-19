@@ -601,7 +601,6 @@ html, body { touch-action: manipulation; -webkit-touch-callout: none; }
   .card .otitle, .card .ctitle { font-size: 14px; line-height: 1.1; }
   .card .osub, .card .csub { font-size: 10.5px; line-height: 1.15; }
 }
-}
 
 /* ===== v51: text sits in the vertical CENTRE of its box (poll-type cards were top-aligned) ===== */
 .card { justify-content: center; }

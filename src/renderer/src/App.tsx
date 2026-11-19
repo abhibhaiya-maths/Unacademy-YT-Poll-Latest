@@ -13,6 +13,7 @@ type S = {
   status: { state: string; message?: string; reason?: string }
   health?: 'ok' | 'unreadable' | 'quiet'
   locked?: boolean
+  brand?: { name: string; logo: string | null } | null
   lockWait?: number
   lockBusy?: boolean
   lockUser?: string
@@ -119,6 +120,21 @@ export default function App() {
       setIntAns('')
     }
   }, [s?.phase])
+  // Privacy: the moment the live chat connects, fold the link box away (it shows the teacher's username to the room).
+  // Only the change "not connected -> connected" does this, so the teacher can still open it again by hand.
+  const wasConnected = useRef(false)
+  useEffect(() => {
+    const now = s?.status?.state === 'connected'
+    if (now && !wasConnected.current) setShowLink(false)
+    wasConnected.current = now
+  }, [s?.status?.state])
+  // Privacy: the moment the live chat connects, fold the link panel (it shows the teacher's username) after a short moment,
+  // so the green "connected" message is seen first. The ▾ button still opens it again whenever needed.
+  useEffect(() => {
+    if (s?.status.state !== 'connected') return
+    const t = setTimeout(() => setShowLink(false), 800)
+    return () => clearTimeout(t)
+  }, [s?.status.state])
   useEffect(() => {
     if (s?.phase !== 'running') return setLeft(0)
     const t = setInterval(() => setLeft(Math.max(0, Math.ceil((s.endsAt - Date.now()) / 1000))), 250)
@@ -142,7 +158,7 @@ export default function App() {
   useEffect(() => () => { if (tuTimer.current) clearTimeout(tuTimer.current) }, [])
 
   if (!s) return null
-  if (s.locked) return <Lock wait={s.lockWait ?? 0} busy={!!s.lockBusy} status={s.lockStatus ?? ''} lastUser={s.lockUser ?? ''} update={s.update} version={s.version} />
+  if (s.locked) return <Lock wait={s.lockWait ?? 0} busy={!!s.lockBusy} status={s.lockStatus ?? ''} lastUser={s.lockUser ?? ''} update={s.update} version={s.version} brand={s.brand} />
   const connected = s.status.state === 'connected'
   const busy = s.status.state === 'connecting' || s.status.state === 'reconnecting'
   const seconds = custom ? Math.max(5, Math.min(600, parseInt(custom) || 60)) : dur
@@ -155,8 +171,8 @@ export default function App() {
   return (
     <div data-ph={s.phase} className={'app' + (big ? ' big' : '') + (s.phase === 'revealed' && view !== 'overall' && !home ? ' rev' : '')}>
       <header className="title">
-        <img className="logo" src={logo} alt="" />
-        <span className="name">Unacademy YT Poll</span>
+        <img className="logo" src={s.brand?.logo ?? logo} alt="" />
+        <span className="name">{s.brand?.name ?? 'PollVerse'}</span>
         <button className={'dotbtn ' + dot} title="Chat Status" onClick={() => setShowLink((v) => !v)}>
           <i /> <b>{showLink ? '▴' : '▾'}</b>
         </button>
@@ -429,7 +445,7 @@ export default function App() {
             <div className="cdicon">
               <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 3v9" /><path d="M6.4 6.6a8 8 0 1 0 11.2 0" /></svg>
             </div>
-            <div className="cdtitle">{s.phase === 'running' ? 'A Poll Is Still Running' : 'Close Unacademy YT Poll?'}</div>
+            <div className="cdtitle">{s.phase === 'running' ? 'A Poll Is Still Running' : `Close ${s.brand?.name ?? 'PollVerse'}?`}</div>
             <div className="cdtext">
               {s.phase === 'running'
                 ? 'Closing Now Will End The Live Poll And Its Answers Will Be Lost.'

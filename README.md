@@ -1,4 +1,4 @@
-# Unacademy YT Poll (PollVerse) - admin-controlled edition
+# PollVerse - admin-controlled edition
 
 This is the **admin-controlled** version (login + licences). It keeps the original app name and id, so installing it
 replaces the older no-login version on a computer (uninstall the old one first to be clean).

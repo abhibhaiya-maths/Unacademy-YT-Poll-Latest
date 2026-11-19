@@ -29,7 +29,7 @@ export default function Bubble() {
   return (
     <div className="bubble" title="Drag To Move · Tap To Open">
       <div className="bdisc" />
-      <img className="blogo" src={logo} alt="" draggable={false} />
+      <img className="blogo" src={s?.brand?.logo ?? logo} alt="" draggable={false} />
       <button className="bopen" aria-label="Open" onClick={() => window.api.expand()} />
       {running ? <span className="bbadge run">{left}s</span> : <span className={'bdot ' + dot} />}
     </div>

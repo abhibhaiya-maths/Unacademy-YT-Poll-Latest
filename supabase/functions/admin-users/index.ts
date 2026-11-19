@@ -1,5 +1,5 @@
 // PollVerse · Edge Function "admin-users"
-// Creates teacher accounts, resets passwords, deletes accounts. OWNER ONLY.
+// Creates teacher accounts, resets passwords, deletes accounts, manages white-label brands. OWNER ONLY.
 // The privileged "service" key is provided to the function by Supabase itself (environment variable).
 // It is never in the app, the admin web page, the repo or the chat.
 //
@@ -17,6 +17,28 @@ export const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
   'Access-Control-Allow-Methods': 'POST, OPTIONS'
+}
+
+// ---- brand validation (the server never trusts the admin page) ----
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const LOGO_MAX_CHARS = 260_000 // ~190 KB of PNG
+export function cleanBrandName(v: any): string | null {
+  // plain text only: drop control characters and angle brackets, collapse spaces
+  const t = String(v ?? '')
+    .replace(/[\u0000-\u001f\u007f<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return t.length >= 1 && t.length <= 30 ? t : null
+}
+export function validLogo(v: any): boolean {
+  if (typeof v !== 'string' || v.length > LOGO_MAX_CHARS) return false
+  const m = /^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(v)
+  if (!m) return false
+  const head = (globalThis as any).atob ? (globalThis as any).atob(m[1].slice(0, 44)) : ''
+  if (head.length < 24 || head.charCodeAt(0) !== 0x89 || head.slice(1, 4) !== 'PNG') return false
+  const dim = (o: number) => ((head.charCodeAt(o) << 24) | (head.charCodeAt(o + 1) << 16) | (head.charCodeAt(o + 2) << 8) | head.charCodeAt(o + 3)) >>> 0
+  const w = dim(16), h = dim(20)
+  return w >= 16 && h >= 16 && w <= 512 && h <= 512
 }
 
 async function j(res: { json(): Promise<any> }) {
@@ -66,7 +88,7 @@ export async function handle(
   const b = input.body ?? {}
   const norm = (u: any) => String(u ?? '').trim().toLowerCase()
 
-  async function createOne(u: string, pw: string, days: number | 'lifetime') {
+  async function createOne(u: string, pw: string, days: number | 'lifetime', brandId: string | null = null) {
     if (!USERNAME_RE.test(u)) return { username: u, ok: false, error: 'bad_username' }
     if (typeof pw !== 'string' || pw.length < 6 || pw.length > 72) return { username: u, ok: false, error: 'bad_password' }
     const life = days === 'lifetime'
@@ -85,28 +107,97 @@ export async function handle(
       const error = /exists|registered/i.test(code + ' ' + why) ? 'exists' : /weak_password/i.test(code) ? 'weak_password' : 'create_failed'
       return { username: u, ok: false, error, detail: why || code || 'HTTP ' + r.status }
     }
-    if (life || d > 0) {
-      const exp = life ? null : new Date(now() + d * 86400_000).toISOString()
+    if (life || d > 0 || brandId) {
+      const patch: any = {}
+      if (life || d > 0) {
+        patch.status = 'active'
+        patch.expires_at = life ? null : new Date(now() + d * 86400_000).toISOString()
+      }
+      if (brandId) patch.brand_id = brandId
       await f(`${env.url}/rest/v1/profiles?id=eq.${body.id}`, {
         method: 'PATCH',
         headers: { ...svc, Prefer: 'return=minimal' },
-        body: JSON.stringify({ status: 'active', expires_at: exp })
+        body: JSON.stringify(patch)
       })
     }
-    await audit('create_account', u, { days: life ? 'lifetime' : d })
+    await audit('create_account', u, { days: life ? 'lifetime' : d, brand: brandId })
     return { username: u, ok: true }
   }
 
+  // optional brand for new accounts: must be a real brand id (or empty)
+  const brandOf = async (v: any): Promise<{ ok: boolean; id: string | null }> => {
+    if (v === undefined || v === null || v === '') return { ok: true, id: null }
+    if (typeof v !== 'string' || !UUID_RE.test(v)) return { ok: false, id: null }
+    const r = await f(`${env.url}/rest/v1/brands?id=eq.${v}&select=id`, { headers: svc })
+    const rows = r.ok ? await j(r) : null
+    return Array.isArray(rows) && rows[0] ? { ok: true, id: v } : { ok: false, id: null }
+  }
+
   switch (b.action) {
+    case 'brand_list': {
+      const r = await f(`${env.url}/rest/v1/brands?select=id,name,logo,created_at&order=name.asc`, { headers: svc })
+      if (!r.ok) return { status: 502, body: { error: 'brand_list_failed' } }
+      return { status: 200, body: { brands: (await j(r)) ?? [] } }
+    }
+    case 'brand_save': {
+      const name = cleanBrandName(b.name)
+      if (!name) return { status: 400, body: { error: 'bad_brand_name' } }
+      const hasLogo = b.logo !== undefined && b.logo !== null && b.logo !== ''
+      if (hasLogo && !validLogo(b.logo)) return { status: 400, body: { error: 'bad_logo' } }
+      if (b.id) {
+        if (typeof b.id !== 'string' || !UUID_RE.test(b.id)) return { status: 400, body: { error: 'bad_brand_id' } }
+        const patch: any = { name, updated_at: new Date(now()).toISOString() }
+        if (hasLogo) patch.logo = b.logo
+        if (b.logo === '') patch.logo = null
+        const r = await f(`${env.url}/rest/v1/brands?id=eq.${b.id}`, { method: 'PATCH', headers: { ...svc, Prefer: 'return=representation' }, body: JSON.stringify(patch) })
+        const rows = r.ok ? await j(r) : null
+        if (!Array.isArray(rows) || !rows[0]) return { status: 404, body: { error: 'no_such_brand' } }
+        await audit('brand_update', '', { brand: b.id, name })
+        return { status: 200, body: { ok: true, id: b.id } }
+      }
+      const r = await f(`${env.url}/rest/v1/brands`, { method: 'POST', headers: { ...svc, Prefer: 'return=representation' }, body: JSON.stringify({ name, logo: hasLogo ? b.logo : null }) })
+      const rows = r.ok ? await j(r) : null
+      if (!Array.isArray(rows) || !rows[0]) return { status: 502, body: { error: 'brand_save_failed' } }
+      await audit('brand_create', '', { brand: rows[0].id, name })
+      return { status: 200, body: { ok: true, id: rows[0].id } }
+    }
+    case 'brand_delete': {
+      if (typeof b.id !== 'string' || !UUID_RE.test(b.id)) return { status: 400, body: { error: 'bad_brand_id' } }
+      const r = await f(`${env.url}/rest/v1/brands?id=eq.${b.id}`, { method: 'DELETE', headers: svc })
+      if (!r.ok) return { status: 502, body: { error: 'brand_delete_failed' } }
+      await audit('brand_delete', '', { brand: b.id })
+      return { status: 200, body: { ok: true } }
+    }
+    case 'brand_assign': {
+      const users: string[] = (Array.isArray(b.usernames) ? b.usernames : [b.username]).map(norm)
+      if (users.length < 1 || users.length > 100 || users.some((u) => !USERNAME_RE.test(u))) return { status: 400, body: { error: 'bad_username' } }
+      const br = await brandOf(b.brand_id)
+      if (!br.ok) return { status: 400, body: { error: 'bad_brand_id' } }
+      const results = []
+      for (const u of users) {
+        const p = await profile(u)
+        if (!p) { results.push({ username: u, ok: false, error: 'no_such_user' }); continue }
+        if (p.role === 'owner') { results.push({ username: u, ok: false, error: 'owner_protected' }); continue }
+        const r = await f(`${env.url}/rest/v1/profiles?id=eq.${p.id}`, { method: 'PATCH', headers: { ...svc, Prefer: 'return=minimal' }, body: JSON.stringify({ brand_id: br.id }) })
+        if (!r.ok) { results.push({ username: u, ok: false, error: 'assign_failed' }); continue }
+        await audit('set_brand', u, { brand: br.id })
+        results.push({ username: u, ok: true })
+      }
+      return { status: 200, body: { results } }
+    }
     case 'create': {
-      const r = await createOne(norm(b.username), b.password, b.days ?? 30)
+      const br = await brandOf(b.brand_id)
+      if (!br.ok) return { status: 400, body: { error: 'bad_brand_id' } }
+      const r = await createOne(norm(b.username), b.password, b.days ?? 30, br.id)
       return { status: r.ok ? 200 : 400, body: r }
     }
     case 'create_many': {
       const list = Array.isArray(b.accounts) ? b.accounts : null
       if (!list || list.length < 1 || list.length > 100) return { status: 400, body: { error: 'accounts_1_to_100' } }
+      const br = await brandOf(b.brand_id)
+      if (!br.ok) return { status: 400, body: { error: 'bad_brand_id' } }
       const results = []
-      for (const a of list) results.push(await createOne(norm(a?.username), a?.password, a?.days ?? 30))
+      for (const a of list) results.push(await createOne(norm(a?.username), a?.password, a?.days ?? 30, br.id))
       return { status: 200, body: { results } }
     }
     case 'reset_password': {

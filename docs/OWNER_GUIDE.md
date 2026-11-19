@@ -119,3 +119,37 @@ Ye sab sirf installed app me chalta hai (npm run dev me nahi).
 - v1.19.6: poll-type cards ka text ab kat'ta nahi; chat-link box aur cards compact kiye. Window default **280×450**. Sabse bhaari screen (link box khula + poll type) 420px leti hai, to scroll nahi aata.
 - v1.19.7: poll-type cards ke andar ka icon + text ab box ke beech (vertical centre) me aata hai.
 - v1.19.8: A/B/C/D wali rows ab window ki khaali jagah apne aap baant leti hain (chipki nahi, neeche bematlab khaali jagah nahi). Window chhoti ho to rows patli ho jati hain, bari ho to chaudi.
+- v1.19.9: styles.css me ek extra "}" tha jisse "cards ka text beech me" wala rule load hi nahi ho raha tha. Hata diya, aur ab test is par nazar rakhta hai.
+
+## v1.20.0: PollVerse white-label + security pack
+
+**App ka naam ab PollVerse hai** (neutral A-B-C-D towers icon). Purana Unacademy logo/naam kahin nahi bacha.
+
+### Brands (har institute ka apna naam + logo)
+1. Admin panel > **Brands** tab > **+ New Brand**: naam (max 30 akshar) aur logo daalo. Logo koi bhi picture ho sakti hai, kisi bhi size ki (100 KB, 5 MB, kuch bhi). Panel khud use chhota square PNG bana deta hai, tum kuch nahi karte.
+2. **Add Teachers** me **Brand** dropdown hai: us baar ke saare naye accounts usi brand ke honge. Purane teacher ke liye **Teachers** list me **Set Brand**.
+3. Teacher login screen par username type karte hi (rukne ke ~1 second baad) uska naam + logo aa jata hai: header, window title, floating icon, taskbar icon sab badal jate hain. Pehle se username type karne se pehle sirf neutral icon dikhta hai, naam nahi.
+4. App wo brand yaad rakhta hai, to agli baar app kholte hi pehle se dikhta hai. Teachers ko bolo class se pehle ek baar app khol lein.
+5. Jis teacher ka brand nahi hai: login ke baad "PollVerse" dikhta hai. "New Here? Request A Subscription" link sab ko dikhta hai (brand wale ko bhi), pehle jaisa.
+6. Brand delete karne par uske teachers default look par aa jate hain (account ko kuch nahi hota).
+
+### Security pack (sab free)
+- Source maps band, code minify, main process **bytecode** me (readable JavaScript nahi). Agar kabhi build me dikkat aaye to `.github/workflows/build-windows.yml` me `PV_BYTECODE: '1'` ko `'0'` kar do.
+- Electron "fuses": exe ko plain Node ki tarah chalana, NODE_OPTIONS, --inspect, aur khuli "app" folder se load karna band.
+- **Minimum version**: purani app band karni ho to Supabase SQL Editor me: `update public.app_config set value = '1.20.0' where key = 'min_app_version';` (wapas sab ko ijazat: `'0.0.0'`). Us se purana version login ke baad "Old Version. Please Update The App." dikhata hai.
+- `LICENSE` (All rights reserved). Code repo private hi rakho.
+- Sach: koi bhi desktop app 100% copy-proof nahi hoti. Ye cheezein copy karna bahut mushkil banati hain; asli taala server ka login/licence hai, jo app ke bina chalta hi nahi.
+
+### Safe release tarika
+1. GitHub > Actions > **Build Windows app** > **publish bina tick kiye** chalao (sirf build).
+2. Artifact (PollVerse-Windows) download karke ek PC par install karke test karo.
+3. Sab theek ho tabhi dobara chalao, is baar **publish tick** karke.
+4. Smart board par purana "Unacademy YT Poll" uninstall karo, phir PollVerse install karo (naam badalne se install folder/shortcut naye bante hain).
+
+### Supabase / Cloudflare (v1.20.0 ke liye ek baar)
+1. Supabase > SQL Editor: `supabase/004_brands.sql` paste karke Run.
+2. Supabase > Edge Functions > `smart-service` me naya `supabase/functions/admin-users/index.ts` paste karke Deploy (Verify JWT **OFF** hi rahe).
+3. Cloudflare worker me naya `admin/index.html` upload karo.
+
+## v1.20.0 (privacy)
+Live chat connect hote hi (hara "connected" message dikhne ke ~1 second baad) upar ka link wala panel apne aap band ho jata hai, taaki bacchon ko tumhara username na dikhe. Dubara kholna ho to header ke hare dot wale ▾ button se kholo.
