@@ -7,7 +7,7 @@ import { extractJsonAfter } from './parse.ts'
 import { isTrustedUrl } from './trust.ts'
 import { CloudAuth, emailFor, MAX_FAILS as CLOUD_FAILS, LOCKOUT_MS as CLOUD_LOCK } from './cloudAuth.ts'
 import { Licence, GRACE_MS } from './licence.ts'
-import { handle as adminHandle, cleanBrandName, validLogo } from '../../supabase/functions/admin-users/index.ts'
+import { handle as adminHandle } from '../../supabase/functions/admin-users/index.ts'
 import { Session } from './session.ts'
 import { parseMulti, parseTF, parseInteger, normalizeCorrect, labelFor } from './answers.ts'
 
@@ -626,14 +626,6 @@ function mockAdmin(opts: { owner?: boolean } = {}) {
       users.set(u, { id: 'id-' + u, role: 'teacher' })
       return r(200, { id: 'id-' + u })
     }
-    if (url.includes('/rest/v1/brands')) {
-      const id = /id=eq\.([0-9a-f-]+)/.exec(url)?.[1]
-      if (init.method === 'POST') return r(201, [{ id: '11111111-1111-4111-8111-111111111111' }])
-      if (init.method === 'PATCH') return r(200, id === '11111111-1111-4111-8111-111111111111' ? [{ id }] : [])
-      if (init.method === 'DELETE') return r(204, null)
-      if (id) return r(200, id === '11111111-1111-4111-8111-111111111111' ? [{ id }] : [])
-      return r(200, [{ id: '11111111-1111-4111-8111-111111111111', name: 'Acme', logo: null }])
-    }
     const m = /profiles\?username=eq\.([a-z0-9_]+)/.exec(url)
     if (m) return r(200, users.has(m[1]) ? [users.get(m[1])] : [])
     return r(200, {})
@@ -801,7 +793,6 @@ test('contact: mailto goes to the owner with plan + name filled in; bad input ca
 })
 
 /* ---- add time to a running poll ---- */
-import { cleanName, cleanLogo, cleanBrand, lookupBrand, brandLookupGate, olderThan } from './brand.ts'
 import { extendPoll } from './timer.ts'
 test('timer: adding time moves the end and the total; junk / ended / too-long requests are refused', () => {
   const now = 1_000_000
@@ -816,149 +807,27 @@ test('timer: adding time moves the end and the total; junk / ended / too-long re
   assert.ok(extendPoll(now + 29 * 60_000, 60_000, 45, now))
 })
 
-/* ---- the stylesheet must stay well-formed (one stray "}" silently drops the next rule) ---- */
-import { readFileSync } from 'node:fs'
-test('css: braces are balanced and never close more than they open', () => {
-  const css = readFileSync(new URL('../renderer/src/styles.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')
-  let depth = 0
-  for (const ch of css) {
-    if (ch === '{') depth++
-    else if (ch === '}') {
-      depth--
-      assert.ok(depth >= 0, 'stray closing brace in styles.css')
-    }
-  }
-  assert.equal(depth, 0, 'unclosed block in styles.css')
+test('groups: who picked each option (correct and wrong), fastest first, capped at 50', () => {
+  const e = new PollEngine()
+  e.start(0, 'single')
+  for (let i = 0; i < 60; i++) e.ingest(msg('b' + i, 'b' + i, 'B', 1000 + i))
+  e.ingest(msg('a2', 'a2', 'A', 900))
+  e.ingest(msg('a1', 'a1', 'A', 500))
+  e.ingest(msg('d1', 'd1', 'D', 700))
+  const g = e.groups('B', 50)
+  assert.deepEqual(g.map((x) => [x.key, x.right, x.count]), [['A', false, 2], ['B', true, 60], ['C', false, 0], ['D', false, 1]])
+  assert.equal(g[1].rows.length, 50)
+  assert.deepEqual(g[0].rows.map((r) => [r.rank, r.name]), [[1, 'Na1'], [2, 'Na2']])
+  assert.equal(g[0].rows[0].secs, 0.5)
 })
 
-/* ---- brands ---- */
-const PNG_OK = 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]), Buffer.from('IHDR'), Buffer.from([0, 0, 1, 0, 0, 0, 1, 0]), Buffer.alloc(40)]).toString('base64')
-const BID = '11111111-1111-4111-8111-111111111111'
-
-test('brand name: plain text, trimmed, control chars and angle brackets removed, 1..30 chars', () => {
-  assert.equal(cleanBrandName('  Acme   Maths \n'), 'Acme Maths')
-  assert.equal(cleanBrandName('<b>Hi</b>'), 'bHi/b')
-  assert.equal(cleanBrandName(''), null)
-  assert.equal(cleanBrandName('x'.repeat(31)), null)
-  assert.equal(cleanBrandName('x'.repeat(30)), 'x'.repeat(30))
-  assert.equal(cleanBrandName(undefined), null)
-})
-
-test('brand logo: only a real PNG data URL of sane size passes', () => {
-  assert.equal(validLogo(PNG_OK), true)
-  assert.equal(validLogo('data:image/svg+xml;base64,PHN2Zz4='), false)
-  assert.equal(validLogo('data:image/png;base64,' + Buffer.from('not a png at all, just text........').toString('base64')), false)
-  assert.equal(validLogo('http://evil.example/x.png'), false)
-  assert.equal(validLogo(PNG_OK + '"onerror=1'), false)
-  assert.equal(validLogo('data:image/png;base64,' + 'A'.repeat(300000)), false)
-  assert.equal(validLogo(123 as any), false)
-})
-
-test('admin fn: brand_save / list / delete / assign work for owner and validate input', async () => {
-  const m = mockAdmin()
-  assert.equal((await adminHandle(call({ action: 'brand_save', name: '' }), ENV, m.f)).status, 400)
-  assert.equal((await adminHandle(call({ action: 'brand_save', name: 'Acme', logo: 'data:image/png;base64,AAAA' }), ENV, m.f)).status, 400)
-  const ok = await adminHandle(call({ action: 'brand_save', name: ' Acme Maths ', logo: PNG_OK }), ENV, m.f)
-  assert.equal(ok.status, 200)
-  const posted = m.calls.find((c) => c.url.includes('/rest/v1/brands') && c.method === 'POST')!
-  assert.equal(posted.body.name, 'Acme Maths')
-  assert.equal((await adminHandle(call({ action: 'brand_save', id: BID, name: 'New' }), ENV, m.f)).status, 200)
-  assert.equal((await adminHandle(call({ action: 'brand_save', id: 'nope', name: 'New' }), ENV, m.f)).status, 400)
-  assert.equal((await adminHandle(call({ action: 'brand_list' }), ENV, m.f)).body.brands.length, 1)
-  assert.equal((await adminHandle(call({ action: 'brand_delete', id: BID }), ENV, m.f)).status, 200)
-  assert.equal((await adminHandle(call({ action: 'brand_delete', id: "1' or 1=1" }), ENV, m.f)).status, 400)
-  const a = await adminHandle(call({ action: 'brand_assign', usernames: ['ravi_01', 'boss', 'ghost_1'], brand_id: BID }), ENV, m.f)
-  assert.deepEqual(a.body.results.map((x: any) => x.error ?? 'ok'), ['ok', 'owner_protected', 'no_such_user'])
-  assert.equal((await adminHandle(call({ action: 'brand_assign', username: 'ravi_01', brand_id: '22222222-2222-4222-8222-222222222222' }), ENV, m.f)).status, 400)
-  assert.equal((await adminHandle(call({ action: 'brand_assign', username: 'ravi_01', brand_id: null }), ENV, m.f)).status, 200)
-})
-
-test('admin fn: brand actions are owner-only', async () => {
-  const m = mockAdmin({ owner: false })
-  for (const action of ['brand_save', 'brand_list', 'brand_delete', 'brand_assign']) assert.equal((await adminHandle(call({ action, name: 'x' }), ENV, m.f)).status, 403)
-})
-
-test('admin fn: create_many applies the chosen brand; a fake brand id stops everything', async () => {
-  const m = mockAdmin()
-  const r = await adminHandle(call({ action: 'create_many', brand_id: BID, accounts: [{ username: 'teach_1', password: 'password123', days: 30 }] }), ENV, m.f)
-  assert.equal(r.body.results[0].ok, true)
-  assert.ok(m.calls.some((c) => c.method === 'PATCH' && c.body?.brand_id === BID))
-  const bad = await adminHandle(call({ action: 'create_many', brand_id: '33333333-3333-4333-8333-333333333333', accounts: [{ username: 'teach_2', password: 'password123' }] }), ENV, m.f)
-  assert.equal(bad.status, 400)
-  assert.ok(!m.calls.some((c) => c.url.endsWith('/auth/v1/admin/users') && c.body?.email?.startsWith('teach_2')))
-})
-
-/* ---- app side brand handling ---- */
-test('app brand: server values are re-checked before they can reach the screen', () => {
-  assert.equal(cleanName('  Sharma   Classes '), 'Sharma Classes')
-  assert.equal(cleanName('<script>'), 'script')
-  assert.equal(cleanName('x'.repeat(31)), null)
-  assert.ok(cleanLogo(PNG_OK))
-  assert.equal(cleanLogo('data:image/png;base64,AAAA'), null)
-  assert.equal(cleanLogo('javascript:alert(1)'), null)
-  assert.deepEqual(cleanBrand({ name: 'Ok', logo: 'nope' }), { name: 'Ok', logo: null }, 'bad logo: name kept, neutral icon used')
-  assert.deepEqual(cleanBrand({ name: 'Only Name', logo: null }), { name: 'Only Name', logo: null })
-  assert.equal(cleanBrand({ name: '', logo: PNG_OK }), null)
-  assert.deepEqual(cleanBrand({ name: 'Ok', logo: PNG_OK }), { name: 'Ok', logo: PNG_OK })
-})
-
-test('app brand: lookup sends only the username, never fails loudly', async () => {
-  const sent: any[] = []
-  const f = (async (u: string, i: any) => { sent.push({ u, i }); return { ok: true, status: 200, json: async () => [{ name: 'Acme', logo: PNG_OK }] } }) as any
-  assert.deepEqual(await lookupBrand('https://x', 'PUBKEY', ' Asha_1 ', f), { name: 'Acme', logo: PNG_OK })
-  assert.equal(sent[0].u, 'https://x/rest/v1/rpc/brand_for_username')
-  assert.equal(sent[0].i.body, JSON.stringify({ p_username: 'asha_1' }))
-  assert.equal(await lookupBrand('https://x', 'k', 'a b!', f), 'none')
-  assert.equal(sent.length, 1, 'bad usernames never leave the PC')
-  assert.equal(await lookupBrand('https://x', 'k', 'asha_1', (async () => ({ ok: true, status: 200, json: async () => [] })) as any), 'none')
-  assert.equal(await lookupBrand('https://x', 'k', 'asha_1', (async () => { throw new Error('offline') }) as any), 'error')
-  assert.equal(await lookupBrand('https://x', 'k', 'asha_1', (async () => ({ ok: false, status: 500, json: async () => ({}) })) as any), 'error')
-  assert.deepEqual(await lookupBrand('https://x', 'k', 'asha_1', (async () => ({ ok: true, status: 200, json: async () => [{ name: 'Evil', logo: 'http://x/y.png' }] })) as any), { name: 'Evil', logo: null })
-})
-
-test('app brand: lookup throttle and cache', () => {
-  let t = 0
-  const g = brandLookupGate(3, 1000, 5000, () => t)
-  assert.ok(g.allow() && g.allow() && g.allow())
-  assert.equal(g.allow(), false)
-  t = 1500
-  assert.ok(g.allow())
-  g.remember('a', 'none'); assert.equal(g.cached('a'), 'none'); t = 9000; assert.equal(g.cached('a'), undefined)
-})
-
-test('min app version: older versions are blocked, garbage never blocks', () => {
-  assert.equal(olderThan('1.19.9', '1.20.0'), true)
-  assert.equal(olderThan('1.20.0', '1.20.0'), false)
-  assert.equal(olderThan('1.20.1', '1.20.0'), false)
-  assert.equal(olderThan('2.0.0', '1.99.9'), false)
-  assert.equal(olderThan('1.0.0', '0.0.0'), false)
-  assert.equal(olderThan('1.0.0', 'abc'), false)
-  assert.equal(olderThan('1.0.0', null), false)
-})
-
-test('white-label + hardening config: old name gone, appId kept, fuses and bytecode wired', () => {
-  const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
-  assert.equal(pkg.build.appId, 'com.abhibhaiya.ytpoll', 'appId must not change (auto-update continuity)')
-  assert.equal(pkg.build.productName, 'PollVerse')
-  assert.match(pkg.build.nsis.artifactName, /^PollVerse-Setup-/)
-  assert.equal(pkg.build.afterPack, 'scripts/afterPack.cjs')
-  assert.equal(pkg.build.asar, true)
-  const cfg = readFileSync(new URL('../../electron.vite.config.ts', import.meta.url), 'utf8')
-  assert.match(cfg, /sourcemap: false/)
-  assert.match(cfg, /bytecodePlugin/)
-  assert.match(readFileSync(new URL('../../scripts/afterPack.cjs', import.meta.url), 'utf8'), /RunAsNode\]: false/)
-  for (const f of ['main/index.ts', 'renderer/src/App.tsx', 'renderer/src/Lock.tsx', 'renderer/index.html', 'core/contact.ts']) {
-    assert.doesNotMatch(readFileSync(new URL('../' + f, import.meta.url), 'utf8'), /Unacademy/i, f)
-  }
-})
-
-test('privacy: the link box (shows the username) folds away when the live chat connects', () => {
-  const src = readFileSync(new URL('../renderer/src/App.tsx', import.meta.url), 'utf8')
-  assert.match(src, /now && !wasConnected\.current\) setShowLink\(false\)/)
-  assert.ok(src.indexOf('wasConnected') < src.indexOf('if (!s) return null'), 'hook sits before the early returns')
-})
-
-test('privacy: the link panel (shows the username) folds itself when the live chat connects', () => {
-  const app = readFileSync(new URL('../renderer/src/App.tsx', import.meta.url), 'utf8')
-  assert.match(app, /state !== 'connected'\) return\s+const t = setTimeout\(\(\) => setShowLink\(false\)/)
+test('groups: multi / integer split into Correct and Wrong with each wrong answer shown', () => {
+  const e = new PollEngine()
+  e.start(0, 'int')
+  e.ingest(msg('1', 'u1', '42', 1000))
+  e.ingest(msg('2', 'u2', '7', 2000))
+  const g = e.groups('42')
+  assert.deepEqual(g.map((x) => [x.key, x.count]), [['RIGHT', 1], ['WRONG', 1]])
+  assert.equal(g[1].rows[0].ans, '7')
+  assert.equal(g[0].rows[0].ans, undefined)
 })

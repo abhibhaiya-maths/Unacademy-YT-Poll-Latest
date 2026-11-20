@@ -6,166 +6,70 @@
 <meta name="robots" content="noindex,nofollow">
 <title>PollVerse Admin</title>
 <style>
-:root{
-  --bg:#060a16;--bg2:#0a1124;--card:rgba(20,29,54,.72);--card-s:#121b35;--line:rgba(148,170,220,.16);--line2:rgba(148,170,220,.28);
-  --tx:#eef3ff;--mut:#8b9bc2;--ok:#34d399;--am:#fbbf24;--bad:#fb7185;--ac:#38bdf8;--ac2:#818cf8;--vi:#a78bfa;
-  --r:16px;--shadow:0 10px 30px -12px rgba(0,0,0,.6),0 0 0 1px rgba(255,255,255,.02) inset
-}
-*{box-sizing:border-box}
-html,body{margin:0;min-height:100%;background:var(--bg);color:var(--tx);font:15px/1.5 Inter,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
-body{background:
-  radial-gradient(900px 500px at 12% -10%,rgba(56,189,248,.16),transparent 60%),
-  radial-gradient(800px 520px at 100% 0%,rgba(129,140,248,.18),transparent 60%),
-  radial-gradient(700px 500px at 50% 110%,rgba(167,139,250,.10),transparent 60%),var(--bg);background-attachment:fixed}
-.wrap{max-width:1040px;margin:0 auto;padding:20px 18px 60px}
-h1{font-size:19px;margin:0;font-weight:800;letter-spacing:-.01em}
-.card{background:var(--card);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:var(--r);padding:18px;box-shadow:var(--shadow)}
-input,textarea,select{width:100%;background:rgba(6,10,22,.7);color:var(--tx);border:1px solid var(--line);border-radius:12px;padding:12px 14px;font:inherit;transition:border-color .15s,box-shadow .15s}
-select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238b9bc2' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:38px}
-textarea{min-height:140px;font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:14px}
-input::placeholder,textarea::placeholder{color:#5d6d95}
-input:focus,textarea:focus,select:focus{outline:0;border-color:var(--ac);box-shadow:0 0 0 4px rgba(56,189,248,.16)}
-label{display:grid;gap:6px;font-weight:600}
-button{font:inherit;font-weight:650;font-size:14px;border:1px solid var(--line2);background:rgba(255,255,255,.04);color:var(--tx);border-radius:11px;padding:9px 14px;cursor:pointer;transition:background .15s,border-color .15s,transform .05s,box-shadow .15s}
-button:hover{background:rgba(255,255,255,.09);border-color:rgba(148,170,220,.5)}
-button:active{transform:translateY(1px)}
-button:focus-visible{outline:0;box-shadow:0 0 0 4px rgba(56,189,248,.25)}
-button:disabled{opacity:.45;cursor:not-allowed}
-button.pri{background:linear-gradient(135deg,#38bdf8,#6366f1);color:#fff;border:0;box-shadow:0 8px 20px -8px rgba(99,102,241,.8)}
-button.pri:hover{filter:brightness(1.1);background:linear-gradient(135deg,#38bdf8,#6366f1)}
-button.dng{color:var(--bad);border-color:rgba(251,113,133,.35)}button.dng:hover{background:rgba(251,113,133,.12);border-color:var(--bad)}
-
-/* brand mark */
-.mark{width:38px;height:38px;flex:none;filter:drop-shadow(0 6px 14px rgba(56,189,248,.35))}
-.brandrow{display:flex;align-items:center;gap:12px}
-.brandrow small{display:block;color:var(--mut);font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;margin-top:1px}
-
-/* top bar */
-.bar{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;margin-bottom:18px;padding:12px 16px;border:1px solid var(--line);border-radius:var(--r);background:var(--card);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:var(--shadow)}
-.userbox{display:flex;align-items:center;gap:10px}
-.userbox #who{display:inline-flex;align-items:center;gap:8px;padding:5px 12px 5px 6px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-weight:650;color:var(--tx);font-size:13px}
-.userbox #who::before{content:"";width:22px;height:22px;border-radius:50%;background:linear-gradient(135deg,var(--ac),var(--vi))}
-
-/* tabs */
-.tabs{display:inline-flex;gap:4px;padding:5px;margin-bottom:14px;border:1px solid var(--line);border-radius:14px;background:rgba(6,10,22,.55);flex-wrap:wrap;max-width:100%}
-.tabs button{border:0;background:transparent;color:var(--mut);padding:9px 16px;border-radius:10px;display:inline-flex;align-items:center;gap:8px}
-.tabs button svg{width:16px;height:16px;opacity:.9}
-.tabs button:hover{color:var(--tx);background:rgba(255,255,255,.06)}
-.tabs button.on{background:linear-gradient(135deg,rgba(56,189,248,.22),rgba(129,140,248,.28));color:#fff;box-shadow:0 0 0 1px rgba(129,140,248,.45) inset}
-
-/* stat tiles */
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:16px}
-.stat{position:relative;overflow:hidden;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;text-align:left;box-shadow:var(--shadow)}
-.stat::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c,var(--ac))}
-.stat::after{content:"";position:absolute;right:-20px;top:-20px;width:80px;height:80px;border-radius:50%;background:var(--c,var(--ac));opacity:.10;filter:blur(8px)}
-.stat b{display:block;font-size:28px;line-height:1.1;font-weight:800;letter-spacing:-.02em}
-.stat span{color:var(--mut);font-size:12px;font-weight:650;letter-spacing:.04em;text-transform:uppercase}
-.stat:nth-child(1){--c:var(--ok)}.stat:nth-child(2){--c:var(--am)}.stat:nth-child(3){--c:var(--bad)}.stat:nth-child(4){--c:#94a3b8}.stat:nth-child(5){--c:var(--vi)}
-
-/* search */
-.search{position:relative;margin-bottom:12px}
-.search input{padding-left:42px}
-.search svg{position:absolute;left:14px;top:50%;transform:translateY(-50%);width:18px;height:18px;color:var(--mut);pointer-events:none}
-
-/* teacher rows */
-.row{display:grid;grid-template-columns:1.3fr 1fr 1.2fr;gap:10px 14px;align-items:center;padding:16px 18px;border-top:1px solid var(--line);transition:background .15s}
+:root{--bg:#0b1020;--card:#131a30;--line:#26314f;--tx:#e8eefc;--mut:#8fa0c4;--ok:#34d399;--am:#fbbf24;--bad:#f87171;--ac:#22d3ee}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:16px}
+h1{font-size:20px;margin:0}h2{font-size:16px;margin:18px 0 8px}
+.bar{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+input,textarea,select{width:100%;background:#0b1222;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:inherit}
+textarea{min-height:140px;font-family:ui-monospace,Menlo,monospace}
+input:focus,textarea:focus{outline:2px solid #22d3ee55;border-color:var(--ac)}
+button{font:inherit;font-weight:600;border:1px solid var(--line);background:#1b2542;color:var(--tx);border-radius:10px;padding:9px 13px;cursor:pointer}
+button:hover{border-color:var(--ac)}button:disabled{opacity:.5;cursor:not-allowed}
+button.pri{background:linear-gradient(#2dd4bf,#10b981);color:#04130e;border:0}
+button.dng{color:var(--bad)}
+.tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}.tabs button.on{background:var(--ac);color:#03181d;border:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}.stat b{display:block;font-size:22px}.stat span{color:var(--mut);font-size:12px}
+.row{display:grid;grid-template-columns:1.2fr 1fr 1.2fr;gap:8px;align-items:center;padding:12px;border-top:1px solid var(--line)}
 .row:first-child{border-top:0}
-#list .row:hover,#blist .row:hover{background:rgba(255,255,255,.03)}
-.ident{display:flex;align-items:center;gap:12px;min-width:0}
-.ident b{font-size:15px}
-.av{width:40px;height:40px;border-radius:12px;flex:none;display:grid;place-items:center;font-weight:800;font-size:16px;color:#fff;background:linear-gradient(135deg,var(--h1,#38bdf8),var(--h2,#6366f1));box-shadow:0 6px 14px -6px rgba(0,0,0,.6)}
-.acts{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;padding-top:2px}
-.acts button{padding:7px 12px;font-size:13px}
-.badge{display:inline-flex;align-items:center;gap:6px;padding:3px 11px;border-radius:999px;font-size:12px;font-weight:750;text-transform:capitalize;border:1px solid transparent}
-.badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
-.b-active{background:rgba(52,211,153,.12);color:var(--ok);border-color:rgba(52,211,153,.3)}
-.b-pending{background:rgba(251,191,36,.12);color:var(--am);border-color:rgba(251,191,36,.3)}
-.b-suspended,.b-expired{background:rgba(251,113,133,.12);color:var(--bad);border-color:rgba(251,113,133,.3)}
-.b-owner{background:rgba(56,189,248,.12);color:var(--ac);border-color:rgba(56,189,248,.3)}
-.mut{color:var(--mut);font-size:13px}
-.err{color:var(--bad);min-height:20px;font-weight:600;font-size:14px}.okm{color:var(--ok);font-weight:650}
-#msg{min-height:0;margin:0 2px 10px}#msg:not(:empty){padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid var(--line)}
-#msg.okm:not(:empty){background:rgba(52,211,153,.08);border-color:rgba(52,211,153,.3)}
-#msg.err:not(:empty){background:rgba(251,113,133,.08);border-color:rgba(251,113,133,.3)}
-
-/* sections */
-.sec-h{font-weight:800;font-size:16px;margin-bottom:4px}
-.form{display:grid;gap:14px}
-
-/* tables */
-table{width:100%;border-collapse:collapse;font-size:14px}
-th,td{text-align:left;padding:10px 8px;border-top:1px solid var(--line);vertical-align:top;word-break:break-word}
-th{color:var(--mut);font-weight:700;font-size:12px;letter-spacing:.06em;text-transform:uppercase;border-top:0}
-
-/* dialog */
-dialog{background:var(--card-s);color:var(--tx);border:1px solid var(--line2);border-radius:20px;max-width:440px;width:92vw;padding:22px;box-shadow:0 30px 80px -20px rgba(0,0,0,.8)}
-dialog::backdrop{background:rgba(3,6,14,.72);backdrop-filter:blur(4px)}
-.mono{font-family:ui-monospace,"SF Mono",Menlo,monospace;background:rgba(6,10,22,.7);border:1px solid var(--line);border-radius:10px;padding:9px 12px;word-break:break-all}
+.acts{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.acts button{padding:7px 10px;font-size:13px}
+.badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700}
+.b-active{background:#34d39922;color:var(--ok)}.b-pending{background:#fbbf2422;color:var(--am)}.b-suspended,.b-expired{background:#f8717122;color:var(--bad)}.b-owner{background:#22d3ee22;color:var(--ac)}
+.mut{color:var(--mut);font-size:13px}.err{color:var(--bad);min-height:20px;font-weight:600}.okm{color:var(--ok);font-weight:600}
+.login{max-width:380px;margin:12vh auto 0}.login .card{display:grid;gap:10px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px;border-top:1px solid var(--line);vertical-align:top;word-break:break-word}th{color:var(--mut);font-weight:600}
+dialog{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:14px;max-width:420px;width:92vw}dialog::backdrop{background:#000a}
+.mono{font-family:ui-monospace,Menlo,monospace;background:#0b1222;border:1px solid var(--line);border-radius:8px;padding:8px 10px;word-break:break-all}
 .hide{display:none!important}
-
-/* login */
-.login{min-height:100vh;display:grid;place-items:center;padding:24px 0;margin:0}
-.login-in{width:100%;max-width:400px}
-.hero{text-align:center;margin-bottom:22px}
-.hero .mark{width:76px;height:76px;margin:0 auto 14px;display:block;filter:drop-shadow(0 14px 30px rgba(99,102,241,.55))}
-.hero h1{font-size:28px;letter-spacing:-.02em;background:linear-gradient(135deg,#fff,#a5b4fc);-webkit-background-clip:text;background-clip:text;color:transparent}
-.hero p{margin:6px 0 0;color:var(--mut)}
-.login .card{display:grid;gap:12px;padding:24px;border-radius:22px}
-.login .foot{text-align:center;margin-top:16px;color:#5d6d95;font-size:12px}
-#lgo{padding:13px;font-size:15px}
-
-@media(max-width:560px){
-  .wrap{padding:12px 12px 48px}
-  .row{grid-template-columns:1fr 1fr}.row>:first-child{grid-column:1/-1}
-  .tabs{display:flex;width:100%}.tabs button{flex:1;justify-content:center;padding:9px 6px;font-size:13px}.tabs button svg{display:none}
-  .stat b{font-size:24px}
-}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:560px){.row{grid-template-columns:1fr 1fr}.row>:first-child{grid-column:1/-1}}
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
-<linearGradient id="pvbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f3a78"/><stop offset="1" stop-color="#0a1230"/></linearGradient>
-<linearGradient id="pv1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7dd3fc"/><stop offset="1" stop-color="#2563eb"/></linearGradient>
-<linearGradient id="pv2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6ee7b7"/><stop offset="1" stop-color="#059669"/></linearGradient>
-<linearGradient id="pv3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fde68a"/><stop offset="1" stop-color="#d97706"/></linearGradient>
-<linearGradient id="pv4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c4b5fd"/><stop offset="1" stop-color="#7c3aed"/></linearGradient>
-<symbol id="pvmark" viewBox="0 0 512 512"><rect x="16" y="16" width="480" height="480" rx="112" fill="url(#pvbg)"/><rect x="16" y="16" width="480" height="480" rx="112" fill="none" stroke="#22d3ee" stroke-opacity=".55" stroke-width="8"/><rect x="84" y="262" width="78" height="150" rx="22" fill="url(#pv1)"/><rect x="178" y="150" width="78" height="262" rx="22" fill="url(#pv2)"/><rect x="272" y="206" width="78" height="206" rx="22" fill="url(#pv3)"/><rect x="366" y="300" width="78" height="112" rx="22" fill="url(#pv4)"/></symbol>
-</defs></svg>
 <div class="wrap">
 
-<div id="login" class="login"><div class="login-in">
-  <div class="hero"><svg class="mark" aria-hidden="true"><use href="#pvmark"/></svg><h1>PollVerse Admin</h1><p>Owner console · accounts, plans &amp; brands</p></div>
+<div id="login" class="login">
+  <h1 style="text-align:center;margin-bottom:12px">PollVerse Admin</h1>
   <div class="card">
     <input id="lu" placeholder="Owner username" autocapitalize="none" autocomplete="username" spellcheck="false">
     <input id="lp" type="password" placeholder="Password" autocomplete="current-password">
     <div id="lerr" class="err"></div>
     <button id="lgo" class="pri">Sign In</button>
   </div>
-  <div class="foot">Authorised owner access only</div>
-</div></div>
+</div>
 
 <div id="app" class="hide">
   <div class="bar">
-    <div class="brandrow"><svg class="mark" aria-hidden="true"><use href="#pvmark"/></svg><div><h1>PollVerse</h1><small>Admin Console</small></div></div>
-    <div class="userbox"><span id="who"></span> <button id="out">Sign Out</button></div>
+    <h1>PollVerse Admin</h1>
+    <div><span id="who" class="mut"></span> <button id="out">Sign Out</button></div>
   </div>
   <div class="tabs">
-    <button data-t="teachers" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M21 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>Teachers</button>
-    <button data-t="add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg>Add Teachers</button>
-    <button data-t="brands"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.4 5 5.6.8-4 3.9 1 5.5-5-2.7-5 2.7 1-5.5-4-3.9 5.6-.8z"/></svg>Brands</button>
-    <button data-t="audit"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/></svg>Audit Log</button>
+    <button data-t="teachers" class="on">Teachers</button>
+    <button data-t="add">Add Teachers</button>
+    <button data-t="audit">Audit Log</button>
   </div>
   <div id="msg" class="err"></div>
 
   <section id="t-teachers">
     <div class="stats" id="stats"></div>
-    <div class="search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="q" placeholder="Search username…" autocapitalize="none"></div>
+    <input id="q" placeholder="Search username…" style="margin-bottom:10px" autocapitalize="none">
     <div class="card" id="list" style="padding:0 0"></div>
   </section>
 
   <section id="t-add" class="hide">
-    <div class="card form">
+    <div class="card" style="display:grid;gap:10px">
       <div class="mut">One username per line. Letters a–z, numbers and _ only (3–24 characters). Passwords are generated for you.</div>
       <textarea id="names" placeholder="teacher_ravi&#10;teacher_meena&#10;…" spellcheck="false" autocapitalize="none"></textarea>
       <label class="mut">Plan
@@ -173,8 +77,6 @@ dialog::backdrop{background:rgba(3,6,14,.72);backdrop-filter:blur(4px)}
       <input id="days" type="number" min="0" max="400" value="30" class="hide" aria-label="Custom days">
       <label class="mut">Starting password for everyone (optional - leave empty for a different random password each)
         <input id="common" placeholder="e.g. 482915 or abc123 (6+ characters)" autocomplete="off" spellcheck="false"></label>
-      <label>Brand for all these accounts
-        <select id="brandsel"><option value="">Default (PollVerse, no brand)</option></select></label>
       <button id="create" class="pri">Create Accounts</button>
     </div>
     <div id="created" class="card hide" style="margin-top:12px">
@@ -182,15 +84,6 @@ dialog::backdrop{background:rgba(3,6,14,.72);backdrop-filter:blur(4px)}
       <div style="margin:8px 0;display:flex;gap:8px;flex-wrap:wrap"><button id="dl">Download CSV</button><button id="cp">Copy All</button></div>
       <table id="ctable"></table>
     </div>
-  </section>
-
-  <section id="t-brands" class="hide">
-    <div class="card">
-      <div class="sec-h">Brands (white-label)</div>
-      <div class="mut" style="margin:4px 0 10px">A brand = a name (max 30 letters) + a small logo. Teachers who belong to a brand see that name and logo in their app. Teachers with no brand see the default PollVerse look.</div>
-      <button id="bnew" class="pri">+ New Brand</button>
-    </div>
-    <div class="card" id="blist" style="padding:0;margin-top:12px"></div>
   </section>
 
   <section id="t-audit" class="hide"><div class="card"><table id="atable"></table></div></section>
@@ -208,7 +101,7 @@ const DOMAIN = 'pollverse.example'
 const USER_RE = /^[a-z0-9_]{3,24}$/
 const PLANS = [['Monthly', 30], ['Half-Yearly', 183], ['Yearly', 365]] // days
 
-let tok = '', refresh = '', me = '', teachers = [], brands = []
+let tok = '', refresh = '', me = '', teachers = []
 // Keep the sign-in across a page refresh, but only for THIS tab: sessionStorage is wiped when the tab is closed.
 // Only the refresh token is kept (never the password); it is replaced every time it is used.
 const SK = 'pv_admin_session'
@@ -282,8 +175,6 @@ function signOut(note) {
 
 /* ---------- teachers ---------- */
 const fmtDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' }) : '—')
-const HUES = [['#38bdf8', '#6366f1'], ['#34d399', '#059669'], ['#fbbf24', '#ea580c'], ['#a78bfa', '#7c3aed'], ['#fb7185', '#be123c'], ['#22d3ee', '#0284c7']]
-function avatar(u) { let n = 0; for (const c of u) n = (n * 31 + c.charCodeAt(0)) >>> 0; const [a, b] = HUES[n % HUES.length]; return h('div', { class: 'av', style: `--h1:${a};--h2:${b}` }, u[0].toUpperCase()) }
 const daysLeft = (s) => (s ? Math.ceil((Date.parse(s) - Date.now()) / 86400000) : null)
 async function loadTeachers() { await guard('Could not load teachers', async () => { teachers = await rpc('admin_list_teachers'); renderTeachers() }, true) }
 
@@ -301,14 +192,13 @@ function renderTeachers() {
     const d = daysLeft(x.expires_at)
     const susp = x.stored_status === 'suspended'
     return h('div', { class: 'row' },
-      h('div', { class: 'ident' }, avatar(x.username), h('div', { style: 'min-width:0' }, h('b', {}, x.username), h('div', { class: 'mut' }, 'Last login: ' + fmtDate(x.last_sign_in_at)), h('div', { class: 'mut' }, 'Brand: ' + (x.brand_name || 'Default')))),
+      h('div', {}, h('b', {}, x.username), h('div', { class: 'mut' }, 'Last login: ' + fmtDate(x.last_sign_in_at))),
       h('div', {}, h('span', { class: 'badge b-' + x.status }, x.status), x.in_use ? h('span', { class: 'badge b-pending', style: 'margin-left:6px' }, 'in use now') : null),
-      h('div', { class: 'mut', style: d !== null && d <= 7 && x.status === 'active' ? 'color:var(--am);font-weight:650' : '' }, (x.status === 'active' && !x.expires_at ? '♾ Lifetime access' : 'Expires: ' + fmtDate(x.expires_at) + (d !== null && x.status === 'active' ? ' (' + d + 'd left)' : ''))),
+      h('div', { class: 'mut' }, (x.status === 'active' && !x.expires_at ? '♾ Lifetime access' : 'Expires: ' + fmtDate(x.expires_at) + (d !== null && x.status === 'active' ? ' (' + d + 'd left)' : ''))),
       h('div', { class: 'acts' },
         h('button', { class: 'pri', onclick: () => renew(x) }, 'Renew'),
         h('button', { onclick: () => act(susp ? 'Activate' : 'Suspend', () => rpc('admin_set_status', { p_username: x.username, p_status: susp ? 'active' : 'suspended' }), x.username + (susp ? ' activated.' : ' suspended.')) }, susp || x.stored_status === 'pending' ? 'Activate' : 'Suspend'),
         x.in_use ? h('button', { onclick: () => act('Force sign-out', () => rpc('admin_clear_session', { p_username: x.username }), x.username + ' freed. The other device is locked at its next check.') }, 'Force Sign-out') : null,
-        h('button', { onclick: () => setBrand(x) }, 'Set Brand'),
         h('button', { onclick: () => setExpiry(x) }, 'Set Expiry'),
         h('button', { onclick: () => resetPw(x.username) }, 'Reset Password'),
         h('button', { class: 'dng', onclick: () => del(x.username) }, 'Delete')))
@@ -369,7 +259,7 @@ async function createMany() {
   $('create').disabled = true
   await guard('Create failed', async () => {
     const accounts = names.map((username) => ({ username, password: common || genPw(), days }))
-    const r = await fn({ action: 'create_many', accounts, brand_id: $('brandsel').value || null })
+    const r = await fn({ action: 'create_many', accounts })
     const pw = Object.fromEntries(accounts.map((a) => [a.username, a.password]))
     lastCreated = r.results.map((x) => ({ username: x.username, password: x.ok ? pw[x.username] : '', result: x.ok ? 'created' : x.error + (x.detail ? ' (' + x.detail + ')' : '') }))
     $('ctable').replaceChildren(h('tr', {}, h('th', {}, 'Username'), h('th', {}, 'Password'), h('th', {}, 'Result')),
@@ -383,84 +273,6 @@ async function createMany() {
   $('create').disabled = false
 }
 function csvOf(rows) { return 'username,password,result\n' + rows.map((r) => [r.username, r.password, r.result].join(',')).join('\n') + '\n' }
-
-/* ---------- brands ---------- */
-const LOGO_SIZE = 256, LOGO_MAX = 190000 // characters of the data URL
-function fillBrandSelect() {
-  const sel = $('brandsel'), keepV = sel.value
-  sel.replaceChildren(h('option', { value: '' }, 'Default (PollVerse, no brand)'), ...brands.map((b) => h('option', { value: b.id }, b.name)))
-  if (brands.some((b) => b.id === keepV)) sel.value = keepV
-}
-async function loadBrands() {
-  await guard('Could not load brands', async () => {
-    brands = (await fn({ action: 'brand_list' })).brands || []
-    fillBrandSelect()
-    const used = {}
-    for (const t of teachers) if (t.brand_id) used[t.brand_id] = (used[t.brand_id] || 0) + 1
-    $('blist').replaceChildren(...(brands.length ? brands.map((b) => h('div', { class: 'row' },
-      h('div', { style: 'display:flex;gap:10px;align-items:center' }, b.logo ? h('img', { src: b.logo, width: 40, height: 40, alt: '', style: 'border-radius:8px' }) : h('span', { class: 'mut' }, '(no logo)'), h('b', {}, b.name)),
-      h('div', { class: 'mut' }, (used[b.id] || 0) + ' teacher(s)'),
-      h('div', { class: 'acts' }, h('button', { onclick: () => editBrand(b) }, 'Edit'), h('button', { class: 'dng', onclick: () => delBrand(b) }, 'Delete')))) : [h('div', { class: 'row mut' }, 'No brands yet. Click “New Brand”.')]))
-  }, true)
-}
-// Turns ANY picture (any file size, PNG/JPG/WebP/GIF...) into a clean square PNG for the app: transparent background,
-// picture centred, never stretched. Starts at 256x256 and, only if the result is still heavy, tries smaller sizes by itself.
-function logoFromFile(file) {
-  return new Promise((resolve, reject) => {
-    if (!file || !/^image\//.test(file.type)) return reject(new Error('Pick a picture file.'))
-    const url = URL.createObjectURL(file), img = new Image()
-    img.onload = () => {
-      URL.revokeObjectURL(url)
-      if (!img.width || !img.height) return reject(new Error('Could not read that picture.'))
-      for (const size of [256, 192, 128, 96]) {
-        const c = document.createElement('canvas'); c.width = c.height = size
-        const g = c.getContext('2d'), k = Math.min(size / img.width, size / img.height)
-        g.imageSmoothingQuality = 'high'
-        g.drawImage(img, (size - img.width * k) / 2, (size - img.height * k) / 2, img.width * k, img.height * k)
-        const out = c.toDataURL('image/png')
-        if (out.length <= LOGO_MAX) return resolve(out)
-      }
-      reject(new Error('Could not shrink that picture. Try another one.'))
-    }
-    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Could not read that picture.')) }
-    img.src = url
-  })
-}
-function editBrand(b) {
-  let logo = undefined // undefined = unchanged
-  const name = h('input', { value: b ? b.name : '', maxlength: 30, placeholder: 'Brand name (max 30 letters)' })
-  const prev = h('img', { width: 64, height: 64, alt: '', style: 'border-radius:10px;background:#0b1220' + (b && b.logo ? '' : ';display:none') })
-  if (b && b.logo) prev.src = b.logo
-  const file = h('input', { type: 'file', accept: 'image/*' })
-  const note = h('div', { class: 'err' })
-  file.onchange = async () => {
-    note.textContent = ''
-    try { logo = await logoFromFile(file.files[0]); prev.src = logo; prev.style.display = '' } catch (e) { note.textContent = e.message; file.value = '' }
-  }
-  dialog(h('b', {}, b ? 'Edit brand' : 'New brand'), name, h('div', { class: 'mut' }, 'Logo (optional - any size is fine, resized automatically). No logo = the default PollVerse icon is shown with this name.'), prev, file, note,
-    h('div', { class: 'acts' },
-      h('button', { class: 'pri', onclick: async (e) => {
-        const n = name.value.trim()
-        if (!n) { note.textContent = 'Enter a brand name.'; return }
-        e.target.disabled = true
-        const body = { action: 'brand_save', name: n }
-        if (b) body.id = b.id
-        if (logo) body.logo = logo
-        await guard('Save failed', async () => { await fn(body); closeDlg(); say('Brand saved.', true); await loadBrands() })
-        e.target.disabled = false
-      } }, 'Save'), h('button', { onclick: closeDlg }, 'Cancel')))
-}
-function delBrand(b) {
-  dialog(h('b', { class: 'err' }, 'Delete brand “' + b.name + '”?'), h('div', { class: 'mut' }, 'Teachers using it go back to the default PollVerse look. Their accounts are not touched.'),
-    h('div', { class: 'acts' }, h('button', { class: 'dng', onclick: () => { closeDlg(); guard('Delete failed', async () => { await fn({ action: 'brand_delete', id: b.id }); say('Brand deleted.', true); await loadTeachers(); await loadBrands() }) } }, 'Delete Brand'), h('button', { onclick: closeDlg }, 'Cancel')))
-}
-async function setBrand(x) {
-  if (!brands.length) await loadBrands()
-  const sel = h('select', {}, h('option', { value: '' }, 'Default (PollVerse, no brand)'), ...brands.map((b) => h('option', { value: b.id }, b.name)))
-  sel.value = x.brand_id || ''
-  dialog(h('b', {}, 'Brand for ' + x.username), sel,
-    h('div', { class: 'acts' }, h('button', { class: 'pri', onclick: () => { closeDlg(); act('Set brand', () => fn({ action: 'brand_assign', username: x.username, brand_id: sel.value || null }), 'Brand updated for ' + x.username + '.') } }, 'Save'), h('button', { onclick: closeDlg }, 'Cancel')))
-}
 
 /* ---------- audit ---------- */
 async function loadAudit() {
@@ -477,7 +289,6 @@ $('lp').addEventListener('keydown', (e) => { if (e.key === 'Enter') signIn() })
 $('out').onclick = () => signOut('')
 $('q').oninput = renderTeachers
 $('create').onclick = createMany
-$('bnew').onclick = () => editBrand(null)
 $('plan').onchange = () => { const v = $('plan').value; $('days').classList.toggle('hide', v !== 'custom'); if (v !== 'custom' && v !== 'lifetime') $('days').value = v }
 $('cp').onclick = () => navigator.clipboard?.writeText(lastCreated.filter((x) => x.password).map((x) => x.username + ' / ' + x.password).join('\n'))
 $('dl').onclick = () => {
@@ -486,9 +297,9 @@ $('dl').onclick = () => {
 }
 document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => {
   document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b))
-  for (const t of ['teachers', 'add', 'brands', 'audit']) $('t-' + t).classList.toggle('hide', t !== b.dataset.t)
+  for (const t of ['teachers', 'add', 'audit']) $('t-' + t).classList.toggle('hide', t !== b.dataset.t)
   say('')
-  if (b.dataset.t === 'audit') loadAudit(); if (b.dataset.t === 'teachers') loadTeachers(); if (b.dataset.t === 'brands' || b.dataset.t === 'add') loadBrands()
+  if (b.dataset.t === 'audit') loadAudit(); if (b.dataset.t === 'teachers') loadTeachers()
 }))
 /* back after a refresh: resume the saved sign-in of this tab (if any) */
 ;(async () => {

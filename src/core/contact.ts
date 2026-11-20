@@ -11,7 +11,7 @@ export function buildMailto(plan: unknown, name: unknown): string {
   const body = [
     'Hello,',
     '',
-    'I would like to request a subscription to PollVerse.',
+    'I would like to request a subscription to Unacademy YT Poll.',
     '',
     `Name: ${n || '(please enter your full name)'}`,
     `Preferred Plan: ${p}`,
@@ -20,5 +20,5 @@ export function buildMailto(plan: unknown, name: unknown): string {
     '',
     'Thank you.'
   ].join('\r\n')
-  return `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Subscription Request - PollVerse')}&body=${encodeURIComponent(body)}`
+  return `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Subscription Request - Unacademy YT Poll')}&body=${encodeURIComponent(body)}`
 }

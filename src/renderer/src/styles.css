@@ -613,3 +613,31 @@ html, body { touch-action: manipulation; -webkit-touch-callout: none; }
 .app:not(.big):not(.rev) .panel > .opt .track { height: 11px; }
 .app:not(.big):not(.rev) .panel > .opt .pct { font-size: 16px; }
 .app:not(.big):not(.rev) .panel { gap: 6px; }
+
+/* ---- Answer groups: tabs for every option (correct + wrong), first 25 names + "Show More" arrow ---- */
+.gtabs { display: flex; gap: 4px; margin: 6px 0 4px; flex-shrink: 0; }
+.gtab { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 5px; height: 28px; padding: 0 6px; border-radius: 9px; cursor: pointer; font: inherit; font-size: 12.5px; font-weight: 800; color: var(--mut); background: #0b1222; border: 1px solid var(--line); box-shadow: inset 0 1px 0 #ffffff12, 0 2px 0 #050913; }
+.gtab .gl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gtab .gc { font-size: 11px; font-weight: 800; padding: 1px 6px; border-radius: 99px; background: #ffffff14; font-variant-numeric: tabular-nums; }
+.gtab.ok { color: #86efac; } .gtab.bad { color: #fca5a5; }
+.gtab.ok.on { background: linear-gradient(180deg, #16a34a55, #0b1f14); border-color: #22c55e; color: #dcfce7; box-shadow: 0 0 10px #22c55e55, inset 0 1px 0 #fff3; }
+.gtab.bad.on { background: linear-gradient(180deg, #dc262655, #200b0b); border-color: #ef4444; color: #fee2e2; box-shadow: 0 0 10px #ef444455, inset 0 1px 0 #fff3; }
+.blist.wrong li { background: linear-gradient(180deg, #2a1420, #160b12); border-color: #4a1f2c; }
+.blist.wrong li b { color: #fca5a5; font-size: 14px; }
+.blist.wrong li em { color: #fecaca; display: inline-flex; align-items: center; gap: 6px; }
+.blist.wrong li .ans { font-size: 11.5px; font-weight: 800; padding: 1px 6px; border-radius: 6px; background: #ef444433; color: #fecaca; }
+.morebtn { flex-shrink: 0; margin: 4px auto 0; display: block; width: 100%; height: 28px; border-radius: 9px; cursor: pointer; font: inherit; font-size: 12.5px; font-weight: 800; color: var(--cy); background: #0b1222; border: 1px dashed #2a3a5f; }
+.morebtn:hover { border-style: solid; border-color: var(--cy); }
+.morenote { text-align: center; font-size: 11px; color: var(--mut); margin-top: 2px; flex-shrink: 0; }
+@media (max-height: 640px) { .gtab { height: 24px; font-size: 11.5px; } .morebtn { height: 24px; font-size: 11.5px; } }
+
+/* ---- Ticker under the countdown: "Type Your Answer In Live Chat · Just Type A, B, C or D" scrolls like a news strip ---- */
+.ticker { position: relative; width: calc(100% + 4px); flex-shrink: 0; overflow: hidden; border-radius: 10px; padding: 7px 0; background: linear-gradient(180deg, #fbbf24, #f59e0b); border: 1px solid #fde68a; box-shadow: 0 0 16px #fbbf2466, inset 0 1px 0 #fff8, 0 3px 0 #7c4a03; -webkit-mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+.tktrack { display: flex; width: max-content; animation: tkmove 14s linear infinite; }
+.tkseg { display: inline-flex; align-items: center; white-space: nowrap; font-size: 16px; font-weight: 900; letter-spacing: .3px; color: #1a1002; text-transform: uppercase; padding-right: 0; }
+.tkseg b { color: #b91c1c; margin: 0 .3em; }
+.tkseg i { font-style: normal; margin: 0 14px; color: #7c2d12; }
+.tkchat { margin-right: 6px; font-size: 15px; }
+@keyframes tkmove { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) { .tktrack { animation-duration: 28s; } }
+@media (max-height: 560px) { .ticker { padding: 5px 0; } .tkseg { font-size: 14px; } }

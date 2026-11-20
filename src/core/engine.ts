@@ -22,7 +22,9 @@ export function csvCell(s: string): string {
 }
 export type Vote = { channelId: string; name: string; answer: string; at: number }
 export type Row = { rank: number; channelId: string; name: string; at: number; secs: number }
-export type Bar = { key: string; label: string; count: number; pct: number; right: boolean }
+export type GroupRow = { rank: number; name: string; secs: number; ans?: string }
+export type Group = { key: string; label: string; right: boolean; count: number; rows: GroupRow[] }
+export type Bar ={ key: string; label: string; count: number; pct: number; right: boolean }
 
 /** Integer percentages that always sum to 100 (largest-remainder). All zeros if total is 0. */
 function shares(counts: number[], total: number): number[] {
@@ -128,6 +130,31 @@ export class PollEngine {
       .sort((a, b) => a.at - b.at || a.name.localeCompare(b.name))
       .slice(0, limit)
       .map((v, i) => ({ rank: i + 1, channelId: v.channelId, name: v.name, at: v.at, secs: this.secs(v.at) }))
+  }
+
+  /**
+   * Students split by what they answered, fastest first (up to `limit` per group), so the teacher can see
+   * who picked each wrong option too.
+   * single: one group per option A-D · tf: True / False · multi + int: Correct / Wrong (each row carries its answer).
+   */
+  groups(correct: string, limit = 50): Group[] {
+    const all = [...this.votes.values()].sort((a, b) => a.at - b.at || a.name.localeCompare(b.name))
+    const make = (key: string, label: string, right: boolean, pick: (v: Vote) => boolean, showAns: boolean): Group => {
+      const hit = all.filter(pick)
+      return {
+        key,
+        label,
+        right,
+        count: hit.length,
+        rows: hit.slice(0, limit).map((v, i) => ({ rank: i + 1, name: v.name, secs: this.secs(v.at), ...(showAns ? { ans: labelFor(this.mode, v.answer) } : {}) }))
+      }
+    }
+    if (this.mode === 'single') return OPTIONS.map((o) => make(o, o, o === correct, (v) => v.answer === o, false))
+    if (this.mode === 'tf') return ['TRUE', 'FALSE'].map((k) => make(k, labelFor('tf', k), k === correct, (v) => v.answer === k, false))
+    return [
+      make('RIGHT', 'Correct', true, (v) => v.answer === correct, false),
+      make('WRONG', 'Wrong', false, (v) => v.answer !== correct, true)
+    ]
   }
 
   /** Seconds taken to answer, measured from poll start (never negative). */

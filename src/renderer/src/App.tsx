@@ -13,7 +13,6 @@ type S = {
   status: { state: string; message?: string; reason?: string }
   health?: 'ok' | 'unreadable' | 'quiet'
   locked?: boolean
-  brand?: { name: string; logo: string | null } | null
   lockWait?: number
   lockBusy?: boolean
   lockUser?: string
@@ -33,10 +32,13 @@ type S = {
   bars: Bar[]
   board: { rank: number; name: string; secs: number }[]
   correctCount: number
+  groups?: Group[]
   overall: { polls: number; board: { rank: number; name: string; correct: number; polls: number; secs: number }[] }
   chat: { received: number; duplicates: number; reconnects: number }
 }
+type Group = { key: string; label: string; right: boolean; count: number; rows: { rank: number; name: string; secs: number; ans?: string }[] }
 const OPTS = ['A', 'B', 'C', 'D']
+const PAGE = 25 // names in the scroll list; the arrow below shows the next 25 (up to 50)
 const DURS = [15, 30, 45, 60, 90]
 
 const MODES: { id: Mode; title: string; sub: string; hint: string }[] = [
@@ -83,6 +85,8 @@ export default function App() {
   const [picked, setPicked] = useState<string[]>([])
   const [intAns, setIntAns] = useState('')
   const gripOn = useRef(false)
+  const [tab, setTab] = useState<string | null>(null) // answer group on screen (null = the correct one)
+  const [more, setMore] = useState(false) // showing names 26-50 too
   // Close confirmation: counts down and closes by itself unless the teacher taps Cancel.
   useEffect(() => {
     if (closeLeft === null) return
@@ -99,6 +103,11 @@ export default function App() {
       window.removeEventListener('keydown', key)
     }
   }, [closeLeft === null])
+  // every new answer reveal starts on the correct group, first 25 names
+  useEffect(() => {
+    setTab(null)
+    setMore(false)
+  }, [s?.phase, s?.correct])
   const gripPos = useRef<{ x: number; y: number } | null>(null)
   const gripRaf = useRef(0)
 
@@ -120,21 +129,6 @@ export default function App() {
       setIntAns('')
     }
   }, [s?.phase])
-  // Privacy: the moment the live chat connects, fold the link box away (it shows the teacher's username to the room).
-  // Only the change "not connected -> connected" does this, so the teacher can still open it again by hand.
-  const wasConnected = useRef(false)
-  useEffect(() => {
-    const now = s?.status?.state === 'connected'
-    if (now && !wasConnected.current) setShowLink(false)
-    wasConnected.current = now
-  }, [s?.status?.state])
-  // Privacy: the moment the live chat connects, fold the link panel (it shows the teacher's username) after a short moment,
-  // so the green "connected" message is seen first. The ▾ button still opens it again whenever needed.
-  useEffect(() => {
-    if (s?.status.state !== 'connected') return
-    const t = setTimeout(() => setShowLink(false), 800)
-    return () => clearTimeout(t)
-  }, [s?.status.state])
   useEffect(() => {
     if (s?.phase !== 'running') return setLeft(0)
     const t = setInterval(() => setLeft(Math.max(0, Math.ceil((s.endsAt - Date.now()) / 1000))), 250)
@@ -158,7 +152,7 @@ export default function App() {
   useEffect(() => () => { if (tuTimer.current) clearTimeout(tuTimer.current) }, [])
 
   if (!s) return null
-  if (s.locked) return <Lock wait={s.lockWait ?? 0} busy={!!s.lockBusy} status={s.lockStatus ?? ''} lastUser={s.lockUser ?? ''} update={s.update} version={s.version} brand={s.brand} />
+  if (s.locked) return <Lock wait={s.lockWait ?? 0} busy={!!s.lockBusy} status={s.lockStatus ?? ''} lastUser={s.lockUser ?? ''} update={s.update} version={s.version} />
   const connected = s.status.state === 'connected'
   const busy = s.status.state === 'connecting' || s.status.state === 'reconnecting'
   const seconds = custom ? Math.max(5, Math.min(600, parseInt(custom) || 60)) : dur
@@ -167,12 +161,16 @@ export default function App() {
   const info = MODES.find((m) => m.id === s.mode)
   const home = s.mode === null
   const intOk = /^[+\-\u2212]?\d{1,9}$/.test(intAns.trim())
+  const groups = s.groups ?? []
+  const grp = groups.find((g) => g.key === tab) ?? groups.find((g) => g.right) ?? null
+  const wrongTab = !!grp && !grp.right
+  const shown = grp ? grp.rows.slice(0, more ? grp.rows.length : PAGE) : []
 
   return (
     <div data-ph={s.phase} className={'app' + (big ? ' big' : '') + (s.phase === 'revealed' && view !== 'overall' && !home ? ' rev' : '')}>
       <header className="title">
-        <img className="logo" src={s.brand?.logo ?? logo} alt="" />
-        <span className="name">{s.brand?.name ?? 'PollVerse'}</span>
+        <img className="logo" src={logo} alt="" />
+        <span className="name">Unacademy YT Poll</span>
         <button className={'dotbtn ' + dot} title="Chat Status" onClick={() => setShowLink((v) => !v)}>
           <i /> <b>{showLink ? '▴' : '▾'}</b>
         </button>
@@ -313,7 +311,7 @@ export default function App() {
         {s.phase === 'running' && (
           <div className="runbox">
             <TimerRing endsAt={s.endsAt} totalMs={s.totalMs} />
-            <div className="runnote">Answers Are Hidden While The Poll Is Running. Results Appear When The Timer Ends.</div>
+            <Ticker mode={s.mode} />
             <AddTime />
           </div>
         )}
@@ -371,31 +369,69 @@ export default function App() {
               <span className="bt"><Trophy size={18} /> Leaderboard · Correct: {s.correctLabel}</span>
               <button className="arrow" title="Shrink / Expand" onClick={() => setBig((v) => !v)}>{big ? '▴' : '▾'}</button>
             </div>
-            <div className="bsub">{s.total} {s.total === 1 ? 'Participant' : 'Participants'} · {s.correctCount} Correct{s.board.length > 10 ? ' · Scroll For More' : ''}</div>
-            {s.board.length > 0 && <div className="colhead"><span>Rank</span><span>Student</span><span>Time</span></div>}
-            {s.board.length === 0 && (() => {
+            {groups.length > 1 && (
+              <div className="gtabs" role="tablist">
+                {groups.map((g) => (
+                  <button
+                    key={g.key}
+                    role="tab"
+                    aria-selected={grp?.key === g.key}
+                    className={'gtab ' + (g.right ? 'ok' : 'bad') + (grp?.key === g.key ? ' on' : '')}
+                    title={g.right ? 'Students Who Answered Correctly' : 'Students Who Picked ' + g.label}
+                    onClick={() => { setTab(g.key); setMore(false) }}
+                  >
+                    <span className="gl">{g.right ? '✓' : '✗'} {g.label}</span>
+                    <span className="gc">{g.count}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="bsub">
+              {wrongTab
+                ? `${grp!.count} ${grp!.count === 1 ? 'Student' : 'Students'} ${grp!.key === 'WRONG' ? 'Answered Wrong' : 'Picked ' + grp!.label + ' (Wrong)'}`
+                : `${s.total} ${s.total === 1 ? 'Participant' : 'Participants'} · ${s.correctCount} Correct`}
+              {groups.length <= 1 && shown.length > 10 ? ' · Scroll For More' : ''}
+            </div>
+            {shown.length > 0 && <div className="colhead"><span>{wrongTab ? '#' : 'Rank'}</span><span>Student</span><span>{grp?.key === 'WRONG' ? 'Answer · Time' : 'Time'}</span></div>}
+            {shown.length === 0 && (() => {
               const what = s.mode === 'tf' ? 'True / False' : s.mode === 'int' ? 'Integer' : s.mode === 'multi' ? 'Multiple Correct' : 'Single Correct'
               const none = s.total === 0
               return (
                 <div className="empty small">
-                  <div className="emptyh">{none ? 'No Responses Received' : 'No Correct Responses'}</div>
+                  <div className="emptyh">{none ? 'No Responses Received' : wrongTab ? (grp!.key === 'WRONG' ? 'No Wrong Answers' : `Nobody Picked ${grp!.label}`) : 'No Correct Responses'}</div>
                   <div className="emptyp">
                     {none
                       ? `No Student Answered This ${what} Poll Before It Closed.`
-                      : `${s.total} ${s.total === 1 ? 'Student Answered' : 'Students Answered'}, But None Matched The Correct Answer.`}
+                      : wrongTab
+                        ? 'Great — No Student Fell For This One.'
+                        : `${s.total} ${s.total === 1 ? 'Student Answered' : 'Students Answered'}, But None Matched The Correct Answer.`}
                   </div>
                 </div>
               )
             })()}
-            <ol className="blist">
-              {s.board.map((r) => (
-                <li key={r.rank} className={'r' + r.rank}>
-                  <b>{r.rank <= 3 ? <Medal rank={r.rank as 1 | 2 | 3} size={r.rank === 1 ? 38 : 34} /> : r.rank}</b>
-                  <span className="who">{r.rank === 1 && <Crown size={17} />}<span className="nm">{r.name}</span></span>
-                  <em>{r.secs.toFixed(1)}s</em>
-                </li>
-              ))}
+            <ol className={'blist' + (wrongTab ? ' wrong' : '')} key={(grp?.key ?? '') + (more ? '+' : '')}>
+              {shown.map((r) =>
+                wrongTab ? (
+                  <li key={r.rank}>
+                    <b>{r.rank}</b>
+                    <span className="who"><span className="nm">{r.name}</span></span>
+                    <em>{r.ans ? <span className="ans">{r.ans}</span> : null}{r.secs.toFixed(1)}s</em>
+                  </li>
+                ) : (
+                  <li key={r.rank} className={'r' + r.rank}>
+                    <b>{r.rank <= 3 ? <Medal rank={r.rank as 1 | 2 | 3} size={r.rank === 1 ? 38 : 34} /> : r.rank}</b>
+                    <span className="who">{r.rank === 1 && <Crown size={17} />}<span className="nm">{r.name}</span></span>
+                    <em>{r.secs.toFixed(1)}s</em>
+                  </li>
+                )
+              )}
             </ol>
+            {grp && grp.rows.length > PAGE && (
+              <button className="morebtn" onClick={() => setMore((v) => !v)} title={more ? 'Show Only The First 25' : 'Show The Next Students'}>
+                {more ? `▴ Show Top ${PAGE} Only` : `▾ Show ${grp.rows.length - PAGE} More (${PAGE + 1}–${grp.rows.length})`}
+              </button>
+            )}
+            {grp && grp.count > grp.rows.length && <div className="morenote">+{grp.count - grp.rows.length} More In Save Results</div>}
           </div>
         )}
       </section>
@@ -445,7 +481,7 @@ export default function App() {
             <div className="cdicon">
               <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 3v9" /><path d="M6.4 6.6a8 8 0 1 0 11.2 0" /></svg>
             </div>
-            <div className="cdtitle">{s.phase === 'running' ? 'A Poll Is Still Running' : `Close ${s.brand?.name ?? 'PollVerse'}?`}</div>
+            <div className="cdtitle">{s.phase === 'running' ? 'A Poll Is Still Running' : 'Close Unacademy YT Poll?'}</div>
             <div className="cdtext">
               {s.phase === 'running'
                 ? 'Closing Now Will End The Live Poll And Its Answers Will Be Lost.'
@@ -463,6 +499,29 @@ export default function App() {
         </div>
       )}
       {celeb && <Celebration who={celeb} polls={s.overall.polls} onClose={() => setCeleb(null)} />}
+    </div>
+  )
+}
+
+/** What students must type, per poll type (shown in the ticker while the timer runs). */
+const TYPE_WHAT: Record<Mode, string> = {
+  single: 'Just Type A, B, C or D',
+  multi: 'Type All Correct Options, e.g. AC',
+  tf: 'Just Type True or False',
+  int: 'Just Type The Number'
+}
+/** Scrolling news-style ticker under the timer: tells students to answer in YouTube Live Chat. */
+function Ticker({ mode }: { mode: Mode | null }) {
+  const what = TYPE_WHAT[mode ?? 'single']
+  const one = (
+    <span className="tkseg">
+      <span className="tkchat">💬</span> Type Your Answer In <b>Live Chat</b><i>•</i>{what}<i>•</i>
+      <span className="tkchat">💬</span> Type Your Answer In <b>Live Chat</b><i>•</i>{what}<i>•</i>
+    </span>
+  )
+  return (
+    <div className="ticker" role="marquee" aria-label={`Type Your Answer In Live Chat. ${what}`}>
+      <div className="tktrack" aria-hidden>{one}{one}</div>
     </div>
   )
 }

@@ -11,7 +11,6 @@ import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.ts'
 import { normalizeCorrect, labelFor } from '../core/answers.ts'
 import type { Mode, WatcherStatus } from '../core/types.ts'
 import { extendPoll } from '../core/timer.ts'
-import { cleanBrand, lookupBrand, brandLookupGate, olderThan, type Brand } from '../core/brand.ts'
 import { buildMailto, CONTACT_EMAIL, INSTAGRAM_URL } from '../core/contact.ts'
 import { initUpdater, type UpdateInfo } from './updater.ts'
 import { guardIpc, lockDownWebContents, singleInstance } from './security.ts'
@@ -23,7 +22,7 @@ let collapsed = false
 let bubblePos: { x: number; y: number } | null = null
 let resizing: { cx: number; cy: number; w: number; h: number } | null = null
 const BUBBLE = 96
-const BOARD_MAX = 25 // students ranked in a poll's leaderboard (10 are visible at a time; scroll for the rest)
+const BOARD_MAX = 50 // students listed per answer group (first 25 shown, a 'Show More' arrow reveals 26-50)
 // Compact sizes: sign-in is a small card, the poll panel is a slim strip (bigger on request; the grip / maximize still work)
 const LOGIN_SIZE = { w: 300, h: 432 }
 const SUB_SIZE = { w: 330, h: 610 }
@@ -74,61 +73,7 @@ const lastUser = () => {
     return ''
   }
 }
-
-// ---- White-label brand (name + logo of the teacher's institute) ----
-// Looked up from the server as soon as a username is typed; the last one is cached so it shows at once next time.
-let brand: Brand | null = null
-const brandGate = brandLookupGate()
-const brandFile = () => join(app.getPath('userData'), 'brand.json')
-function loadBrandCache() {
-  try {
-    brand = cleanBrand(JSON.parse(readFileSync(brandFile(), 'utf8')))
-  } catch {
-    brand = null
-  }
-}
-function applyBrand() {
-  for (const w of [win, bubble]) {
-    if (!w || w.isDestroyed()) continue
-    try {
-      if (w === win) w.setTitle(brand?.name ?? 'PollVerse')
-      w.setIcon(brand?.logo ? nativeImage.createFromDataURL(brand.logo) : nativeImage.createFromPath(ICON))
-    } catch {
-      /* icon is cosmetic only */
-    }
-  }
-}
-function setBrand(b: Brand | null) {
-  if (b?.name === brand?.name && b?.logo === brand?.logo) return
-  brand = b
-  try {
-    mkdirSync(app.getPath('userData'), { recursive: true })
-    if (b) writeFileSync(brandFile(), JSON.stringify(b), 'utf8')
-    else rmSync(brandFile(), { force: true })
-  } catch {
-    /* cache only */
-  }
-  applyBrand()
-  push()
-}
-const brandFetch = (url: string, init?: any) => fetch(url, init) as any
-
-// A very old copy can be switched off from the server (min_app_version). Unknown / offline = allowed.
-let outdated = false
-async function checkMinVersion() {
-  try {
-    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/min_app_version', {
-      method: 'POST',
-      headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json' },
-      body: '{}'
-    })
-    if (r.ok) outdated = olderThan(app.getVersion(), await r.json())
-  } catch {
-    /* offline: do not block */
-  }
-  return outdated
-}
-const unlocked = () => licence.allowed() && !outdated
+const unlocked = () => licence.allowed()
 
 /** Stop everything the previous teacher was doing (chat, poll, scores). */
 function wipeClass() {
@@ -181,18 +126,19 @@ function snapshot() {
     maximized: !!win && !win.isDestroyed() && win.isMaximized(),
     board: phase === 'revealed' && correct ? engine.leaderboard(correct, BOARD_MAX) : [],
     correctCount: phase === 'revealed' && correct ? engine.correctCount(correct) : 0,
+    // who picked what: correct AND wrong options, so the teacher can guide the students who went wrong
+    groups: phase === 'revealed' && correct ? engine.groups(correct, BOARD_MAX) : [],
     pollNo,
     overall: { polls: session.pollCount(), board: session.leaderboard(10) },
     chat: watcher.stats,
     health: chatHealth(),
     update: updateInfo,
-    brand,
     version: app.getVersion()
   }
   const who = cloud.current()
   if (unlocked()) return { ...snap, locked: false, lockWait: 0, lockBusy: false, lockStatus: '', user: who?.displayName ?? '', acc: licence.info() }
   // locked: show nothing from the class
-  return { ...snap, locked: true, lockWait: cloud.waitSecs(), lockBusy: resuming, lockUser: lastUser(), lockStatus: outdated ? 'outdated' : licence.lockReason() || (who?.status ?? ''), user: '', status: { state: 'idle' } as typeof status, mode: null, phase: 'idle' as typeof phase, correct: null, correctLabel: null, total: 0, bars: [], board: [], correctCount: 0, overall: { polls: 0, board: [] } }
+  return { ...snap, locked: true, lockWait: cloud.waitSecs(), lockBusy: resuming, lockUser: lastUser(), lockStatus: licence.lockReason() || (who?.status ?? ''), user: '', status: { state: 'idle' } as typeof status, mode: null, phase: 'idle' as typeof phase, correct: null, correctLabel: null, total: 0, bars: [], board: [], groups: [], correctCount: 0, overall: { polls: 0, board: [] } }
 }
 function fitWindow() {
   if (!win || win.isDestroyed()) return
@@ -263,7 +209,6 @@ function createWindow() {
     webPreferences: WEB
   })
   win.setAlwaysOnTop(true, 'screen-saver')
-  win.on('page-title-updated', (e) => e.preventDefault()) // the title is the brand name, set by us
   sizedFor = 'login'
   win.on('maximize', push)
   win.on('unmaximize', push)
@@ -393,11 +338,8 @@ app.whenReady().then(() => {
   dockIcon()
   for (const ms of [300, 1000, 2500, 5000, 10000]) setTimeout(dockIcon, ms)
   app.on('activate', dockIcon)
-  loadBrandCache()
   createWindow()
   createBubble()
-  applyBrand()
-  void checkMinVersion().then(() => push())
   updater = initUpdater((u) => {
     updateInfo = u
     dirty = true
@@ -551,13 +493,6 @@ app.whenReady().then(() => {
   ipcMain.handle('win:expand', () => expand())
   ipcMain.handle('auth:login', async (_e, username: string, pw: string) => {
     const r = await licence.login(String(username ?? ''), String(pw ?? ''))
-    if (r.r === 'ok' && r.access?.status === 'active' && (await checkMinVersion())) {
-      // this copy is older than the owner allows: do not stay signed in; the update bar offers the new version
-      await licence.release()
-      licence.logout()
-      push()
-      return { r: 'ok', wait: 0, status: 'outdated' }
-    }
     if (r.r === 'ok') {
       try {
         mkdirSync(app.getPath('userData'), { recursive: true })
@@ -571,28 +506,10 @@ app.whenReady().then(() => {
       if (activeUser && activeUser !== normUsername(String(username ?? ''))) wipeClass()
       activeUser = normUsername(String(username ?? ''))
     }
-    if (r.r === 'ok') void lookupBrand(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, normUsername(String(username ?? '')), brandFetch).then((b) => b !== 'error' && setBrand(b === 'none' ? null : b))
     // another device already holds this account: do not stay signed in here
     if (r.access?.status === 'in_use') licence.logout()
     push()
     return { r: r.r, wait: r.wait, status: r.access?.status ?? '' }
-  })
-  // Called while the username is being typed. The page sends ONLY the text typed; the address and key live here.
-  ipcMain.handle('brand:lookup', async (_e, username: string) => {
-    if (unlocked()) return false
-    const u = normUsername(String(username ?? '').slice(0, 40))
-    if (!/^[a-z0-9_]{3,24}$/.test(u)) return false
-    const c = brandGate.cached(u)
-    if (c !== undefined) {
-      setBrand(c === 'none' ? null : c)
-      return true
-    }
-    if (!brandGate.allow()) return false
-    const r = await lookupBrand(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, u, brandFetch)
-    if (r === 'error') return false
-    brandGate.remember(u, r)
-    setBrand(r === 'none' ? null : r)
-    return true
   })
   ipcMain.handle('auth:logout', async () => {
     if (phase === 'running') return false
