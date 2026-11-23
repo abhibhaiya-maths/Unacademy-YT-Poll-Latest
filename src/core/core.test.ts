@@ -7,7 +7,7 @@ import { extractJsonAfter } from './parse.ts'
 import { isTrustedUrl } from './trust.ts'
 import { CloudAuth, emailFor, MAX_FAILS as CLOUD_FAILS, LOCKOUT_MS as CLOUD_LOCK } from './cloudAuth.ts'
 import { Licence, GRACE_MS } from './licence.ts'
-import { handle as adminHandle } from '../../supabase/functions/admin-users/index.ts'
+import { handle as adminHandle, cleanBrandName, validLogo } from '../../supabase/functions/admin-users/index.ts'
 import { Session } from './session.ts'
 import { parseMulti, parseTF, parseInteger, normalizeCorrect, labelFor } from './answers.ts'
 
@@ -626,6 +626,14 @@ function mockAdmin(opts: { owner?: boolean } = {}) {
       users.set(u, { id: 'id-' + u, role: 'teacher' })
       return r(200, { id: 'id-' + u })
     }
+    if (url.includes('/rest/v1/brands')) {
+      const id = /id=eq\.([0-9a-f-]+)/.exec(url)?.[1]
+      if (init.method === 'POST') return r(201, [{ id: '11111111-1111-4111-8111-111111111111' }])
+      if (init.method === 'PATCH') return r(200, id === '11111111-1111-4111-8111-111111111111' ? [{ id }] : [])
+      if (init.method === 'DELETE') return r(204, null)
+      if (id) return r(200, id === '11111111-1111-4111-8111-111111111111' ? [{ id }] : [])
+      return r(200, [{ id: '11111111-1111-4111-8111-111111111111', name: 'Acme', logo: null }])
+    }
     const m = /profiles\?username=eq\.([a-z0-9_]+)/.exec(url)
     if (m) return r(200, users.has(m[1]) ? [users.get(m[1])] : [])
     return r(200, {})
@@ -830,4 +838,334 @@ test('groups: multi / integer split into Correct and Wrong with each wrong answe
   assert.deepEqual(g.map((x) => [x.key, x.count]), [['RIGHT', 1], ['WRONG', 1]])
   assert.equal(g[1].rows[0].ans, '7')
   assert.equal(g[0].rows[0].ans, undefined)
+})
+
+// ---------------- Hall of Fame ----------------
+import { aggFromPolls, mergeAgg, buildBoard, classKey, cleanRecord, mergeRecords, prune, type ClassRecord } from './hof.ts'
+
+const D = 86_400_000
+const NOW = Date.UTC(2026, 10, 24, 10)
+const poll = (correct: string, rows: [string, string, string, number][]) => ({ correct, results: rows.map(([key, name, option, secs]) => ({ key, name, option, secs })) })
+const cls = (daysAgo: number, st: ClassRecord['st'], polls = 5, key = 'vid' + daysAgo): ClassRecord => ({ key: key + '_2026-11-01', heldAt: NOW - daysAgo * D, polls, st })
+
+test('hof: class summary counts correct, answered, time and chat-only students', () => {
+  const a = aggFromPolls(
+    [poll('A', [['c1', 'Ravi', 'A', 2.04], ['c2', 'Meena', 'B', 1]]), poll('B', [['c1', 'Ravi', 'B', 3], ['c2', 'Meena 2', 'B', 4]])],
+    new Map([['c3', 'Chat Only'], ['c1', 'Ravi']])
+  )
+  assert.equal(a.polls, 2)
+  assert.deepEqual(a.st.c1, ['Ravi', 2, 2, 50, 1])
+  assert.deepEqual(a.st.c2, ['Meena 2', 1, 2, 40, 0])
+  assert.deepEqual(a.st.c3, ['Chat Only', 0, 0, 0, 1])
+})
+
+test('hof: a restarted app adds to the same class instead of replacing it', () => {
+  const first = aggFromPolls([poll('A', [['c1', 'Ravi', 'A', 1]])], {})
+  const second = aggFromPolls([poll('C', [['c1', 'Ravi K', 'C', 2], ['c2', 'New', 'D', 1]])], { c9: 'Hi' })
+  const m = mergeAgg(first, second)
+  assert.equal(m.polls, 2)
+  assert.deepEqual(m.st.c1, ['Ravi K', 2, 2, 30, 0])
+  assert.deepEqual(m.st.c9, ['Hi', 0, 0, 0, 1])
+})
+
+test('hof: class key = video + local day', () => {
+  // 23:30 UTC on 23 Nov is already 24 Nov in India (UTC+5:30 -> offset -330)
+  assert.equal(classKey('abcDEF12345', Date.UTC(2026, 10, 23, 23, 30), -330), 'abcDEF12345_2026-11-24')
+  assert.equal(classKey('abcDEF12345', Date.UTC(2026, 10, 23, 12, 0), -330), 'abcDEF12345_2026-11-23')
+})
+
+test('hof: first class = empty board with no awards', () => {
+  const b = buildBoard([], 30, NOW)
+  assert.equal(b.classes, 0)
+  assert.equal(b.champion, null)
+  assert.equal(b.regular, null)
+  assert.deepEqual(b.top, [])
+})
+
+test('hof: champion, regular, speed (needs 10 correct), streak, top list with badges', () => {
+  const classes = [
+    cls(3, { a: ['Aarav', 6, 6, 120, 1], d: ['Diya', 4, 5, 200, 1], k: ['Kabir', 5, 5, 50, 0] }),
+    cls(2, { a: ['Aarav', 5, 5, 100, 1], d: ['Diya', 4, 5, 200, 1], k: ['Kabir', 5, 5, 50, 0] }),
+    cls(1, { d: ['Diya', 3, 5, 150, 0], s: ['Saanvi', 1, 1, 10, 0] })
+  ]
+  const b = buildBoard(classes, 30, NOW)
+  assert.equal(b.classes, 3)
+  assert.equal(b.students, 4)
+  assert.deepEqual(b.champion, { name: 'Aarav', value: '11 Correct Answers · 2 Classes' })
+  assert.deepEqual(b.regular, { name: 'Diya', value: '3 / 3 Classes' })
+  assert.deepEqual(b.speed, { name: 'Kabir', value: '1.0s Average' }) // Aarav 2.0s avg; Diya 5.0s
+  assert.deepEqual(b.streak, { name: 'Diya', value: '3 Classes In A Row' })
+  assert.equal(b.rising, null) // needs 4 classes
+  assert.deepEqual(b.top.map((t) => [t.rank, t.name, t.correct, t.classes]), [[1, 'Aarav', 11, 2], [2, 'Diya', 11, 3], [3, 'Kabir', 10, 2], [4, 'Saanvi', 1, 1]])
+  assert.deepEqual(b.top[0].badges, ['champion'])
+  assert.deepEqual(b.top[1].badges, ['regular', 'streak'])
+  assert.deepEqual(b.top[2].badges, ['speed'])
+})
+
+test('hof: one class only -> no Most Regular / Streak yet; speed needs 10 correct', () => {
+  const b = buildBoard([cls(0, { a: ['A', 9, 9, 10, 0] })], 15, NOW)
+  assert.ok(b.champion)
+  assert.equal(b.regular, null)
+  assert.equal(b.streak, null)
+  assert.equal(b.speed, null)
+})
+
+test('hof: rolling window - 15 days drops older classes, 30 keeps them', () => {
+  const classes = [cls(20, { old: ['Old Topper', 50, 50, 100, 0] }), cls(2, { n: ['New Kid', 3, 3, 30, 0] })]
+  assert.equal(buildBoard(classes, 15, NOW).champion?.name, 'New Kid')
+  assert.equal(buildBoard(classes, 30, NOW).champion?.name, 'Old Topper')
+  assert.equal(buildBoard(classes, 15, NOW).classes, 1)
+})
+
+test('hof: rising star needs 4 classes and a climb of 3+ places', () => {
+  const st = (x: number): ClassRecord['st'] => ({ p: ['P', 9, 9, 9, 0], q: ['Q', 8, 9, 9, 0], r: ['R', 7, 9, 9, 0], z: ['Zoya', x, 9, 9, 0] })
+  const b = buildBoard([cls(4, st(1)), cls(3, st(1)), cls(2, st(10)), cls(1, st(10))], 30, NOW)
+  assert.deepEqual(b.rising, { name: 'Zoya', value: 'Rank 4 → 1' })
+})
+
+test('hof: streak stops at the first missed class', () => {
+  const b = buildBoard([cls(3, { a: ['A', 1, 1, 1, 0], b: ['B', 1, 1, 1, 0] }), cls(2, { b: ['B', 1, 1, 1, 0] }), cls(1, { a: ['A', 1, 1, 1, 0], b: ['B', 1, 1, 1, 0] })], 30, NOW)
+  assert.deepEqual(b.streak, { name: 'B', value: '3 Classes In A Row' })
+})
+
+test('hof: stored data is cleaned; the bigger copy of a class wins; 60-day prune', () => {
+  assert.equal(cleanRecord({ key: 'bad key', heldAt: 1, st: {} }), null)
+  const r = cleanRecord({ key: 'vid_2026-11-01', held_at: '2026-11-01T10:00:00Z', polls: 3, students: { c1: ['<b>X</b>\u0007', -5, 2, 'x', 1], ['x'.repeat(80)]: ['too long id', 1, 1, 1, 0] } })!
+  assert.deepEqual(r.st, { c1: ['<b>X</b>', 0, 2, 0, 1] })
+  const small = { key: 'v_2026-11-01', heldAt: 1, polls: 2, st: {} }
+  const big = { key: 'v_2026-11-01', heldAt: 1, polls: 5, st: {} }
+  assert.equal(mergeRecords([big], [small])[0].polls, 5)
+  assert.equal(mergeRecords([small], [big])[0].polls, 5)
+  assert.equal(prune([cls(61, {}), cls(59, {})], NOW).length, 1)
+})
+
+test('hof: a link with chat but no poll is not counted as a class', () => {
+  const b = buildBoard([cls(1, { x: ['Stranger', 0, 0, 0, 1] }, 0), cls(2, { a: ['A', 1, 1, 1, 0] }, 3)], 30, NOW)
+  assert.equal(b.classes, 1)
+  assert.equal(b.students, 1)
+})
+
+import { HofSync, type RpcResult } from './hofSync.ts'
+function fakeHof(start = NOW) {
+  const disk: Record<string, any> = {}
+  const server = new Map<string, any>()
+  const calls: string[] = []
+  const st = { now: start, net: true }
+  const io = {
+    load: (f: string) => (disk[f] ? JSON.parse(disk[f]) : null),
+    save: (f: string, d: any) => void (disk[f] = JSON.stringify(d)),
+    now: () => st.now,
+    rpc: async (name: string, body: any): Promise<RpcResult> => {
+      calls.push(name)
+      if (!st.net) return 'offline'
+      if (name === 'hof_save') {
+        server.set(body.p_class_key, { class_key: body.p_class_key, held_at: body.p_held_at, polls: body.p_polls, students: body.p_students })
+        return { ok: true, status: 204, body: null }
+      }
+      return { ok: true, status: 200, body: [...server.values()] }
+    }
+  }
+  return { io, disk, server, calls, st, h: new HofSync(io) }
+}
+const sp = (n: number, who = 'c1') => Array.from({ length: n }, (_, i) => ({ no: i + 1, correct: 'A', results: [{ key: who, name: 'Ravi', option: 'A', secs: 2 }] }))
+
+test('hofSync: no poll = no class; first poll saves + uploads; board shows it', async () => {
+  const { h, server } = fakeHof()
+  h.setUser('abhi')
+  h.startClass('abcDEF12345')
+  h.chat('c9', 'Chatter')
+  assert.equal(h.update([]), false)
+  assert.equal(h.update(sp(1)), true)
+  await h.flush()
+  assert.equal(server.size, 1)
+  const v = h.view()
+  assert.equal(v.boards[30].classes, 1)
+  assert.equal(v.boards[30].students, 2) // the chat-only student counts as present
+  assert.equal(v.pending, 0)
+})
+
+test('hofSync: offline -> kept on this computer, uploaded later; survives an app restart', async () => {
+  const f = fakeHof()
+  f.st.net = false
+  f.h.setUser('abhi')
+  f.h.startClass('abcDEF12345')
+  f.h.update(sp(3))
+  await f.h.flush()
+  assert.equal(f.h.view().pending, 1)
+  assert.equal(f.h.view().offline, true)
+  // app restarts (new HofSync, same disk), internet is back, same class continues with a fresh run
+  const h2 = new HofSync(f.io)
+  h2.setUser('abhi')
+  assert.equal(h2.view().boards[30].classes, 1)
+  h2.startClass('abcDEF12345')
+  h2.update(sp(2))
+  f.st.net = true
+  await h2.flush()
+  assert.equal([...f.server.values()][0].polls, 5) // 3 before the restart + 2 after, not replaced
+})
+
+test('hofSync: clearing the class leaderboard mid-class keeps the Hall of Fame totals', () => {
+  const { h } = fakeHof()
+  h.setUser('abhi')
+  h.startClass('abcDEF12345')
+  h.update(sp(4))
+  h.freeze(sp(4))
+  h.update([]) // session was reset
+  assert.equal(h.view().boards[30].top[0].correct, 4)
+  h.update(sp(1))
+  assert.equal(h.view().boards[30].top[0].correct, 5)
+})
+
+test('hofSync: other computers\' classes arrive on pull; each teacher sees only their own file', async () => {
+  const f = fakeHof()
+  f.server.set('otherPC1234_2026-11-20', { class_key: 'otherPC1234_2026-11-20', held_at: new Date(NOW - 4 * D).toISOString(), polls: 7, students: { z: ['Zoya', 7, 7, 70, 0] } })
+  f.h.setUser('abhi')
+  assert.equal(await f.h.pull(), true)
+  assert.equal(f.h.view().boards[30].champion?.name, 'Zoya')
+  assert.equal(f.h.view().boards[15].classes, 1)
+  f.h.setUser('ravi')
+  assert.equal(f.h.view().boards[30].classes, 0)
+})
+
+test('hofSync: a refused upload (403, e.g. subscription paused) is kept for later; a bad one (400) is dropped', async () => {
+  const f = fakeHof()
+  f.h.setUser('abhi')
+  f.h.startClass('abcDEF12345')
+  f.h.update(sp(2))
+  f.io.rpc = async () => ({ ok: false, status: 403, body: null })
+  await f.h.flush()
+  assert.equal(f.h.view().pending, 1)
+  f.io.rpc = async () => ({ ok: false, status: 404, body: null }) // SQL file not run yet on the server
+  await f.h.flush()
+  assert.equal(f.h.view().pending, 1)
+  f.io.rpc = async () => ({ ok: false, status: 400, body: null })
+  await f.h.flush()
+  assert.equal(f.h.view().pending, 0)
+})
+
+
+import { cleanName, cleanLogo, cleanBrand, lookupBrand, brandLookupGate, olderThan } from './brand.ts'
+import { readFileSync as readFileSync2 } from 'node:fs'
+/* ---- brands ---- */
+const PNG_OK = 'data:image/png;base64,' + Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]), Buffer.from('IHDR'), Buffer.from([0, 0, 1, 0, 0, 0, 1, 0]), Buffer.alloc(40)]).toString('base64')
+const BID = '11111111-1111-4111-8111-111111111111'
+
+test('brand name: plain text, trimmed, control chars and angle brackets removed, 1..30 chars', () => {
+  assert.equal(cleanBrandName('  Acme   Maths \n'), 'Acme Maths')
+  assert.equal(cleanBrandName('<b>Hi</b>'), 'bHi/b')
+  assert.equal(cleanBrandName(''), null)
+  assert.equal(cleanBrandName('x'.repeat(31)), null)
+  assert.equal(cleanBrandName('x'.repeat(30)), 'x'.repeat(30))
+  assert.equal(cleanBrandName(undefined), null)
+})
+
+test('brand logo: only a real PNG data URL of sane size passes', () => {
+  assert.equal(validLogo(PNG_OK), true)
+  assert.equal(validLogo('data:image/svg+xml;base64,PHN2Zz4='), false)
+  assert.equal(validLogo('data:image/png;base64,' + Buffer.from('not a png at all, just text........').toString('base64')), false)
+  assert.equal(validLogo('http://evil.example/x.png'), false)
+  assert.equal(validLogo(PNG_OK + '"onerror=1'), false)
+  assert.equal(validLogo('data:image/png;base64,' + 'A'.repeat(300000)), false)
+  assert.equal(validLogo(123 as any), false)
+})
+
+test('admin fn: brand_save / list / delete / assign work for owner and validate input', async () => {
+  const m = mockAdmin()
+  assert.equal((await adminHandle(call({ action: 'brand_save', name: '' }), ENV, m.f)).status, 400)
+  assert.equal((await adminHandle(call({ action: 'brand_save', name: 'Acme', logo: 'data:image/png;base64,AAAA' }), ENV, m.f)).status, 400)
+  const ok = await adminHandle(call({ action: 'brand_save', name: ' Acme Maths ', logo: PNG_OK }), ENV, m.f)
+  assert.equal(ok.status, 200)
+  const posted = m.calls.find((c) => c.url.includes('/rest/v1/brands') && c.method === 'POST')!
+  assert.equal(posted.body.name, 'Acme Maths')
+  assert.equal((await adminHandle(call({ action: 'brand_save', id: BID, name: 'New' }), ENV, m.f)).status, 200)
+  assert.equal((await adminHandle(call({ action: 'brand_save', id: 'nope', name: 'New' }), ENV, m.f)).status, 400)
+  assert.equal((await adminHandle(call({ action: 'brand_list' }), ENV, m.f)).body.brands.length, 1)
+  assert.equal((await adminHandle(call({ action: 'brand_delete', id: BID }), ENV, m.f)).status, 200)
+  assert.equal((await adminHandle(call({ action: 'brand_delete', id: "1' or 1=1" }), ENV, m.f)).status, 400)
+  const a = await adminHandle(call({ action: 'brand_assign', usernames: ['ravi_01', 'boss', 'ghost_1'], brand_id: BID }), ENV, m.f)
+  assert.deepEqual(a.body.results.map((x: any) => x.error ?? 'ok'), ['ok', 'owner_protected', 'no_such_user'])
+  assert.equal((await adminHandle(call({ action: 'brand_assign', username: 'ravi_01', brand_id: '22222222-2222-4222-8222-222222222222' }), ENV, m.f)).status, 400)
+  assert.equal((await adminHandle(call({ action: 'brand_assign', username: 'ravi_01', brand_id: null }), ENV, m.f)).status, 200)
+})
+
+test('admin fn: brand actions are owner-only', async () => {
+  const m = mockAdmin({ owner: false })
+  for (const action of ['brand_save', 'brand_list', 'brand_delete', 'brand_assign']) assert.equal((await adminHandle(call({ action, name: 'x' }), ENV, m.f)).status, 403)
+})
+
+test('admin fn: create_many applies the chosen brand; a fake brand id stops everything', async () => {
+  const m = mockAdmin()
+  const r = await adminHandle(call({ action: 'create_many', brand_id: BID, accounts: [{ username: 'teach_1', password: 'password123', days: 30 }] }), ENV, m.f)
+  assert.equal(r.body.results[0].ok, true)
+  assert.ok(m.calls.some((c) => c.method === 'PATCH' && c.body?.brand_id === BID))
+  const bad = await adminHandle(call({ action: 'create_many', brand_id: '33333333-3333-4333-8333-333333333333', accounts: [{ username: 'teach_2', password: 'password123' }] }), ENV, m.f)
+  assert.equal(bad.status, 400)
+  assert.ok(!m.calls.some((c) => c.url.endsWith('/auth/v1/admin/users') && c.body?.email?.startsWith('teach_2')))
+})
+
+/* ---- app side brand handling ---- */
+test('app brand: server values are re-checked before they can reach the screen', () => {
+  assert.equal(cleanName('  Sharma   Classes '), 'Sharma Classes')
+  assert.equal(cleanName('<script>'), 'script')
+  assert.equal(cleanName('x'.repeat(31)), null)
+  assert.ok(cleanLogo(PNG_OK))
+  assert.equal(cleanLogo('data:image/png;base64,AAAA'), null)
+  assert.equal(cleanLogo('javascript:alert(1)'), null)
+  assert.deepEqual(cleanBrand({ name: 'Ok', logo: 'nope' }), { name: 'Ok', logo: null }, 'bad logo: name kept, neutral icon used')
+  assert.deepEqual(cleanBrand({ name: 'Only Name', logo: null }), { name: 'Only Name', logo: null })
+  assert.equal(cleanBrand({ name: '', logo: PNG_OK }), null)
+  assert.deepEqual(cleanBrand({ name: 'Ok', logo: PNG_OK }), { name: 'Ok', logo: PNG_OK })
+})
+
+test('app brand: lookup sends only the username, never fails loudly', async () => {
+  const sent: any[] = []
+  const f = (async (u: string, i: any) => { sent.push({ u, i }); return { ok: true, status: 200, json: async () => [{ name: 'Acme', logo: PNG_OK }] } }) as any
+  assert.deepEqual(await lookupBrand('https://x', 'PUBKEY', ' Asha_1 ', f), { name: 'Acme', logo: PNG_OK })
+  assert.equal(sent[0].u, 'https://x/rest/v1/rpc/brand_for_username')
+  assert.equal(sent[0].i.body, JSON.stringify({ p_username: 'asha_1' }))
+  assert.equal(await lookupBrand('https://x', 'k', 'a b!', f), 'none')
+  assert.equal(sent.length, 1, 'bad usernames never leave the PC')
+  assert.equal(await lookupBrand('https://x', 'k', 'asha_1', (async () => ({ ok: true, status: 200, json: async () => [] })) as any), 'none')
+  assert.equal(await lookupBrand('https://x', 'k', 'asha_1', (async () => { throw new Error('offline') }) as any), 'error')
+  assert.equal(await lookupBrand('https://x', 'k', 'asha_1', (async () => ({ ok: false, status: 500, json: async () => ({}) })) as any), 'error')
+  assert.deepEqual(await lookupBrand('https://x', 'k', 'asha_1', (async () => ({ ok: true, status: 200, json: async () => [{ name: 'Evil', logo: 'http://x/y.png' }] })) as any), { name: 'Evil', logo: null })
+})
+
+test('app brand: lookup throttle and cache', () => {
+  let t = 0
+  const g = brandLookupGate(3, 1000, 5000, () => t)
+  assert.ok(g.allow() && g.allow() && g.allow())
+  assert.equal(g.allow(), false)
+  t = 1500
+  assert.ok(g.allow())
+  g.remember('a', 'none'); assert.equal(g.cached('a'), 'none'); t = 9000; assert.equal(g.cached('a'), undefined)
+})
+
+test('min app version: older versions are blocked, garbage never blocks', () => {
+  assert.equal(olderThan('1.19.9', '1.20.0'), true)
+  assert.equal(olderThan('1.20.0', '1.20.0'), false)
+  assert.equal(olderThan('1.20.1', '1.20.0'), false)
+  assert.equal(olderThan('2.0.0', '1.99.9'), false)
+  assert.equal(olderThan('1.0.0', '0.0.0'), false)
+  assert.equal(olderThan('1.0.0', 'abc'), false)
+  assert.equal(olderThan('1.0.0', null), false)
+})
+
+
+test('hardening config: fuses, bytecode, no source maps, Unacademy name kept as the default', () => {
+  const pkg = JSON.parse(readFileSync2(new URL('../../package.json', import.meta.url), 'utf8'))
+  assert.equal(pkg.build.appId, 'com.abhibhaiya.ytpoll', 'appId must never change (auto-update)')
+  assert.equal(pkg.productName, 'Unacademy YT Poll')
+  assert.equal(pkg.build.afterPack, 'scripts/afterPack.cjs')
+  assert.equal(pkg.build.asar, true)
+  assert.ok(pkg.devDependencies['@electron/fuses'])
+  assert.match(pkg.scripts.release, /check-build/)
+  assert.match(pkg.scripts.dist, /check-build/)
+  const vite = readFileSync2(new URL('../../electron.vite.config.ts', import.meta.url), 'utf8')
+  assert.match(vite, /bytecodePlugin/)
+  assert.ok(!/sourcemap:\s*true/.test(vite))
+  const wf = readFileSync2(new URL('../../.github/workflows/build-windows.yml', import.meta.url), 'utf8')
+  assert.equal((wf.match(/PV_BYTECODE: '1'/g) || []).length, 2)
+  const main = readFileSync2(new URL('../main/index.ts', import.meta.url), 'utf8')
+  assert.match(main, /DEFAULT_NAME = 'Unacademy YT Poll'/)
 })

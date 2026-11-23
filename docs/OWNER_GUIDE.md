@@ -119,3 +119,48 @@ Ye sab sirf installed app me chalta hai (npm run dev me nahi).
 - v1.19.6: poll-type cards ka text ab kat'ta nahi; chat-link box aur cards compact kiye. Window default **280×450**. Sabse bhaari screen (link box khula + poll type) 420px leti hai, to scroll nahi aata.
 - v1.19.7: poll-type cards ke andar ka icon + text ab box ke beech (vertical centre) me aata hai.
 - v1.19.8: A/B/C/D wali rows ab window ki khaali jagah apne aap baant leti hain (chipki nahi, neeche bematlab khaali jagah nahi). Window chhoti ho to rows patli ho jati hain, bari ho to chaudi.
+
+## v1.19.11: Hall of Fame (15 / 30 din ki ranking)
+
+**Kya hai:** Login ke baad sabse pehle **🏆 HALL OF FAME** khulta hai: Champion, Most Regular, Speed King, Longest Streak, Rising Star + Top Learners. Upar **Last 15 Days / Last 30 Days** tab aur ⟳ refresh. **▶ Start Today's Class** dabao to poll wali screen. Class ke beech kabhi bhi header ka **🏆** button (poll chalte waqt chhupa rehta hai).
+
+**Data kahan rehta hai:** Har class (ek live link, ek din) ka hisaab pehle isi computer par save hota hai, phir tumhare account (Supabase) par upload. Kisi bhi studio / computer par login karo, sab classes jud kar dikhti hain. Internet nahi = data computer par ruka rehta hai, internet aate hi khud upload. Ranking rolling 15 / 30 din ki; kachcha data 60 din baad khud delete.
+
+**Niyam:** Class tabhi gini jaati hai jab usme kam se kam 1 poll hua ho. Bachcha "aaya" = koi poll ka jawab diya YA chat me kuch likha. Speed King ke liye kam se kam 10 sahi jawab; Most Regular / Streak ke liye kam se kam 2 classes; Rising Star ke liye kam se kam 4 classes. Jab tak shart poori nahi, card par "?" dikhta hai.
+
+**Ek baar ka setup (zaroori, warna sirf isi computer ka data dikhega):**
+1. Supabase > SQL Editor > `supabase/005_hall_of_fame.sql` paste karke **Run**. (004 ki zaroorat nahi.)
+2. Cloudflare par naya `admin/index.html` upload karo: naya (PollVerse) look + **Set Name** aur **My Name In App** buttons. Brands wala tab tab tak chhupa rehta hai jab tak `004_brands.sql` + naya edge function nahi lagate; lagate hi apne aap dikhne lagta hai.
+3. Admin panel > Teachers > **Set Name** > jaise "Abhinay Sir" > Save. Apne (owner) account ke liye upar **My Name In App**. App me agle login se "Abhinay Sir's Classes" dikhega.
+
+- Leaderboard: **▾ Show 25 More** dabane par seedha rank 26–50 dikhte hain (1–25 dobara nahi); **▴ Back To 1–25** se wapas.
+- Privacy: Live link connect hone par ("Live Chat Connected" dikhne ke **2 second baad**) upar ka link wala panel apne aap band ho jata hai, taaki bachchon ko tumhara login naam na dikhe. Error aaye to band nahi hota. Dobara kholna ho to hare dot wala ▾ button.
+
+## v1.19.11: Admin panel (Overview · Usage · My Account)
+- **Overview** (pehla page): Paying teachers, Used this week, Polls this week / month, Students reached, Ending ≤ 7 days, **Paying but idle**. 30 din ka "polls per day" chart (bar par mouse le jao = us din kis teacher ne kitne poll kiye). **Needs attention** list (renewal paas, paise de rahe par use nahi kar rahe, expired, pending) seedhe **Renew** button ke saath.
+- **Usage**: har teacher ka card: last poll kab, is hafte / is mahine kitni class + poll, kitne bachche, 30 din ki chhoti chart. Filter: Active this week / Slowing down / Idle 30+ days / No data yet. **Download CSV**.
+- **My Account**: tumhara Login ID (Copy button), app me naam, last sign-in, aur **Change Password** (sign-in rehte hue; owner ke liye 10+ akshar).
+- Usage ke liye ek baar: Supabase > SQL Editor > `supabase/006_admin_usage.sql` > Run. Data v1.19.11 se aage ka hi hota hai.
+
+### Owner password bhool gaye (aur sign-in bhi nahi ho raha)
+Password kahin dikhta nahi (Supabase bhi nahi dekh sakta). Naya set karo:
+1. Supabase > SQL Editor me (apna username aur naya password daal kar) Run:
+   `update auth.users set encrypted_password = extensions.crypt('NAYA_PASSWORD', extensions.gen_salt('bf')) where email = 'abhi_owner@pollverse.example';`
+2. Login ID = username hi hai (yahan `abhi_owner`). Username yaad nahi? SQL Editor me: `select username, role from public.profiles where role = 'owner';`
+3. Naya password turant password manager me save karo.
+
+## v1.19.12: Security pack + har teacher ki apni branding (default = Unacademy)
+
+### Security pack
+- Main process (chat padhna, jawab pehchanna, scoring, Hall of Fame) ab **bytecode** me jaata hai: `.exe` khol kar bhi padhne layak JavaScript nahi milta. Baaki code minify, source maps band.
+- Electron **fuses**: exe ko Node ki tarah chalana, NODE_OPTIONS, --inspect debugger, aur bahar ke "app" folder se load karna band.
+- Build check: in me se kuch bhi chhoot jaye to build wahin ruk jata hai.
+- `LICENSE` (All rights reserved), package `private`.
+- Build me dikkat aaye to `.github/workflows/build-windows.yml` me dono jagah `PV_BYTECODE: '1'` ko `'0'` kar do (sirf bytecode band hota hai, baaki suraksha rehti hai).
+- **Kill switch** (004 SQL ke baad): purane version band karne ho to SQL Editor: `update public.app_config set value = '1.19.12' where key = 'min_app_version';` (sabko wapas ijazat: `'0.0.0'`).
+
+### Branding
+- Admin panel > **Brands** > **+ New Brand**: naam + logo. Teacher ke saamne **Set Brand** (ya Add Teachers me Brand chuno).
+- Jis teacher ka brand nahi: app pehle jaisa **Unacademy YT Poll** naam + logo.
+- Brand wale teacher: login screen par username type karte hi (~1 sec) uska naam + logo; header, bubble, window title, taskbar icon, "New To <Brand>?".
+- Ek baar ka setup: (1) Supabase SQL Editor > `supabase/004_brands.sql` Run. (2) Supabase > Edge Functions > `smart-service` > code me `supabase/functions/admin-users/index.ts` ka poora text paste > Deploy (Verify JWT OFF hi rahe). Admin panel me **Brands** tab apne aap aa jayega.

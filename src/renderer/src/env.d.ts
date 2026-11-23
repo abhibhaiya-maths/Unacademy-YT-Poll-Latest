@@ -24,10 +24,12 @@ declare global {
       readClipboard(): Promise<string>
       contactCopy(): Promise<boolean>
       lockSize(tall: boolean): void
-      boardSize(on: boolean): void
+      boardSize(on: boolean | 'hof'): void
+      hofRefresh(): Promise<boolean>
       collapse(): Promise<void>
       expand(): Promise<void>
       login(username: string, pw: string): Promise<{ r: 'ok' | 'bad' | 'badname' | 'wait' | 'offline' | 'error'; wait: number; status: string }>
+      brandLookup(username: string): Promise<boolean>
       logout(): Promise<boolean>
       changePassword(username: string, current: string, next: string): Promise<{ r: 'ok' | 'bad' | 'badname' | 'short' | 'wait' | 'offline' | 'error'; wait: number }>
       close(): Promise<void>

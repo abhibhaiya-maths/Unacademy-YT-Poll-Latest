@@ -4,93 +4,291 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>PollVerse Admin</title>
+<title>PollVerse · Command Center</title>
 <style>
-:root{--bg:#0b1020;--card:#131a30;--line:#26314f;--tx:#e8eefc;--mut:#8fa0c4;--ok:#34d399;--am:#fbbf24;--bad:#f87171;--ac:#22d3ee}
-*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-.wrap{max-width:980px;margin:0 auto;padding:16px}
-h1{font-size:20px;margin:0}h2{font-size:16px;margin:18px 0 8px}
-.bar{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap;margin-bottom:14px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
-input,textarea,select{width:100%;background:#0b1222;color:var(--tx);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font:inherit}
-textarea{min-height:140px;font-family:ui-monospace,Menlo,monospace}
-input:focus,textarea:focus{outline:2px solid #22d3ee55;border-color:var(--ac)}
-button{font:inherit;font-weight:600;border:1px solid var(--line);background:#1b2542;color:var(--tx);border-radius:10px;padding:9px 13px;cursor:pointer}
-button:hover{border-color:var(--ac)}button:disabled{opacity:.5;cursor:not-allowed}
-button.pri{background:linear-gradient(#2dd4bf,#10b981);color:#04130e;border:0}
-button.dng{color:var(--bad)}
-.tabs{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}.tabs button.on{background:var(--ac);color:#03181d;border:0}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:12px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}.stat b{display:block;font-size:22px}.stat span{color:var(--mut);font-size:12px}
-.row{display:grid;grid-template-columns:1.2fr 1fr 1.2fr;gap:8px;align-items:center;padding:12px;border-top:1px solid var(--line)}
-.row:first-child{border-top:0}
-.acts{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
-.acts button{padding:7px 10px;font-size:13px}
-.badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700}
-.b-active{background:#34d39922;color:var(--ok)}.b-pending{background:#fbbf2422;color:var(--am)}.b-suspended,.b-expired{background:#f8717122;color:var(--bad)}.b-owner{background:#22d3ee22;color:var(--ac)}
-.mut{color:var(--mut);font-size:13px}.err{color:var(--bad);min-height:20px;font-weight:600}.okm{color:var(--ok);font-weight:600}
-.login{max-width:380px;margin:12vh auto 0}.login .card{display:grid;gap:10px}
-table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px;border-top:1px solid var(--line);vertical-align:top;word-break:break-word}th{color:var(--mut);font-weight:600}
-dialog{background:var(--card);color:var(--tx);border:1px solid var(--line);border-radius:14px;max-width:420px;width:92vw}dialog::backdrop{background:#000a}
-.mono{font-family:ui-monospace,Menlo,monospace;background:#0b1222;border:1px solid var(--line);border-radius:8px;padding:8px 10px;word-break:break-all}
+:root{
+  --bg:#04060d;--panel:rgba(14,20,40,.62);--panel2:rgba(20,28,56,.72);--solid:#0b1124;
+  --line:rgba(120,160,255,.13);--line2:rgba(120,160,255,.26);
+  --tx:#eaf1ff;--mut:#8796bd;--dim:#5b6a92;
+  --cy:#22d3ee;--bl:#3b82f6;--vi:#8b5cf6;--pk:#f472b6;
+  --ok:#34d399;--am:#fbbf24;--bad:#fb7185;
+  --glow:0 0 0 1px rgba(34,211,238,.18),0 0 24px -6px rgba(34,211,238,.35);
+  --r:18px;--mono:ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--tx);font:14.5px/1.5 Inter,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+body{overflow-x:hidden}
+/* ---- space background: glows + perspective grid ---- */
+.bgfx{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.bgfx::before{content:"";position:absolute;inset:-20%;background:
+  radial-gradient(40% 35% at 15% 10%,rgba(34,211,238,.16),transparent 70%),
+  radial-gradient(35% 30% at 90% 5%,rgba(139,92,246,.20),transparent 70%),
+  radial-gradient(40% 35% at 70% 100%,rgba(244,114,182,.10),transparent 70%)}
+.bgfx::after{content:"";position:absolute;left:-50%;right:-50%;bottom:-10%;height:55%;
+  background-image:linear-gradient(rgba(59,130,246,.10) 1px,transparent 1px),linear-gradient(90deg,rgba(59,130,246,.10) 1px,transparent 1px);
+  background-size:56px 56px;transform:perspective(600px) rotateX(62deg);transform-origin:bottom;
+  -webkit-mask-image:linear-gradient(to top,#000,transparent 85%);mask-image:linear-gradient(to top,#000,transparent 85%);animation:gridmove 9s linear infinite}
+@keyframes gridmove{to{background-position:0 56px,0 0}}
+/* ---- base controls ---- */
+button,input,select,textarea{font:inherit;color:inherit}
+input,textarea,select{width:100%;background:rgba(4,8,20,.7);border:1px solid var(--line2);border-radius:12px;padding:11px 13px;outline:0;transition:border-color .15s,box-shadow .15s}
+input:focus,textarea:focus,select:focus{border-color:var(--cy);box-shadow:0 0 0 4px rgba(34,211,238,.14)}
+input::placeholder,textarea::placeholder{color:var(--dim)}
+select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%238796bd' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:34px}
+textarea{min-height:130px;font-family:var(--mono);font-size:13.5px}
+label{display:grid;gap:6px;font-weight:600;font-size:13px;color:var(--mut)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:1px solid var(--line2);background:rgba(255,255,255,.035);border-radius:11px;padding:8px 13px;font-weight:650;font-size:13px;cursor:pointer;transition:all .15s;white-space:nowrap}
+.btn:hover{border-color:rgba(34,211,238,.5);background:rgba(34,211,238,.07);box-shadow:0 0 18px -8px rgba(34,211,238,.6)}
+.btn:active{transform:translateY(1px)}
+.btn:disabled{opacity:.4;cursor:not-allowed;box-shadow:none}
+.btn.pri{border:0;color:#04121c;background:linear-gradient(135deg,#22d3ee,#3b82f6 55%,#8b5cf6);box-shadow:0 8px 22px -10px rgba(59,130,246,.9),inset 0 1px 0 rgba(255,255,255,.35)}
+.btn.pri:hover{filter:brightness(1.12)}
+.btn.dng{color:var(--bad);border-color:rgba(251,113,133,.35)}.btn.dng:hover{background:rgba(251,113,133,.1);border-color:var(--bad);box-shadow:0 0 18px -8px var(--bad)}
+.btn.ok{color:var(--ok);border-color:rgba(52,211,153,.35)}
+.btn.sm{padding:6px 10px;font-size:12.5px;border-radius:9px}
+.btn.ic{padding:7px;width:34px;height:34px}
+.btn svg{width:16px;height:16px}
+.btn.spin svg{animation:spin .9s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+:focus-visible{outline:2px solid var(--cy);outline-offset:2px}
 .hide{display:none!important}
-@media(max-width:560px){.row{grid-template-columns:1fr 1fr}.row>:first-child{grid-column:1/-1}}
+.mut{color:var(--mut)}.dim{color:var(--dim)}
+.mono{font-family:var(--mono)}
+/* ---- glass card with gradient edge ---- */
+.card{position:relative;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 20px 40px -24px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.04)}
+.card.edge::before{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1px;background:linear-gradient(135deg,rgba(34,211,238,.55),transparent 35%,transparent 65%,rgba(139,92,246,.55));-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.hud{font-family:var(--mono);font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+.ch{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+.ch h3{margin:0;font-size:15px;font-weight:750;letter-spacing:.01em}
+/* ---- login ---- */
+#login{position:relative;z-index:1;min-height:100vh;display:grid;place-items:center;padding:24px}
+.lbox{width:100%;max-width:410px;text-align:center}
+.orb{width:84px;height:84px;margin:0 auto 18px;border-radius:24px;display:grid;place-items:center;background:radial-gradient(circle at 30% 25%,rgba(34,211,238,.35),rgba(139,92,246,.25) 60%,transparent 70%);box-shadow:0 0 60px -10px rgba(34,211,238,.6),inset 0 0 0 1px rgba(34,211,238,.35);animation:float 5s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-6px)}}
+.orb svg{width:50px;height:50px}
+.lbox h1{margin:0;font-size:30px;letter-spacing:-.02em;background:linear-gradient(135deg,#fff,#a5f3fc 45%,#c4b5fd);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lbox p{margin:6px 0 22px;color:var(--mut)}
+.lbox .card{display:grid;gap:12px;text-align:left;padding:24px}
+.lbox .foot{margin-top:16px;font-size:12px;color:var(--dim)}
+#lgo{padding:12px;font-size:15px}
+.err{color:var(--bad);min-height:18px;font-weight:600;font-size:13px}.okm{color:var(--ok);font-weight:650;font-size:13px}
+/* ---- app shell ---- */
+#app{position:relative;z-index:1;display:grid;grid-template-columns:248px 1fr;min-height:100vh}
+.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:6px;padding:18px 14px;border-right:1px solid var(--line);background:linear-gradient(180deg,rgba(8,12,28,.85),rgba(6,9,20,.75));backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.brand{display:flex;align-items:center;gap:11px;padding:4px 8px 16px;border-bottom:1px solid var(--line);margin-bottom:10px}
+.brand svg{width:38px;height:38px;filter:drop-shadow(0 0 12px rgba(34,211,238,.45))}
+.brand b{display:block;font-size:16px;letter-spacing:.01em}.brand .hud{font-size:10px}
+.nav{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:12px;color:var(--mut);cursor:pointer;border:1px solid transparent;font-weight:600;position:relative;background:none;width:100%;text-align:left}
+.nav svg{width:18px;height:18px;flex:none}
+.nav:hover{color:var(--tx);background:rgba(255,255,255,.04)}
+.nav.on{color:#fff;background:linear-gradient(90deg,rgba(34,211,238,.16),rgba(139,92,246,.10));border-color:rgba(34,211,238,.28);box-shadow:inset 3px 0 0 var(--cy),0 0 22px -10px rgba(34,211,238,.6)}
+.nav .cnt{margin-left:auto;font-family:var(--mono);font-size:11px;padding:1px 7px;border-radius:999px;background:rgba(251,113,133,.15);color:var(--bad);border:1px solid rgba(251,113,133,.3)}
+.side .grow{flex:1}
+.sys{padding:12px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.02);font-size:12px;display:grid;gap:7px}
+.sys div{display:flex;justify-content:space-between;gap:8px}.sys span{color:var(--dim)}
+.pulse{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 0 rgba(52,211,153,.7);animation:pulse 2s infinite;margin-right:6px;vertical-align:middle}
+.pulse.off{background:var(--bad);animation:none}
+@keyframes pulse{70%{box-shadow:0 0 0 8px rgba(52,211,153,0)}100%{box-shadow:0 0 0 0 rgba(52,211,153,0)}}
+main{min-width:0;padding:18px 26px 80px}
+.top{display:flex;align-items:center;gap:12px;margin-bottom:20px;flex-wrap:wrap}
+.top h2{margin:0;font-size:24px;letter-spacing:-.01em}
+.top .sub{color:var(--mut);font-size:13px}
+.top .sp{flex:1}
+.cmdk{display:flex;align-items:center;gap:10px;min-width:260px;padding:9px 12px;border-radius:12px;border:1px solid var(--line2);background:rgba(4,8,20,.6);color:var(--dim);cursor:pointer;font-size:13.5px}
+.cmdk:hover{border-color:rgba(34,211,238,.45);color:var(--mut)}
+.cmdk kbd{margin-left:auto;font-family:var(--mono);font-size:11px;padding:2px 6px;border-radius:6px;border:1px solid var(--line2);color:var(--mut)}
+.clock{font-family:var(--mono);font-size:12.5px;color:var(--mut);padding:8px 11px;border-radius:11px;border:1px solid var(--line);background:rgba(255,255,255,.02)}
+.me{display:flex;align-items:center;gap:8px;padding:5px 12px 5px 5px;border-radius:999px;border:1px solid var(--line2);background:rgba(255,255,255,.03);font-weight:650;font-size:13px;cursor:pointer}
+.av{width:38px;height:38px;border-radius:12px;flex:none;display:grid;place-items:center;font-weight:800;font-size:15px;color:#fff;background:linear-gradient(135deg,var(--h1,#22d3ee),var(--h2,#8b5cf6));box-shadow:0 6px 16px -8px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.25)}
+.av.s{width:28px;height:28px;border-radius:9px;font-size:12px}
+.av.l{width:58px;height:58px;border-radius:18px;font-size:22px}
+.ring{position:relative}.ring::after{content:"";position:absolute;inset:-3px;border-radius:15px;border:2px solid var(--rc,transparent)}
+.av.s.ring::after{border-radius:11px}
+/* ---- KPI ---- */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:16px}
+.kpi{position:relative;overflow:hidden;padding:16px 16px 14px}
+.kpi .v{font-size:32px;font-weight:800;letter-spacing:-.03em;line-height:1.1;font-variant-numeric:tabular-nums}
+.kpi .l{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--mut);margin-top:4px}
+.kpi .s{font-size:12px;color:var(--dim);margin-top:3px}
+.kpi::after{content:"";position:absolute;right:-30px;top:-30px;width:110px;height:110px;border-radius:50%;background:var(--kc,var(--cy));opacity:.13;filter:blur(18px)}
+.kpi .bar{position:absolute;left:0;top:14px;bottom:14px;width:3px;border-radius:0 3px 3px 0;background:var(--kc,var(--cy));box-shadow:0 0 14px var(--kc,var(--cy))}
+.kpi .ico{position:absolute;right:14px;top:14px;width:20px;height:20px;color:var(--kc,var(--cy));opacity:.85}
+.kpi.click{cursor:pointer}.kpi.click:hover{border-color:var(--line2)}
+.grid2{display:grid;grid-template-columns:1.65fr 1fr;gap:16px;margin-bottom:16px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+/* ---- chart ---- */
+.chart{position:relative;height:190px;margin-left:34px;display:flex;align-items:flex-end;gap:3px;border-bottom:1px solid var(--line2)}
+.chart .col{flex:1;height:100%;display:flex;align-items:flex-end;cursor:crosshair;border-radius:5px 5px 0 0}
+.chart .col:hover{background:rgba(34,211,238,.06)}
+.chart .col i{display:block;width:100%;border-radius:4px 4px 0 0;background:linear-gradient(180deg,#67e8f9,#3b82f6);box-shadow:0 0 14px -4px rgba(34,211,238,.7);transform-origin:bottom;animation:grow .7s cubic-bezier(.2,.8,.2,1) both}
+.chart .col.t i{background:linear-gradient(180deg,#f0abfc,#8b5cf6);box-shadow:0 0 16px -3px rgba(244,114,182,.8)}
+@keyframes grow{from{transform:scaleY(0)}}
+.chart .gl{position:absolute;left:0;right:0;border-top:1px dashed rgba(120,160,255,.13);pointer-events:none}
+.chart .gl span{position:absolute;left:-34px;width:28px;text-align:right;transform:translateY(-50%);font-family:var(--mono);font-size:10.5px;color:var(--dim)}
+.xl{display:flex;justify-content:space-between;margin:7px 0 0 34px;font-family:var(--mono);font-size:10.5px;color:var(--dim)}
+#tip{position:fixed;z-index:90;pointer-events:none;padding:8px 11px;border-radius:11px;background:rgba(8,12,28,.96);border:1px solid rgba(34,211,238,.35);box-shadow:0 0 24px -8px rgba(34,211,238,.6);font-size:12.5px;white-space:nowrap}
+#tip b{display:block;font-size:15px}
+/* ---- lists ---- */
+.li{display:flex;align-items:center;gap:11px;padding:10px 11px;border-radius:13px;border:1px solid var(--line);background:rgba(255,255,255,.02);margin-bottom:8px;transition:border-color .15s}
+.li:hover{border-color:var(--line2)}
+.li .t{flex:1;min-width:0}.li b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.li small{color:var(--mut);font-size:12px}
+.meter{height:6px;border-radius:3px;background:rgba(120,160,255,.12);margin-top:6px;overflow:hidden}.meter i{display:block;height:100%;border-radius:3px;background:linear-gradient(90deg,#22d3ee,#8b5cf6);box-shadow:0 0 10px rgba(34,211,238,.6)}
+.empty{color:var(--dim);font-size:13px;padding:16px 4px;text-align:center}
+/* ---- pills ---- */
+.pill{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:750;border:1px solid transparent;white-space:nowrap;text-transform:capitalize}
+.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor;box-shadow:0 0 8px currentColor}
+.p-active,.p-on{color:var(--ok);background:rgba(52,211,153,.1);border-color:rgba(52,211,153,.3)}
+.p-pending,.p-slow,.p-soon{color:var(--am);background:rgba(251,191,36,.1);border-color:rgba(251,191,36,.3)}
+.p-suspended,.p-expired,.p-idle{color:var(--bad);background:rgba(251,113,133,.1);border-color:rgba(251,113,133,.3)}
+.p-owner,.p-use{color:var(--cy);background:rgba(34,211,238,.1);border-color:rgba(34,211,238,.3)}
+.p-none{color:#a3b1cc;background:rgba(148,163,184,.08);border-color:rgba(148,163,184,.22)}
+.p-none::before{box-shadow:none}
+/* ---- toolbar + table ---- */
+.tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+.tools .search{position:relative;flex:1;min-width:220px}.tools .search input{padding-left:38px}
+.tools .search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:17px;height:17px;color:var(--dim)}
+.tools select{width:auto}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.fchip{border:1px solid var(--line2);background:rgba(255,255,255,.02);border-radius:999px;padding:6px 12px;font-size:12.5px;font-weight:650;color:var(--mut);cursor:pointer}
+.fchip em{font-style:normal;font-family:var(--mono);opacity:.75;margin-left:5px}
+.fchip.on{color:#fff;border-color:rgba(34,211,238,.5);background:rgba(34,211,238,.12);box-shadow:0 0 16px -8px rgba(34,211,238,.8)}
+.tbl{padding:6px}
+.tr{display:grid;grid-template-columns:34px minmax(200px,2fr) 120px minmax(150px,1.4fr) minmax(130px,1.1fr) 150px;gap:12px;align-items:center;padding:11px 12px;border-radius:13px;border:1px solid transparent;cursor:pointer;transition:background .12s,border-color .12s}
+.tr:hover{background:rgba(34,211,238,.05);border-color:rgba(34,211,238,.18)}
+.tr.sel{background:rgba(139,92,246,.1);border-color:rgba(139,92,246,.35)}
+.tr.th{cursor:default;font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);padding-top:6px;padding-bottom:8px;border-bottom:1px solid var(--line);border-radius:0}
+.tr.th:hover{background:none;border-color:transparent;border-bottom-color:var(--line)}
+.who{display:flex;align-items:center;gap:11px;min-width:0}.who>div{min-width:0}
+.who b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.who small{display:block;color:var(--mut);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cell small{display:block;color:var(--dim);font-size:11.5px}
+.spk{display:flex;align-items:flex-end;gap:1px;height:26px}.spk i{flex:1;min-height:2px;border-radius:2px 2px 0 0;background:rgba(34,211,238,.85)}.spk i.z{background:rgba(120,160,255,.14);height:2px!important}
+.exp{display:flex;align-items:center;gap:9px}
+.dial{--p:0;width:30px;height:30px;border-radius:50%;flex:none;background:conic-gradient(var(--dc,var(--ok)) calc(var(--p)*1%),rgba(120,160,255,.14) 0);display:grid;place-items:center}
+.dial::after{content:"";width:22px;height:22px;border-radius:50%;background:var(--solid)}
+.acts{display:flex;gap:6px;justify-content:flex-end}
+.cb{appearance:none;width:18px;height:18px;padding:0;border-radius:6px;border:1.5px solid var(--line2);background:rgba(4,8,20,.6);cursor:pointer;display:grid;place-items:center}
+.cb:checked{background:linear-gradient(135deg,#22d3ee,#8b5cf6);border-color:transparent}
+.cb:checked::after{content:"✓";color:#04121c;font-size:12px;font-weight:900}
+/* ---- bulk bar ---- */
+#bulk{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(140%);z-index:60;display:flex;align-items:center;gap:8px;padding:10px 12px 10px 16px;border-radius:16px;background:rgba(10,14,32,.92);border:1px solid rgba(139,92,246,.45);box-shadow:0 20px 50px -20px #000,0 0 30px -10px rgba(139,92,246,.7);backdrop-filter:blur(14px);transition:transform .25s cubic-bezier(.2,.8,.2,1),opacity .2s;flex-wrap:wrap;max-width:calc(100vw - 24px);opacity:0;visibility:hidden;pointer-events:none}
+#bulk.show{transform:translateX(-50%) translateY(0);opacity:1;visibility:visible;pointer-events:auto}
+#bulk b{font-family:var(--mono);color:#c4b5fd;margin-right:6px}
+/* ---- drawer ---- */
+#scrim{position:fixed;inset:0;z-index:70;background:rgba(2,4,10,.55);backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:opacity .2s}
+#scrim.show{opacity:1;pointer-events:auto}
+#drawer{position:fixed;top:0;right:0;bottom:0;z-index:71;width:min(460px,100vw);overflow:auto;padding:22px;background:linear-gradient(180deg,rgba(10,15,34,.98),rgba(6,9,22,.98));border-left:1px solid rgba(34,211,238,.25);box-shadow:-30px 0 60px -30px #000,-1px 0 30px -12px rgba(34,211,238,.5);transform:translateX(105%);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+#drawer.show{transform:none}
+.dh{display:flex;align-items:center;gap:14px;margin-bottom:16px}.dh>div{flex:1;min-width:0}.dh>.av{flex:none}.dh b{display:block;font-size:19px}.dh small{color:var(--mut)}
+.mini{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:14px 0}
+.mini div{padding:10px 11px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.025)}
+.mini span{display:block;font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}.mini b{font-size:16px}
+.dacts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:14px 0}
+.tl{border-left:1px solid var(--line2);margin:8px 0 0 6px;padding-left:16px}
+.tl div{position:relative;padding:0 0 12px;font-size:13px}
+.tl div::before{content:"";position:absolute;left:-21px;top:6px;width:9px;height:9px;border-radius:50%;background:var(--vi);box-shadow:0 0 10px var(--vi)}
+.tl small{display:block;color:var(--dim);font-family:var(--mono);font-size:11px}
+/* ---- palette ---- */
+#pal{position:fixed;inset:0;z-index:80;display:grid;place-items:start center;padding-top:12vh;background:rgba(2,4,10,.6);backdrop-filter:blur(5px)}
+.pbox{width:min(620px,94vw);border-radius:18px;background:rgba(10,14,32,.97);border:1px solid rgba(34,211,238,.35);box-shadow:0 30px 80px -20px #000,0 0 40px -14px rgba(34,211,238,.7);overflow:hidden}
+.pbox input{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:16px 18px;font-size:16px;background:transparent;box-shadow:none}
+.pres{max-height:52vh;overflow:auto;padding:8px}
+.pi{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:11px;cursor:pointer}
+.pi.on,.pi:hover{background:rgba(34,211,238,.1)}
+.pi .t{flex:1;min-width:0}.pi small{color:var(--dim);font-size:12px}
+.pi .k{font-family:var(--mono);font-size:10.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.1em}
+.pico{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;background:rgba(255,255,255,.05);flex:none}.pico svg{width:15px;height:15px}
+/* ---- toast ---- */
+#toasts{position:fixed;right:18px;bottom:22px;z-index:95;display:grid;gap:8px}
+.toast{min-width:260px;max-width:380px;padding:11px 14px;border-radius:13px;background:rgba(10,14,32,.95);border:1px solid var(--line2);box-shadow:0 18px 40px -18px #000;font-size:13.5px;animation:tin .25s ease-out;border-left:3px solid var(--cy)}
+.toast.ok{border-left-color:var(--ok)}.toast.bad{border-left-color:var(--bad)}
+@keyframes tin{from{opacity:0;transform:translateY(8px)}}
+/* ---- dialog ---- */
+dialog{background:linear-gradient(180deg,rgba(14,20,44,.98),rgba(8,12,28,.98));color:var(--tx);border:1px solid rgba(34,211,238,.3);border-radius:20px;max-width:460px;width:92vw;padding:22px;box-shadow:0 30px 80px -20px #000,0 0 40px -16px rgba(34,211,238,.6)}
+dialog::backdrop{background:rgba(2,4,10,.7);backdrop-filter:blur(4px)}
+#dbody{display:grid;gap:11px}#dbody>b{font-size:17px}
+.row-acts{display:flex;gap:8px;flex-wrap:wrap}
+.plan{text-align:left;display:block;width:100%;padding:12px 14px}
+.plan small{display:block;font-weight:500;opacity:.85}
+/* ---- misc ---- */
+.note{padding:11px 14px;border-radius:13px;font-size:13px;margin-bottom:14px;background:rgba(34,211,238,.06);border:1px solid rgba(34,211,238,.25);color:#cdeffd}
+.note.warn{background:rgba(251,191,36,.07);border-color:rgba(251,191,36,.3);color:#fde68a}
+table{width:100%;border-collapse:collapse;font-size:13.5px}
+th,td{text-align:left;padding:10px 8px;border-top:1px solid var(--line);vertical-align:top;word-break:break-word}
+th{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);border-top:0}
+.kv{display:grid;grid-template-columns:150px 1fr auto;gap:8px 12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.kv:first-of-type{border-top:0}.kv span{color:var(--mut);font-size:13px}.kv b{word-break:break-all}
+.form{display:grid;gap:14px}
+.ucards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.uc{display:flex;flex-direction:column;gap:10px;cursor:pointer;transition:transform .15s,border-color .15s}
+.uc:hover{transform:translateY(-2px);border-color:rgba(34,211,238,.35)}
+.uc .spk{height:40px}
+.mob{display:none}
+@media(max-width:1100px){.grid2{grid-template-columns:1fr}.grid3{grid-template-columns:1fr}.tr{grid-template-columns:30px minmax(170px,2fr) 110px minmax(120px,1.2fr) 120px}.tr>.c-acts{display:none}}
+@media(max-width:820px){
+  #app{grid-template-columns:1fr}
+  .side{position:fixed;top:auto;bottom:0;left:0;right:0;height:auto;flex-direction:row;padding:6px;z-index:50;border-right:0;border-top:1px solid var(--line);overflow-x:auto;gap:2px}
+  .side .brand,.side .grow,.side .sys{display:none}
+  .nav{flex-direction:column;gap:3px;font-size:10.5px;padding:7px 8px;min-width:64px;align-items:center;text-align:center}
+  .nav .cnt{position:absolute;top:2px;right:6px;margin:0;padding:0 5px;font-size:9.5px}
+  .nav.on{box-shadow:inset 0 3px 0 var(--cy)}
+  main{padding:14px 12px 96px}
+  .cmdk{min-width:0;flex:1}.cmdk span{display:none}.clock{display:none}
+  .mob{display:flex}
+  .tr{grid-template-columns:28px 1fr auto;gap:10px}.tr>.c-use,.tr>.c-exp,.tr>.c-acts{display:none}.tr.th{display:none}
+  .kv{grid-template-columns:1fr auto}.kv span{grid-column:1/-1}
+  #bulk{bottom:78px}
+  #toasts{bottom:150px;left:12px;right:12px}.toast{min-width:0;max-width:none}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
-<div class="wrap">
+<div class="bgfx" aria-hidden="true"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="pvbg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1f3a78"/><stop offset="1" stop-color="#0a1230"/></linearGradient>
+<linearGradient id="pv1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7dd3fc"/><stop offset="1" stop-color="#2563eb"/></linearGradient>
+<linearGradient id="pv2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6ee7b7"/><stop offset="1" stop-color="#059669"/></linearGradient>
+<linearGradient id="pv3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fde68a"/><stop offset="1" stop-color="#d97706"/></linearGradient>
+<linearGradient id="pv4" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#c4b5fd"/><stop offset="1" stop-color="#7c3aed"/></linearGradient>
+<symbol id="pvmark" viewBox="0 0 512 512"><rect x="16" y="16" width="480" height="480" rx="112" fill="url(#pvbg)"/><rect x="16" y="16" width="480" height="480" rx="112" fill="none" stroke="#22d3ee" stroke-opacity=".55" stroke-width="8"/><rect x="84" y="262" width="78" height="150" rx="22" fill="url(#pv1)"/><rect x="178" y="150" width="78" height="262" rx="22" fill="url(#pv2)"/><rect x="272" y="206" width="78" height="206" rx="22" fill="url(#pv3)"/><rect x="366" y="300" width="78" height="112" rx="22" fill="url(#pv4)"/></symbol>
+</defs></svg>
 
-<div id="login" class="login">
-  <h1 style="text-align:center;margin-bottom:12px">PollVerse Admin</h1>
-  <div class="card">
-    <input id="lu" placeholder="Owner username" autocapitalize="none" autocomplete="username" spellcheck="false">
-    <input id="lp" type="password" placeholder="Password" autocomplete="current-password">
-    <div id="lerr" class="err"></div>
-    <button id="lgo" class="pri">Sign In</button>
+<div id="login">
+  <div class="lbox">
+    <div class="orb"><svg aria-hidden="true"><use href="#pvmark"/></svg></div>
+    <h1>Command Center</h1>
+    <p>PollVerse owner console · accounts, plans, usage</p>
+    <div class="card edge">
+      <label>Login ID<input id="lu" placeholder="your username (no @…)" autocapitalize="none" autocomplete="username" spellcheck="false"></label>
+      <label>Password<input id="lp" type="password" placeholder="••••••••••" autocomplete="current-password"></label>
+      <div id="lerr" class="err"></div>
+      <button id="lgo" class="btn pri">Enter Console</button>
+    </div>
+    <div class="foot">Authorised owner access only · Forgot it? Owner Guide → "Owner password"</div>
   </div>
 </div>
 
 <div id="app" class="hide">
-  <div class="bar">
-    <h1>PollVerse Admin</h1>
-    <div><span id="who" class="mut"></span> <button id="out">Sign Out</button></div>
-  </div>
-  <div class="tabs">
-    <button data-t="teachers" class="on">Teachers</button>
-    <button data-t="add">Add Teachers</button>
-    <button data-t="audit">Audit Log</button>
-  </div>
-  <div id="msg" class="err"></div>
-
-  <section id="t-teachers">
-    <div class="stats" id="stats"></div>
-    <input id="q" placeholder="Search username…" style="margin-bottom:10px" autocapitalize="none">
-    <div class="card" id="list" style="padding:0 0"></div>
-  </section>
-
-  <section id="t-add" class="hide">
-    <div class="card" style="display:grid;gap:10px">
-      <div class="mut">One username per line. Letters a–z, numbers and _ only (3–24 characters). Passwords are generated for you.</div>
-      <textarea id="names" placeholder="teacher_ravi&#10;teacher_meena&#10;…" spellcheck="false" autocapitalize="none"></textarea>
-      <label class="mut">Plan
-        <select id="plan"><option value="30">Monthly (30 days)</option><option value="183">Half-Yearly (183 days)</option><option value="365">Yearly (365 days)</option><option value="lifetime">Lifetime (never expires)</option><option value="0">Create as Pending (no access yet)</option><option value="custom">Custom days…</option></select></label>
-      <input id="days" type="number" min="0" max="400" value="30" class="hide" aria-label="Custom days">
-      <label class="mut">Starting password for everyone (optional - leave empty for a different random password each)
-        <input id="common" placeholder="e.g. 482915 or abc123 (6+ characters)" autocomplete="off" spellcheck="false"></label>
-      <button id="create" class="pri">Create Accounts</button>
+  <aside class="side" id="side"></aside>
+  <main>
+    <div class="top">
+      <div><h2 id="ptitle">Overview</h2><div class="sub" id="psub"></div></div>
+      <div class="sp"></div>
+      <div class="cmdk" id="cmdk" role="button" tabindex="0" aria-label="Search and commands"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><span>Search teachers or commands…</span><kbd>Ctrl K</kbd></div>
+      <button class="btn ic" id="refreshBtn" title="Refresh now (R)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
+      <div class="clock" id="clock"></div>
+      <div class="me" id="mechip" title="My Account"></div>
     </div>
-    <div id="created" class="card hide" style="margin-top:12px">
-      <div class="okm">Save these now — passwords are shown only once.</div>
-      <div style="margin:8px 0;display:flex;gap:8px;flex-wrap:wrap"><button id="dl">Download CSV</button><button id="cp">Copy All</button></div>
-      <table id="ctable"></table>
-    </div>
-  </section>
-
-  <section id="t-audit" class="hide"><div class="card"><table id="atable"></table></div></section>
-</div>
+    <div id="view"></div>
+  </main>
 </div>
 
-<dialog id="dlg"><div id="dbody" style="display:grid;gap:10px"></div></dialog>
+<div id="bulk"></div>
+<div id="scrim"></div>
+<aside id="drawer" aria-label="Teacher details"></aside>
+<div id="pal" class="hide"></div>
+<div id="toasts" aria-live="polite"></div>
+<div id="tip" class="hide"></div>
+<dialog id="dlg"><div id="dbody"></div></dialog>
 
 <script>
 'use strict'
@@ -99,11 +297,14 @@ const SUPABASE_URL = 'https://uxnzgealtafxtsplqsxf.supabase.co'
 const KEY = 'sb_publishable_D0F90fkSPiNCz74mR_pzrw_EaMCHdxY'
 const DOMAIN = 'pollverse.example'
 const USER_RE = /^[a-z0-9_]{3,24}$/
-const PLANS = [['Monthly', 30], ['Half-Yearly', 183], ['Yearly', 365]] // days
+const PLANS = [['Monthly', 30], ['Half-Yearly', 183], ['Yearly', 365]]
+const DAY = 86400000
 
-let tok = '', refresh = '', me = '', teachers = []
-// Keep the sign-in across a page refresh, but only for THIS tab: sessionStorage is wiped when the tab is closed.
-// Only the refresh token is kept (never the password); it is replaced every time it is used.
+let tok = '', refresh = '', me = '', teachers = [], brands = []
+let usage = null, usageMissing = false, audit = null
+let brandsOn = null // brand controls appear only once 004_brands.sql + the new edge function exist
+let page = 'overview', selected = new Set(), tFilter = 'all', tSort = 'name', tQuery = '', uFilter = 'all', uSort = 'last'
+let lastSync = 0, online = true
 const SK = 'pv_admin_session'
 const keep = () => { try { sessionStorage.setItem(SK, JSON.stringify({ refresh, me })) } catch {} }
 const forget = () => { try { sessionStorage.removeItem(SK) } catch {} }
@@ -112,14 +313,31 @@ const $ = (id) => document.getElementById(id)
 function h(tag, attrs, ...kids) {
   const e = document.createElement(tag)
   for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue
     if (k === 'class') e.className = v
     else if (k.startsWith('on')) e.addEventListener(k.slice(2), v)
-    else e.setAttribute(k, v)
+    else e.setAttribute(k, v === true ? '' : v)
   }
-  for (const c of kids.flat()) if (c != null) e.append(c.nodeType ? c : document.createTextNode(String(c)))
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(String(c)))
   return e
 }
+const svg = (d, extra = '') => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${d}</svg>`; return t.content.firstChild }
+const I = {
+  overview: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  teachers: '<path d="M17 21v-2a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v2"/><circle cx="10" cy="7" r="4"/><path d="M21 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+  usage: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
+  add: '<path d="M15 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>',
+  brands: '<path d="M12 2l2.4 5 5.6.8-4 3.9 1 5.5-5-2.7-5 2.7 1-5.5-4-3.9 5.6-.8z"/>',
+  audit: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M8 13h8M8 17h5"/>',
+  account: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>',
+  bolt: '<path d="M13 2L3 14h9l-1 8 10-12h-9z"/>', users: '<circle cx="9" cy="8" r="4"/><path d="M2 21v-1a7 7 0 0 1 14 0v1M17 4a4 4 0 0 1 0 8M22 21v-1a7 7 0 0 0-4-6"/>',
+  poll: '<rect x="4" y="12" width="4" height="8" rx="1"/><rect x="10" y="6" width="4" height="14" rx="1"/><rect x="16" y="9" width="4" height="11" rx="1"/>',
+  cap: '<path d="M22 10L12 5 2 10l10 5 10-5z"/><path d="M6 12v5c3 2 9 2 12 0v-5"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  zzz: '<path d="M4 4h6l-6 7h6M14 13h6l-6 7h6"/>', out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+  key: '<circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3L21 2M17 6l3 3M15 8l2 2"/>', x: '<path d="M18 6L6 18M6 6l12 12"/>', dl: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>'
+}
 
+/* ---------- network ---------- */
 async function raw(path, opts = {}) {
   const res = await fetch(SUPABASE_URL + path, {
     method: opts.method || 'POST',
@@ -131,7 +349,9 @@ async function raw(path, opts = {}) {
   return { ok: res.ok, status: res.status, body }
 }
 async function api(path, body) {
-  let r = await raw(path, { body })
+  let r
+  try { r = await raw(path, { body }) } catch { online = false; renderSide(); throw new Error('No internet / server unreachable') }
+  online = true
   if (r.status === 401 && refresh) {
     const t = await raw('/auth/v1/token?grant_type=refresh_token', { auth: false, body: { refresh_token: refresh } })
     if (t.ok) { tok = t.body.access_token; refresh = t.body.refresh_token; keep(); r = await raw(path, { body }) }
@@ -143,71 +363,317 @@ async function api(path, body) {
 const rpc = (name, args) => api('/rest/v1/rpc/' + name, args || {})
 const fn = (body) => api('/functions/v1/smart-service', body)
 
-function say(t, ok) { const m = $('msg'); m.textContent = t || ''; m.className = ok ? 'okm' : 'err' }
-async function guard(label, f, keep) {
-  if (!keep) say('')
-  try { return await f() } catch (e) { if (e.message !== 'signed out') say(label + ': ' + e.message) }
+/* ---------- toasts / helpers ---------- */
+function toast(t, kind) { const e = h('div', { class: 'toast ' + (kind || '') }, t); $('toasts').append(e); setTimeout(() => e.remove(), kind === 'bad' ? 7000 : 4200) }
+const say = (t, ok) => t && toast(t, ok ? 'ok' : 'bad')
+async function guard(label, f) { try { return await f() } catch (e) { if (e.message !== 'signed out') toast(label + ': ' + e.message, 'bad') } }
+async function act(label, f, done) { await guard(label + ' failed', async () => { await f(); toast(done, 'ok'); await loadAll() }) }
+const fmtDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' }) : '—')
+const daysLeft = (s) => (s ? Math.ceil((Date.parse(s) - Date.now()) / DAY) : null)
+const nf = (n) => Number(n || 0).toLocaleString()
+const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const HUES = [['#22d3ee', '#3b82f6'], ['#34d399', '#059669'], ['#fbbf24', '#ea580c'], ['#a78bfa', '#7c3aed'], ['#f472b6', '#be185d'], ['#38bdf8', '#6366f1']]
+function avatar(u, size = '', ring) { let n = 0; for (const c of u || '?') n = (n * 31 + c.charCodeAt(0)) >>> 0; const [a, b] = HUES[n % HUES.length]; return h('div', { class: 'av ' + size + (ring ? ' ring' : ''), style: `--h1:${a};--h2:${b}` + (ring ? `;--rc:${ring}` : '') }, (u || '?')[0].toUpperCase()) }
+const nameOf = (x) => (x.display_name && x.display_name !== x.username ? x.display_name : x.username)
+const uOf = (u) => (usage || []).find((x) => x.username === u)
+function activity(u) {
+  if (!usage) return { k: 'none', t: 'Usage off' }
+  if (!u || !u.last_class_at) return { k: 'none', t: 'No data yet' }
+  if (u.classes_7d > 0) return { k: 'on', t: 'Active this week' }
+  if (u.classes_30d > 0) return { k: 'slow', t: 'Slowing down' }
+  return { k: 'idle', t: 'Idle 30+ days' }
 }
+const RING = { on: '#34d399', slow: '#fbbf24', idle: '#fb7185', none: 'transparent' }
+function ago(s) {
+  if (!s) return '—'
+  const d = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(new Date(s).setHours(0, 0, 0, 0))) / DAY)
+  return (d <= 0 ? 'Today' : d === 1 ? 'Yesterday' : d + ' days ago')
+}
+const dayLabel = (i) => new Date(Date.now() - (29 - i) * DAY).toLocaleDateString(undefined, { day: '2-digit', month: 'short' })
+function tipShow(e, html) { const t = $('tip'); t.innerHTML = html; t.classList.remove('hide'); const r = t.getBoundingClientRect(); t.style.left = Math.min(innerWidth - r.width - 8, Math.max(8, e.clientX - r.width / 2)) + 'px'; t.style.top = Math.max(8, e.clientY - r.height - 14) + 'px' }
+const tipHide = () => $('tip').classList.add('hide')
+function spark(daily, title) {
+  const d = daily && daily.length ? daily : Array(30).fill(0), mx = Math.max(1, ...d)
+  const box = h('div', { class: 'spk', role: 'img', 'aria-label': title || 'Polls per day, last 30 days' })
+  d.forEach((n, i) => { const b = h('i', { class: n ? null : 'z', style: 'height:' + (n / mx * 100) + '%' }); b.addEventListener('mousemove', (e) => tipShow(e, '<b>' + n + ' poll' + (n === 1 ? '' : 's') + '</b>' + (i === 29 ? 'Today' : dayLabel(i)))); b.addEventListener('mouseleave', tipHide); box.append(b) })
+  return box
+}
+function countUp(el, to) {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (reduce || typeof to !== 'number') { el.textContent = typeof to === 'number' ? nf(to) : to; return }
+  const t0 = performance.now(), dur = 700
+  const step = (t) => { const p = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - p, 3); el.textContent = nf(Math.round(to * e)); if (p < 1) requestAnimationFrame(step) }
+  requestAnimationFrame(step)
+}
+const pill = (k, t) => h('span', { class: 'pill p-' + k }, t)
+const statusPill = (x) => (x.role === 'owner' ? pill('owner', 'Owner') : pill(x.status, x.status))
 
 /* ---------- sign in / out ---------- */
 async function signIn() {
   $('lerr').textContent = ''
   const u = $('lu').value.trim().toLowerCase(), p = $('lp').value
-  if (!USER_RE.test(u) || !p) return void ($('lerr').textContent = 'Enter your owner username and password.')
+  if (!USER_RE.test(u) || !p) return void ($('lerr').textContent = 'Enter your Login ID (username) and password.')
   $('lgo').disabled = true
   try {
     const r = await raw('/auth/v1/token?grant_type=password', { auth: false, body: { email: u + '@' + DOMAIN, password: p } })
-    if (!r.ok) throw new Error(r.status === 400 ? 'Incorrect username or password.' : 'Could not sign in (' + r.status + ').')
+    if (!r.ok) throw new Error(r.status === 400 ? 'Incorrect Login ID or password.' : 'Could not sign in (' + r.status + ').')
     tok = r.body.access_token; refresh = r.body.refresh_token
     const o = await raw('/rest/v1/rpc/is_owner', { body: {} })
     if (o.body !== true) { tok = refresh = ''; throw new Error('This account is not an owner.') }
-    me = u; $('lp').value = ''; keep()
-    $('login').classList.add('hide'); $('app').classList.remove('hide'); $('who').textContent = u
-    await loadTeachers()
-  } catch (e) { $('lerr').textContent = e.message } finally { $('lgo').disabled = false }
+    me = u; $('lp').value = ''; keep(); enter()
+  } catch (e) { $('lerr').textContent = e.message === 'Failed to fetch' ? 'No internet / server unreachable.' : e.message } finally { $('lgo').disabled = false }
 }
+function enter() { $('login').classList.add('hide'); $('app').classList.remove('hide'); go(location.hash.slice(1) || 'overview'); loadAll() }
 function signOut(note) {
-  forget()
-  tok = refresh = me = ''; teachers = []
-  $('app').classList.add('hide'); $('login').classList.remove('hide'); $('lerr').textContent = note || ''
-  $('created').classList.add('hide'); $('ctable').replaceChildren(); $('list').replaceChildren()
+  forget(); tok = refresh = me = ''; teachers = []; usage = audit = null; brandsOn = null; selected.clear()
+  closeDrawer(); $('app').classList.add('hide'); $('login').classList.remove('hide'); $('lerr').textContent = note || ''
+}
+
+/* ---------- data ---------- */
+async function detectBrands() {
+  if (brandsOn !== null) return
+  try { const r = await raw('/functions/v1/smart-service', { body: { action: 'brand_list' } }); brandsOn = !!(r.ok && Array.isArray(r.body?.brands)); if (brandsOn) brands = r.body.brands } catch { brandsOn = false }
+}
+async function loadUsage() {
+  try { usage = await rpc('admin_usage'); usageMissing = false } catch (e) {
+    if (e.message === 'signed out') throw e
+    usage = null; usageMissing = /admin_usage|function|schema cache|404/i.test(e.message || '')
+  }
+}
+let loading = false
+/* soft = the 60-second auto refresh: never rebuild a page the owner is typing in */
+async function loadAll(soft) {
+  if (!tok || loading) return
+  loading = true; $('refreshBtn').classList.add('spin')
+  await guard('Could not load data', async () => {
+    await detectBrands()
+    const [t] = await Promise.all([rpc('admin_list_teachers'), loadUsage()])
+    teachers = t; lastSync = Date.now()
+    for (const u of [...selected]) if (!teachers.some((x) => x.username === u)) selected.delete(u)
+    const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') && $('view').contains(document.activeElement)
+    if (soft && (page === 'add' || page === 'account' || typing)) renderSide()
+    else render()
+  })
+  loading = false; $('refreshBtn').classList.remove('spin')
+}
+async function loadAudit() { await guard('Could not load audit log', async () => { audit = await rpc('admin_audit', { p_limit: 200 }) }) }
+
+/* ---------- shell ---------- */
+const PAGES = [['overview', 'Overview'], ['teachers', 'Teachers'], ['usage', 'Usage'], ['add', 'Add Teachers'], ['brands', 'Brands'], ['audit', 'Audit Log'], ['account', 'My Account']]
+const SUBS = { overview: 'Your business at a glance', teachers: 'Accounts, plans and access', usage: 'Who uses the poll app, and how much', add: 'Create new teacher accounts', brands: 'White-label names and logos', audit: 'Every change, who made it and when', account: 'Your owner profile and password' }
+function attentionCount() { return teachers.filter((x) => x.role !== 'owner' && (x.status === 'expired' || x.status === 'pending' || (x.status === 'active' && x.expires_at && daysLeft(x.expires_at) <= 7))).length }
+function renderSide() {
+  const nav = PAGES.filter(([k]) => k !== 'brands' || brandsOn).map(([k, l]) => {
+    const n = k === 'teachers' ? attentionCount() : 0
+    return h('button', { class: 'nav' + (page === k ? ' on' : ''), onclick: () => go(k), 'aria-current': page === k ? 'page' : null }, svg(I[k]), l, n ? h('span', { class: 'cnt' }, n) : null)
+  })
+  const ago2 = lastSync ? Math.max(0, Math.round((Date.now() - lastSync) / 1000)) : null
+  $('side').replaceChildren(
+    h('div', { class: 'brand' }, (() => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); const u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', '#pvmark'); s.append(u); return s })(), h('div', {}, h('b', {}, 'PollVerse'), h('div', { class: 'hud' }, 'Command Center'))),
+    ...nav, h('div', { class: 'grow' }),
+    h('div', { class: 'sys' },
+      h('div', {}, h('span', {}, 'Server'), h('b', {}, h('i', { class: 'pulse' + (online ? '' : ' off') }), online ? 'Online' : 'Offline')),
+      h('div', {}, h('span', {}, 'Synced'), h('b', { class: 'mono', id: 'syncAgo' }, ago2 === null ? '—' : ago2 < 5 ? 'just now' : ago2 + 's ago')),
+      h('div', {}, h('span', {}, 'Auto refresh'), h('b', { class: 'mono' }, '60s')),
+      h('div', {}, h('span', {}, 'Usage report'), h('b', {}, usageMissing ? 'Not set up' : usage ? 'On' : '—'))))
+}
+function go(p) {
+  if (!PAGES.some(([k]) => k === p) || (p === 'brands' && !brandsOn)) p = 'overview'
+  page = p; history.replaceState(null, '', '#' + p)
+  if (p === 'audit' && !audit) loadAudit().then(render)
+  if ((p === 'brands' || p === 'add') && brandsOn) loadBrands()
+  render(); scrollTo({ top: 0 })
+}
+function render() {
+  if (!tok) return
+  renderSide()
+  $('ptitle').textContent = PAGES.find(([k]) => k === page)[1]
+  $('psub').textContent = SUBS[page]
+  const m = teachers.find((x) => x.username === me)
+  $('mechip').replaceChildren(avatar(me, 's'), m && m.display_name && m.display_name !== me ? m.display_name : me)
+  const v = { overview: vOverview, teachers: vTeachers, usage: vUsage, add: vAdd, brands: vBrands, audit: vAudit, account: vAccount }[page]()
+  $('view').replaceChildren(v)
+  renderBulk()
+}
+
+/* ---------- overview ---------- */
+function vOverview() {
+  const paying = teachers.filter((x) => x.role !== 'owner' && x.status === 'active')
+  const soon = paying.filter((x) => x.expires_at && daysLeft(x.expires_at) <= 7)
+  const U = usage || []
+  const polls7 = U.reduce((a, x) => a + x.polls_7d, 0), polls30 = U.reduce((a, x) => a + x.polls_30d, 0)
+  const idlePaying = usage ? paying.filter((x) => { const u = uOf(x.username); return !u || u.classes_30d === 0 }) : []
+  const inUse = teachers.filter((x) => x.in_use).length
+  const kpi = (c, icon, v, l, s, onclick) => { const val = h('div', { class: 'v' }, '0'); const e = h('div', { class: 'card kpi' + (onclick ? ' click' : ''), style: '--kc:' + c, onclick }, h('i', { class: 'bar' }), svg(I[icon], 'class="ico"'), val, h('div', { class: 'l' }, l), s ? h('div', { class: 's' }, s) : null); setTimeout(() => countUp(val, v), 30); return e }
+  const wrap = h('div', {})
+  if (usageMissing) wrap.append(h('div', { class: 'note warn' }, 'Usage numbers need one step: run supabase/006_admin_usage.sql in Supabase → SQL Editor. Everything else works already.'))
+  wrap.append(h('div', { class: 'kpis' },
+    kpi('#34d399', 'users', paying.length, 'Paying teachers', inUse ? inUse + ' teaching right now' : 'active subscriptions', () => { tFilter = 'active'; go('teachers') }),
+    kpi('#22d3ee', 'bolt', usage ? U.filter((x) => x.classes_7d > 0).length : '—', 'Used this week', 'teachers with a class in 7 days', () => { uFilter = 'on'; go('usage') }),
+    kpi('#8b5cf6', 'poll', usage ? polls7 : '—', 'Polls this week', usage ? nf(polls30) + ' in 30 days' : 'needs usage SQL'),
+    kpi('#f472b6', 'cap', usage ? U.reduce((a, x) => a + x.students_30d, 0) : '—', 'Students reached', 'last 30 days'),
+    kpi('#fbbf24', 'clock', soon.length, 'Ending ≤ 7 days', 'renewals coming up', () => { tFilter = 'soon'; go('teachers') }),
+    kpi('#fb7185', 'zzz', usage ? idlePaying.length : '—', 'Paying but idle', 'no class in 30 days', () => { uFilter = 'idle'; go('usage') })))
+
+  // chart
+  const daily = Array.from({ length: 30 }, (_, i) => U.reduce((a, x) => a + ((x.daily || [])[i] || 0), 0))
+  const max = Math.max(1, ...daily), mag = Math.pow(10, Math.floor(Math.log10(max))), step = max <= 5 ? 1 : (max / mag > 5 ? 2 * mag : mag), top = Math.ceil(max / step) * step
+  const ch = h('div', { class: 'chart', role: 'img', 'aria-label': 'Polls per day, all teachers, last 30 days' })
+  for (let v = step; v <= top; v += step) ch.append(h('div', { class: 'gl', style: 'bottom:' + (v / top * 100) + '%' }, h('span', {}, nf(v))))
+  daily.forEach((n, i) => {
+    const c = h('div', { class: 'col' + (i === 29 ? ' t' : '') }, h('i', { style: 'height:' + (n / top * 100) + '%;animation-delay:' + i * 14 + 'ms' }))
+    const who = U.filter((x) => (x.daily || [])[i] > 0).sort((a, b) => b.daily[i] - a.daily[i]).slice(0, 4)
+    c.addEventListener('mousemove', (e) => tipShow(e, '<b>' + nf(n) + ' poll' + (n === 1 ? '' : 's') + '</b>' + (i === 29 ? 'Today' : dayLabel(i)) + (who.length ? '<br>' + who.map((x) => esc(nameOf(x)) + ': ' + x.daily[i]).join('<br>') : '')))
+    c.addEventListener('mouseleave', tipHide); ch.append(c)
+  })
+  const chartCard = h('div', { class: 'card edge' }, h('div', { class: 'ch' }, h('h3', {}, 'Polls per day · all teachers'), h('span', { class: 'hud' }, usage ? nf(polls30) + ' in 30 days' : 'no data')),
+    usage ? ch : h('div', { class: 'empty' }, 'No usage data yet.'), usage ? h('div', { class: 'xl' }, h('span', {}, dayLabel(0)), h('span', {}, dayLabel(15)), h('span', {}, 'Today')) : null)
+
+  // attention
+  const items = []
+  for (const x of soon) { const d = daysLeft(x.expires_at); items.push([x, 'soon', 'Ends ' + (d <= 0 ? 'today' : 'in ' + d + ' day' + (d === 1 ? '' : 's')) + (usage ? ' · ' + (uOf(x.username)?.polls_30d ?? 0) + ' polls this month' : ''), 'Renew', () => renew(x)]) }
+  for (const x of idlePaying) if (!soon.includes(x)) items.push([x, 'idle', 'Paying, no class in 30 days · last poll ' + ago(uOf(x.username)?.last_class_at), 'Open', () => openTeacher(x.username)])
+  for (const x of teachers.filter((t) => t.role !== 'owner' && t.status === 'expired')) items.push([x, 'expired', 'Expired ' + fmtDate(x.expires_at), 'Renew', () => renew(x)])
+  for (const x of teachers.filter((t) => t.role !== 'owner' && t.status === 'pending')) items.push([x, 'pending', 'Waiting for activation', 'Activate', () => renew(x)])
+  const att = h('div', { class: 'card' }, h('div', { class: 'ch' }, h('h3', {}, 'Needs attention'), h('span', { class: 'hud' }, items.length + ' item' + (items.length === 1 ? '' : 's'))),
+    ...(items.length ? items.map(([x, k, why, label, f]) => h('div', { class: 'li' }, avatar(x.username, 's'), h('div', { class: 't' }, h('b', {}, nameOf(x)), h('small', {}, why)), h('button', { class: 'btn sm ' + (label === 'Open' ? '' : 'pri'), onclick: f }, label))) : [h('div', { class: 'empty' }, '✓ All clear — nothing needs your attention.')]))
+
+  // leaderboard + live
+  const topU = [...U].filter((x) => x.polls_30d > 0).sort((a, b) => b.polls_30d - a.polls_30d).slice(0, 5), mx = Math.max(1, ...topU.map((x) => x.polls_30d))
+  const leaders = h('div', { class: 'card' }, h('div', { class: 'ch' }, h('h3', {}, 'Most active · 30 days'), h('span', { class: 'hud' }, 'polls')),
+    ...(topU.length ? topU.map((x, i) => h('div', { class: 'li', style: 'cursor:pointer', onclick: () => openTeacher(x.username) }, h('span', { class: 'mono dim', style: 'width:16px' }, i + 1), avatar(x.username, 's'), h('div', { class: 't' }, h('b', {}, nameOf(x) + (x.username === me ? ' (you)' : '')), h('div', { class: 'meter' }, h('i', { style: 'width:' + (x.polls_30d / mx * 100) + '%' }))), h('small', { class: 'mono' }, nf(x.polls_30d)))) : [h('div', { class: 'empty' }, usage ? 'No polls in the last 30 days yet.' : 'No usage data yet.')]))
+  const live = teachers.filter((x) => x.in_use)
+  const liveCard = h('div', { class: 'card' }, h('div', { class: 'ch' }, h('h3', {}, 'Live right now'), h('span', { class: 'hud' }, live.length + ' open')),
+    ...(live.length ? live.map((x) => h('div', { class: 'li' }, avatar(x.username, 's', '#34d399'), h('div', { class: 't' }, h('b', {}, nameOf(x)), h('small', {}, h('i', { class: 'pulse' }), 'App open on a device')), x.role !== 'owner' ? h('button', { class: 'btn sm', onclick: () => act('Force sign-out', () => rpc('admin_clear_session', { p_username: x.username }), x.username + ' signed out.') }, 'Sign out') : null)) : [h('div', { class: 'empty' }, 'Nobody has the app open right now.')]))
+  const plans = (() => {
+    const t = teachers.filter((x) => x.role !== 'owner'), life = t.filter((x) => x.status === 'active' && !x.expires_at).length
+    const rows = [['Lifetime', life], ['Timed (active)', t.filter((x) => x.status === 'active' && x.expires_at).length], ['Expired', t.filter((x) => x.status === 'expired').length], ['Suspended', t.filter((x) => x.status === 'suspended').length], ['Pending', t.filter((x) => x.status === 'pending').length]]
+    const tot = Math.max(1, t.length)
+    return h('div', { class: 'card' }, h('div', { class: 'ch' }, h('h3', {}, 'Accounts'), h('span', { class: 'hud' }, t.length + ' teachers')),
+      ...rows.map(([l, n]) => h('div', { style: 'margin-bottom:10px' }, h('div', { style: 'display:flex;justify-content:space-between;font-size:13px' }, h('span', { class: 'mut' }, l), h('b', { class: 'mono' }, n)), h('div', { class: 'meter' }, h('i', { style: 'width:' + (n / tot * 100) + '%' })))))
+  })()
+  wrap.append(h('div', { class: 'grid2' }, chartCard, att), h('div', { class: 'grid3' }, leaders, liveCard, plans))
+  return wrap
 }
 
 /* ---------- teachers ---------- */
-const fmtDate = (s) => (s ? new Date(s).toLocaleDateString(undefined, { day: '2-digit', month: 'short', year: 'numeric' }) : '—')
-const daysLeft = (s) => (s ? Math.ceil((Date.parse(s) - Date.now()) / 86400000) : null)
-async function loadTeachers() { await guard('Could not load teachers', async () => { teachers = await rpc('admin_list_teachers'); renderTeachers() }, true) }
-
-function renderTeachers() {
-  const q = $('q').value.trim().toLowerCase()
-  const t = teachers.filter((x) => x.role !== 'owner')
-  const c = { active: 0, soon: 0, expired: 0, suspended: 0, pending: 0 }
-  for (const x of t) {
-    c[x.status] = (c[x.status] || 0) + 1
-    const d = daysLeft(x.expires_at)
-    if (x.status === 'active' && d !== null && d <= 7) c.soon++
-  }
-  $('stats').replaceChildren(...[['Active', c.active], ['Ending ≤7d', c.soon], ['Expired', c.expired], ['Suspended', c.suspended], ['Pending', c.pending]].map(([l, n]) => h('div', { class: 'stat' }, h('b', {}, n), h('span', {}, l))))
-  const rows = t.filter((x) => x.username.includes(q)).map((x) => {
-    const d = daysLeft(x.expires_at)
-    const susp = x.stored_status === 'suspended'
-    return h('div', { class: 'row' },
-      h('div', {}, h('b', {}, x.username), h('div', { class: 'mut' }, 'Last login: ' + fmtDate(x.last_sign_in_at))),
-      h('div', {}, h('span', { class: 'badge b-' + x.status }, x.status), x.in_use ? h('span', { class: 'badge b-pending', style: 'margin-left:6px' }, 'in use now') : null),
-      h('div', { class: 'mut' }, (x.status === 'active' && !x.expires_at ? '♾ Lifetime access' : 'Expires: ' + fmtDate(x.expires_at) + (d !== null && x.status === 'active' ? ' (' + d + 'd left)' : ''))),
-      h('div', { class: 'acts' },
-        h('button', { class: 'pri', onclick: () => renew(x) }, 'Renew'),
-        h('button', { onclick: () => act(susp ? 'Activate' : 'Suspend', () => rpc('admin_set_status', { p_username: x.username, p_status: susp ? 'active' : 'suspended' }), x.username + (susp ? ' activated.' : ' suspended.')) }, susp || x.stored_status === 'pending' ? 'Activate' : 'Suspend'),
-        x.in_use ? h('button', { onclick: () => act('Force sign-out', () => rpc('admin_clear_session', { p_username: x.username }), x.username + ' freed. The other device is locked at its next check.') }, 'Force Sign-out') : null,
-        h('button', { onclick: () => setExpiry(x) }, 'Set Expiry'),
-        h('button', { onclick: () => resetPw(x.username) }, 'Reset Password'),
-        h('button', { class: 'dng', onclick: () => del(x.username) }, 'Delete')))
+function vTeachers() {
+  const base = teachers.filter((x) => x.role !== 'owner')
+  const isSoon = (x) => x.status === 'active' && x.expires_at && daysLeft(x.expires_at) <= 7
+  const F = { all: () => true, active: (x) => x.status === 'active', soon: isSoon, expired: (x) => x.status === 'expired', suspended: (x) => x.status === 'suspended', pending: (x) => x.status === 'pending', use: (x) => x.in_use }
+  const chips = [['all', 'All'], ['active', 'Active'], ['soon', 'Ending ≤ 7d'], ['expired', 'Expired'], ['suspended', 'Suspended'], ['pending', 'Pending'], ['use', 'In use now']]
+  const q = tQuery.trim().toLowerCase()
+  const S = { name: (a, b) => a.username.localeCompare(b.username), expiry: (a, b) => (Date.parse(a.expires_at || '9999-01-01')) - (Date.parse(b.expires_at || '9999-01-01')), polls: (a, b) => (uOf(b.username)?.polls_30d || 0) - (uOf(a.username)?.polls_30d || 0), last: (a, b) => (Date.parse(uOf(b.username)?.last_class_at || 0) || 0) - (Date.parse(uOf(a.username)?.last_class_at || 0) || 0), login: (a, b) => (Date.parse(b.last_sign_in_at || 0) || 0) - (Date.parse(a.last_sign_in_at || 0) || 0) }
+  const list = base.filter(F[tFilter] || F.all).filter((x) => !q || x.username.includes(q) || (x.display_name || '').toLowerCase().includes(q)).sort(S[tSort] || S.name)
+  const search = h('input', { placeholder: 'Search name or username…', value: tQuery, autocapitalize: 'none', oninput: (e) => { tQuery = e.target.value; const pos = e.target.selectionStart; render(); const i = document.querySelector('#view .search input'); if (i) { i.focus(); i.setSelectionRange(pos, pos) } } })
+  const sort = h('select', { 'aria-label': 'Sort', onchange: (e) => { tSort = e.target.value; render() } }, ...[['name', 'Sort: name'], ['expiry', 'Sort: ending soonest'], ['polls', 'Sort: polls this month'], ['last', 'Sort: last poll'], ['login', 'Sort: last login']].map(([v, l]) => h('option', { value: v, selected: v === tSort }, l)))
+  const allSel = list.length && list.every((x) => selected.has(x.username))
+  const head = h('div', { class: 'tr th' }, h('input', { type: 'checkbox', class: 'cb', 'aria-label': 'Select all', checked: allSel, onclick: (e) => { e.stopPropagation(); for (const x of list) e.target.checked ? selected.add(x.username) : selected.delete(x.username); render() } }), h('span', {}, 'Teacher'), h('span', {}, 'Status'), h('span', { class: 'c-use' }, 'Usage · 30 days'), h('span', { class: 'c-exp' }, 'Plan'), h('span', { class: 'c-acts', style: 'text-align:right' }, 'Actions'))
+  const rows = list.map((x) => {
+    const u = uOf(x.username), a = activity(u), d = daysLeft(x.expires_at)
+    const life = x.status === 'active' && !x.expires_at
+    const pct = life ? 100 : d === null ? 0 : Math.max(0, Math.min(100, d / 30 * 100))
+    const dc = life ? '#22d3ee' : d !== null && d <= 7 ? '#fbbf24' : d !== null && d <= 0 ? '#fb7185' : '#34d399'
+    return h('div', { class: 'tr' + (selected.has(x.username) ? ' sel' : ''), onclick: () => openTeacher(x.username) },
+      h('input', { type: 'checkbox', class: 'cb', 'aria-label': 'Select ' + x.username, checked: selected.has(x.username), onclick: (e) => { e.stopPropagation(); e.target.checked ? selected.add(x.username) : selected.delete(x.username); render() } }),
+      h('div', { class: 'who' }, avatar(x.username, '', RING[a.k]), h('div', {}, h('b', {}, nameOf(x)), h('small', {}, '@' + x.username + ' · last login ' + (x.last_sign_in_at ? ago(x.last_sign_in_at).toLowerCase() : 'never')))),
+      h('div', { style: 'display:grid;gap:5px;justify-items:start' }, statusPill(x), x.in_use ? pill('use', 'In use') : null),
+      h('div', { class: 'cell c-use' }, usage ? spark(u?.daily) : h('span', { class: 'dim' }, '—'), h('small', {}, usage ? (u?.last_class_at ? nf(u.polls_30d) + ' polls · last ' + ago(u.last_class_at).toLowerCase() : 'no poll data yet') : '')),
+      h('div', { class: 'exp c-exp' }, h('div', { class: 'dial', style: '--p:' + pct + ';--dc:' + dc }), h('div', { class: 'cell' }, h('b', { style: 'font-size:13px' }, life ? '♾ Lifetime' : x.expires_at ? (d <= 0 ? 'Ended' : d + ' days left') : '—'), h('small', {}, x.expires_at ? fmtDate(x.expires_at) : life ? 'never expires' : ''))),
+      h('div', { class: 'acts c-acts' }, h('button', { class: 'btn sm pri', onclick: (e) => { e.stopPropagation(); renew(x) } }, 'Renew'), h('button', { class: 'btn sm', onclick: (e) => { e.stopPropagation(); openTeacher(x.username) } }, 'Manage')))
   })
-  $('list').replaceChildren(...(rows.length ? rows : [h('div', { class: 'row mut' }, t.length ? 'No match.' : 'No teachers yet. Use “Add Teachers”.')]))
+  return h('div', {},
+    h('div', { class: 'chips' }, ...chips.map(([k, l]) => h('button', { class: 'fchip' + (tFilter === k ? ' on' : ''), onclick: () => { tFilter = k; render() } }, l, h('em', {}, base.filter(F[k]).length)))),
+    h('div', { class: 'tools' }, h('div', { class: 'search' }, svg('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>'), search), sort,
+      h('button', { class: 'btn', onclick: teachersCsv }, svg(I.dl), 'Export CSV'), h('button', { class: 'btn pri', onclick: () => go('add') }, '+ Add Teachers')),
+    h('div', { class: 'card tbl' }, head, ...(rows.length ? rows : [h('div', { class: 'empty' }, base.length ? 'No teacher matches.' : 'No teachers yet. Use “Add Teachers”.')])))
 }
-async function act(label, f, done) { await guard(label + ' failed', async () => { await f(); say(done, true); await loadTeachers() }) }
+function teachersCsv() {
+  const q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"'
+  const head = ['username', 'name_in_app', 'status', 'expires', 'last_login', 'in_use', 'last_poll', 'polls_30d', 'classes_30d', 'students_30d']
+  const lines = teachers.filter((x) => x.role !== 'owner').map((x) => { const u = uOf(x.username); return [x.username, x.display_name, x.status, x.expires_at ? x.expires_at.slice(0, 10) : (x.status === 'active' ? 'lifetime' : ''), x.last_sign_in_at ? x.last_sign_in_at.slice(0, 10) : '', x.in_use ? 'yes' : '', u?.last_class_at ? u.last_class_at.slice(0, 10) : '', u?.polls_30d ?? '', u?.classes_30d ?? '', u?.students_30d ?? ''].map(q).join(',') })
+  download('teachers-' + new Date().toISOString().slice(0, 10) + '.csv', head.join(',') + '\n' + lines.join('\n') + '\n')
+}
+function download(name, text) { const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/csv' })), download: name }); document.body.append(a); a.click(); a.remove() }
 
-/* ---------- dialogs ---------- */
+/* ---------- bulk ---------- */
+function renderBulk() {
+  const b = $('bulk'), n = selected.size
+  b.classList.toggle('show', n > 0 && page === 'teachers')
+  if (!n) return b.replaceChildren()
+  const users = [...selected]
+  const many = async (label, f, done) => {
+    await guard(label + ' failed', async () => { let ok = 0; for (const u of users) { try { await f(u); ok++ } catch (e) { if (e.message === 'signed out') throw e; toast(u + ': ' + e.message, 'bad') } } toast(done.replace('{n}', ok), 'ok'); selected.clear(); await loadAll() })
+  }
+  const renewAll = () => dialog(h('b', {}, 'Renew ' + n + ' teacher' + (n === 1 ? '' : 's')), h('div', { class: 'mut' }, users.join(', ')),
+    ...PLANS.map(([name, d]) => h('button', { class: 'btn pri plan', onclick: () => { closeDlg(); many('Renew', (u) => rpc('admin_renew', { p_username: u, p_days: d }), '{n} renewed · ' + name) } }, name + ' · ' + d + ' days', h('small', {}, 'Added after each current expiry'))),
+    h('div', { class: 'row-acts' }, h('button', { class: 'btn', onclick: closeDlg }, 'Cancel')))
+  const confirmDo = (title, text, label, f, done, danger) => dialog(h('b', {}, title), h('div', { class: 'mut' }, text), h('div', { class: 'mut mono', style: 'font-size:12px' }, users.join(', ')), h('div', { class: 'row-acts' }, h('button', { class: 'btn ' + (danger ? 'dng' : 'pri'), onclick: () => { closeDlg(); many(label, f, done) } }, label), h('button', { class: 'btn', onclick: closeDlg }, 'Cancel')))
+  b.replaceChildren(h('b', {}, n + ' selected'),
+    h('button', { class: 'btn sm pri', onclick: renewAll }, 'Renew…'),
+    h('button', { class: 'btn sm ok', onclick: () => confirmDo('Activate ' + n + '?', 'They can sign in again.', 'Activate', (u) => rpc('admin_set_status', { p_username: u, p_status: 'active' }), '{n} activated') }, 'Activate'),
+    h('button', { class: 'btn sm dng', onclick: () => confirmDo('Suspend ' + n + '?', 'Their app locks within 2 minutes. You can Activate them again any time.', 'Suspend', (u) => rpc('admin_set_status', { p_username: u, p_status: 'suspended' }), '{n} suspended', true) }, 'Suspend'),
+    h('button', { class: 'btn sm', onclick: () => { selected.clear(); render() } }, 'Clear'))
+}
+
+/* ---------- drawer ---------- */
+async function openTeacher(username) {
+  const x = teachers.find((t) => t.username === username); if (!x) return
+  const u = uOf(username), a = activity(u), d = daysLeft(x.expires_at), owner = x.role === 'owner'
+  const susp = x.stored_status === 'suspended'
+  const hist = h('div', { class: 'tl' }, h('div', {}, 'Loading history…'))
+  const btn = (label, f, cls) => h('button', { class: 'btn ' + (cls || ''), onclick: f }, label)
+  $('drawer').replaceChildren(
+    h('div', { style: 'display:flex;justify-content:flex-end;margin-bottom:6px' }, h('button', { class: 'btn ic', 'aria-label': 'Close', onclick: closeDrawer }, svg(I.x))),
+    h('div', { class: 'dh' }, avatar(username, 'l', RING[a.k]), h('div', {}, h('b', {}, nameOf(x)), h('small', {}, '@' + username), h('div', { style: 'display:flex;gap:6px;margin-top:6px;flex-wrap:wrap' }, statusPill(x), x.in_use ? pill('use', 'In use now') : null, pill(a.k, a.t)))),
+    h('div', { class: 'card', style: 'padding:14px' }, h('div', { class: 'ch', style: 'margin-bottom:8px' }, h('span', { class: 'hud' }, 'Polls per day · 30 days'), h('span', { class: 'hud' }, u ? nf(u.polls_30d) + ' total' : '')), spark(u?.daily)),
+    h('div', { class: 'mini' },
+      h('div', {}, h('span', {}, 'Last poll'), h('b', {}, u?.last_class_at ? ago(u.last_class_at) : '—')),
+      h('div', {}, h('span', {}, 'This week'), h('b', {}, u ? u.classes_7d + ' cls · ' + nf(u.polls_7d) + ' polls' : '—')),
+      h('div', {}, h('span', {}, 'This month'), h('b', {}, u ? u.classes_30d + ' cls · ' + nf(u.polls_30d) + ' polls' : '—')),
+      h('div', {}, h('span', {}, 'Students · 30d'), h('b', {}, u ? nf(u.students_30d) : '—')),
+      h('div', {}, h('span', {}, 'Plan'), h('b', {}, owner ? 'Owner' : x.status === 'active' && !x.expires_at ? '♾ Lifetime' : x.expires_at ? (d <= 0 ? 'Ended ' : d + ' days · ') + fmtDate(x.expires_at) : '—')),
+      h('div', {}, h('span', {}, 'Last login'), h('b', {}, x.last_sign_in_at ? fmtDate(x.last_sign_in_at) : 'never'))),
+    owner ? h('div', { class: 'note' }, 'This is an owner account. Manage it from My Account.') : h('div', { class: 'dacts' },
+      btn('Renew', () => renew(x), 'pri'), btn(susp || x.stored_status === 'pending' ? 'Activate' : 'Suspend', () => act(susp ? 'Activate' : 'Suspend', () => rpc('admin_set_status', { p_username: username, p_status: susp || x.stored_status === 'pending' ? 'active' : 'suspended' }), username + (susp || x.stored_status === 'pending' ? ' activated.' : ' suspended.')), susp || x.stored_status === 'pending' ? 'ok' : ''),
+      btn('Set Name', () => setName(x)), btn('Set Expiry', () => setExpiry(x)), btn('Reset Password', () => resetPw(username)),
+      brandsOn ? btn('🎨 Set Brand' + (x.brand_name ? ' · ' + x.brand_name : ''), () => setBrand(x), 'pri') : null,
+      x.in_use ? btn('Force Sign-out', () => act('Force sign-out', () => rpc('admin_clear_session', { p_username: username }), username + ' freed. The other device locks at its next check.')) : btn('Copy Login ID', () => { navigator.clipboard?.writeText(username); toast('Copied ' + username, 'ok') }),
+      btn('Delete', () => del(username), 'dng')),
+    h('div', { class: 'ch', style: 'margin-top:8px' }, h('h3', {}, 'History'), h('span', { class: 'hud' }, 'audit log')), hist)
+  $('drawer').classList.add('show'); $('scrim').classList.add('show')
+  if (!audit) await loadAudit()
+  const ev = (audit || []).filter((e) => e.target_username === username).slice(0, 12)
+  hist.replaceChildren(...(ev.length ? ev.map((e) => h('div', {}, h('small', {}, new Date(e.at).toLocaleString() + ' · by ' + (e.actor_username || '—')), e.action.replace(/_/g, ' ') + (e.detail && Object.keys(e.detail).length ? ' · ' + Object.entries(e.detail).map(([k, v]) => k + ': ' + (v === null ? '—' : String(v).slice(0, 24))).join(', ') : ''))) : [h('div', {}, h('small', {}, '—'), 'No changes recorded yet.')]))
+}
+function closeDrawer() { $('drawer').classList.remove('show'); $('scrim').classList.remove('show') }
+
+/* ---------- usage ---------- */
+function vUsage() {
+  const wrap = h('div', {}, h('div', { class: 'note' + (usageMissing ? ' warn' : '') }, usageMissing ? 'Run supabase/006_admin_usage.sql in Supabase → SQL Editor to switch on usage numbers.' : 'Counted from app version 1.19.11 onward. A class = one live link on one day with at least one poll. Days in Indian time.'))
+  const rows = (usage || []).map((u) => ({ u, a: activity(u) }))
+  const counts = { all: rows.length, on: 0, slow: 0, idle: 0, none: 0 }; for (const r of rows) counts[r.a.k]++
+  const sel = h('select', { 'aria-label': 'Sort', onchange: (e) => { uSort = e.target.value; render() } }, ...[['last', 'Sort: last poll'], ['polls', 'Sort: polls this month'], ['students', 'Sort: students reached'], ['name', 'Sort: name']].map(([v, l]) => h('option', { value: v, selected: v === uSort }, l)))
+  wrap.append(h('div', { class: 'tools' }, ...[['all', 'All'], ['on', 'Active this week'], ['slow', 'Slowing down'], ['idle', 'Idle 30+ days'], ['none', 'No data yet']].map(([k, l]) => h('button', { class: 'fchip' + (uFilter === k ? ' on' : ''), onclick: () => { uFilter = k; render() } }, l, h('em', {}, counts[k]))), h('span', { style: 'flex:1' }), sel, h('button', { class: 'btn', onclick: usageCsv, disabled: !rows.length }, svg(I.dl), 'CSV')))
+  const S = { last: (a, b) => (Date.parse(b.u.last_class_at || 0) || 0) - (Date.parse(a.u.last_class_at || 0) || 0), polls: (a, b) => b.u.polls_30d - a.u.polls_30d, students: (a, b) => b.u.students_30d - a.u.students_30d, name: (a, b) => a.u.username.localeCompare(b.u.username) }
+  const list = rows.filter((r) => uFilter === 'all' || r.a.k === uFilter).sort(S[uSort])
+  wrap.append(h('div', { class: 'ucards' }, ...(list.length ? list.map(({ u, a }) => h('div', { class: 'card uc', onclick: () => openTeacher(u.username) },
+    h('div', { class: 'who' }, avatar(u.username, '', RING[a.k]), h('div', { style: 'flex:1' }, h('b', {}, nameOf(u) + (u.username === me ? ' (you)' : '')), h('small', {}, '@' + u.username)), pill(a.k, a.t)),
+    spark(u.daily),
+    h('div', { class: 'mini', style: 'margin:0' },
+      h('div', {}, h('span', {}, 'Last poll'), h('b', {}, u.last_class_at ? ago(u.last_class_at) : '—')),
+      h('div', {}, h('span', {}, 'This week'), h('b', {}, nf(u.polls_7d) + ' polls')),
+      h('div', {}, h('span', {}, 'This month'), h('b', {}, u.classes_30d + ' cls · ' + nf(u.polls_30d))),
+      h('div', {}, h('span', {}, 'Students · 30d'), h('b', {}, nf(u.students_30d)))))) : [h('div', { class: 'card empty' }, usage ? 'No teachers in this group.' : 'No usage data yet.')])))
+  return wrap
+}
+function usageCsv() {
+  const q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"'
+  const head = ['username', 'name', 'status', 'last_poll', 'classes_7d', 'polls_7d', 'classes_30d', 'polls_30d', 'students_30d']
+  download('poll-usage-' + new Date().toISOString().slice(0, 10) + '.csv', head.join(',') + '\n' + (usage || []).map((u) => [u.username, u.display_name, u.role === 'owner' ? 'owner' : u.status, u.last_class_at ? u.last_class_at.slice(0, 10) : '', u.classes_7d, u.polls_7d, u.classes_30d, u.polls_30d, u.students_30d].map(q).join(',')).join('\n') + '\n')
+}
+
+/* ---------- dialogs (same server actions as before) ---------- */
 function dialog(...kids) { $('dbody').replaceChildren(...kids); const d = $('dlg'); if (!d.open) d.showModal(); return d }
 const closeDlg = () => $('dlg').close()
 function genPw(n = 10) {
@@ -217,91 +683,238 @@ function genPw(n = 10) {
   while (s.length < n) for (const b of crypto.getRandomValues(new Uint8Array(n))) if (b < lim && s.length < n) s += A[b % A.length]
   return s
 }
+async function after(label, f, done) { await act(label, f, done); const open = $('drawer').classList.contains('show') && $('drawer').querySelector('.dh small')?.textContent?.slice(1); if (open) openTeacher(open) }
 function renew(x) {
   const base = Math.max(Date.now(), x.expires_at ? Date.parse(x.expires_at) : 0)
-  const btns = PLANS.map(([name, d]) => h('button', { class: 'pri', style: 'text-align:left;padding:12px', onclick: () => { closeDlg(); act('Renew', () => rpc('admin_renew', { p_username: x.username, p_days: d }), x.username + ' renewed: ' + name + ' (' + d + ' days).') } },
-    name + ' · ' + d + ' days', h('div', { style: 'font-weight:400;font-size:12px' }, 'New expiry: ' + fmtDate(new Date(base + d * 86400000).toISOString()))))
-  const life = h('button', { class: 'pri', style: 'text-align:left;padding:12px', onclick: () => { closeDlg(); act('Lifetime', async () => { await rpc('admin_set_status', { p_username: x.username, p_status: 'active' }); await rpc('admin_set_expiry', { p_username: x.username, p_expires_at: null }) }, x.username + ' now has Lifetime access (never expires).') } },
-    '♾ Lifetime · never expires', h('div', { style: 'font-weight:400;font-size:12px' }, 'Account stays Active until you Suspend it. Choosing a monthly/yearly plan later makes it time-limited again.'))
-  dialog(h('b', {}, 'Renew ' + x.username), h('div', { class: 'mut' }, 'Makes the account Active. Days are added after the current expiry if it is still in the future, otherwise from today.'), ...btns, life, h('div', { class: 'acts' }, h('button', { onclick: closeDlg }, 'Cancel')))
+  const btns = PLANS.map(([name, d]) => h('button', { class: 'btn pri plan', onclick: () => { closeDlg(); after('Renew', () => rpc('admin_renew', { p_username: x.username, p_days: d }), x.username + ' renewed: ' + name + ' (' + d + ' days).') } },
+    name + ' · ' + d + ' days', h('small', {}, 'New expiry: ' + fmtDate(new Date(base + d * DAY).toISOString()))))
+  const life = h('button', { class: 'btn plan', onclick: () => { closeDlg(); after('Lifetime', async () => { await rpc('admin_set_status', { p_username: x.username, p_status: 'active' }); await rpc('admin_set_expiry', { p_username: x.username, p_expires_at: null }) }, x.username + ' now has Lifetime access.') } },
+    '♾ Lifetime · never expires', h('small', {}, 'Stays Active until you Suspend it.'))
+  dialog(h('b', {}, 'Renew ' + nameOf(x)), h('div', { class: 'mut' }, 'Makes the account Active. Days are added after the current expiry if it is still in the future, otherwise from today.'), ...btns, life, h('div', { class: 'row-acts' }, h('button', { class: 'btn', onclick: closeDlg }, 'Cancel')))
 }
 function setExpiry(x) {
   const inp = h('input', { type: 'date', value: x.expires_at ? x.expires_at.slice(0, 10) : '' })
-  dialog(h('b', {}, 'Expiry for ' + x.username), inp, h('div', { class: 'mut' }, 'Leave empty for no expiry. Access ends at the end of that day (server time, UTC).'),
-    h('div', { class: 'acts' }, h('button', { class: 'pri', onclick: () => { closeDlg(); const v = inp.value ? inp.value + 'T23:59:59Z' : null; act('Set expiry', () => rpc('admin_set_expiry', { p_username: x.username, p_expires_at: v }), 'Expiry updated for ' + x.username + '.') } }, 'Save'), h('button', { onclick: closeDlg }, 'Cancel')))
+  dialog(h('b', {}, 'Expiry for ' + x.username), inp, h('div', { class: 'mut' }, 'Leave empty for no expiry. Access ends at the end of that day (UTC).'),
+    h('div', { class: 'row-acts' }, h('button', { class: 'btn pri', onclick: () => { closeDlg(); const v = inp.value ? inp.value + 'T23:59:59Z' : null; after('Set expiry', () => rpc('admin_set_expiry', { p_username: x.username, p_expires_at: v }), 'Expiry updated for ' + x.username + '.') } }, 'Save'), h('button', { class: 'btn', onclick: closeDlg }, 'Cancel')))
+}
+function setName(x) {
+  const inp = h('input', { value: x.display_name || '', maxlength: 40, placeholder: 'e.g. Abhinay Sir', spellcheck: 'false' })
+  dialog(h('b', {}, 'Name in app · ' + x.username), inp, h('div', { class: 'mut' }, 'Shown in this teacher\'s app ("Abhinay Sir\'s Classes" on the Hall of Fame, "Signed In As …"). 1–40 characters. Visible after their next sign-in.'),
+    h('div', { class: 'row-acts' }, h('button', { class: 'btn pri', onclick: () => { const n = inp.value.trim(); if (!n) return; closeDlg(); after('Set name', () => rpc('admin_set_display_name', { p_username: x.username, p_name: n }), 'Name updated for ' + x.username + ': ' + n) } }, 'Save'), h('button', { class: 'btn', onclick: closeDlg }, 'Cancel')))
+  setTimeout(() => inp.focus(), 50)
 }
 function resetPw(u) {
   const box = h('input', { class: 'mono', value: genPw(), spellcheck: 'false', autocapitalize: 'none', 'aria-label': 'New password' })
-  dialog(h('b', {}, 'Reset password for ' + u), h('div', { class: 'mut' }, 'A random password is filled in. You may type your own (6 or more characters, a PIN like 482915 also works). Press Apply, then send it to the teacher.'), box,
-    h('div', { class: 'acts' },
-      h('button', { class: 'pri', onclick: async (e) => { const pw = box.value.trim(); if (pw.length < 6) return say('Password needs at least 6 characters.'); e.target.disabled = true; await guard('Reset failed', async () => { await fn({ action: 'reset_password', username: u, password: pw }); say('Password reset for ' + u + '.', true); e.target.textContent = 'Applied ✓' }); e.target.disabled = false } }, 'Apply'),
-      h('button', { onclick: () => navigator.clipboard?.writeText(u + ' / ' + box.value.trim()) }, 'Copy'), h('button', { onclick: closeDlg }, 'Close')))
+  const apply = h('button', { class: 'btn pri', onclick: async () => { const pw = box.value.trim(); if (pw.length < 6) return toast('Password needs at least 6 characters.', 'bad'); apply.disabled = true; await guard('Reset failed', async () => { await fn({ action: 'reset_password', username: u, password: pw }); toast('Password reset for ' + u + '.', 'ok'); apply.textContent = 'Applied ✓' }); apply.disabled = false } }, 'Apply')
+  dialog(h('b', {}, 'Reset password · ' + u), h('div', { class: 'mut' }, 'A random password is filled in. You may type your own (6+ characters; a PIN like 482915 also works). Apply, then send it to the teacher.'), box,
+    h('div', { class: 'row-acts' }, apply, h('button', { class: 'btn', onclick: () => { navigator.clipboard?.writeText(u + ' / ' + box.value.trim()); toast('Copied', 'ok') } }, 'Copy'), h('button', { class: 'btn', onclick: closeDlg }, 'Close')))
 }
 function del(u) {
   const inp = h('input', { placeholder: 'Type the username to confirm', autocapitalize: 'none' })
-  dialog(h('b', { class: 'err' }, 'Delete ' + u + '?'), h('div', { class: 'mut' }, 'The account is removed permanently. To only stop access, use Suspend instead.'), inp,
-    h('div', { class: 'acts' }, h('button', { class: 'dng', onclick: () => { if (inp.value.trim().toLowerCase() !== u) return; closeDlg(); act('Delete', () => fn({ action: 'delete', username: u }), u + ' deleted.') } }, 'Delete Forever'), h('button', { onclick: closeDlg }, 'Cancel')))
+  dialog(h('b', { class: 'err', style: 'font-size:17px' }, 'Delete ' + u + '?'), h('div', { class: 'mut' }, 'The account is removed permanently. To only stop access, use Suspend instead.'), inp,
+    h('div', { class: 'row-acts' }, h('button', { class: 'btn dng', onclick: () => { if (inp.value.trim().toLowerCase() !== u) return toast('Type ' + u + ' exactly to confirm.', 'bad'); closeDlg(); closeDrawer(); act('Delete', () => fn({ action: 'delete', username: u }), u + ' deleted.') } }, 'Delete Forever'), h('button', { class: 'btn', onclick: closeDlg }, 'Cancel')))
 }
 
 /* ---------- add teachers ---------- */
 let lastCreated = []
-async function createMany() {
-  const names = [...new Set($('names').value.split(/[\s,;]+/).map((s) => s.trim().toLowerCase()).filter(Boolean))]
+function vAdd() {
+  const names = h('textarea', { id: 'names', placeholder: 'teacher_ravi\nteacher_meena\n…', spellcheck: 'false', autocapitalize: 'none' })
+  const plan = h('select', { id: 'plan' }, ...[['30', 'Monthly (30 days)'], ['183', 'Half-Yearly (183 days)'], ['365', 'Yearly (365 days)'], ['lifetime', 'Lifetime (never expires)'], ['0', 'Create as Pending (no access yet)'], ['custom', 'Custom days…']].map(([v, l]) => h('option', { value: v }, l)))
+  const days = h('input', { id: 'days', type: 'number', min: 0, max: 400, value: 30, class: 'hide', 'aria-label': 'Custom days' })
+  plan.onchange = () => { days.classList.toggle('hide', plan.value !== 'custom'); if (plan.value !== 'custom' && plan.value !== 'lifetime') days.value = plan.value }
+  const common = h('input', { id: 'common', placeholder: 'e.g. 482915 or abc123 (6+ characters)', autocomplete: 'off', spellcheck: 'false' })
+  const brandsel = h('select', { id: 'brandsel' }, h('option', { value: '' }, 'Default (no brand)'), ...brands.map((b) => h('option', { value: b.id }, b.name)))
+  const create = h('button', { class: 'btn pri', onclick: () => createMany(names, plan, days, common, brandsel, create) }, 'Create Accounts')
+  const out = h('div', { id: 'created' })
+  if (lastCreated.length) showCreated(out)
+  return h('div', { class: 'grid2' },
+    h('div', { class: 'card edge form' }, h('div', { class: 'hud' }, 'One username per line · a–z, 0–9, _ · 3–24 characters'), names,
+      h('label', {}, 'Plan', plan), days, h('label', {}, 'Starting password for everyone (optional — empty = a different random password each)', common),
+      brandsOn ? h('label', {}, 'Brand for all these accounts', brandsel) : null, create),
+    h('div', {}, out))
+}
+function showCreated(out) {
+  out.replaceChildren(h('div', { class: 'card' },
+    h('div', { class: 'ch' }, h('h3', {}, 'Save these now'), h('span', { class: 'hud' }, 'shown only once')),
+    h('div', { class: 'row-acts', style: 'margin-bottom:10px' }, h('button', { class: 'btn', onclick: () => download('new-teachers.csv', 'username,password,result\n' + lastCreated.map((r) => [r.username, r.password, r.result].join(',')).join('\n') + '\n') }, 'Download CSV'), h('button', { class: 'btn', onclick: () => { navigator.clipboard?.writeText(lastCreated.filter((x) => x.password).map((x) => x.username + ' / ' + x.password).join('\n')); toast('Copied', 'ok') } }, 'Copy All')),
+    h('table', {}, h('tr', {}, h('th', {}, 'Username'), h('th', {}, 'Password'), h('th', {}, 'Result')), ...lastCreated.map((x) => h('tr', {}, h('td', {}, x.username), h('td', { class: 'mono' }, x.password || '—'), h('td', { class: x.result === 'created' ? 'okm' : 'err' }, x.result))))))
+}
+async function createMany(namesEl, planEl, daysEl, commonEl, brandEl, btn) {
+  const names = [...new Set(namesEl.value.split(/[\s,;]+/).map((s) => s.trim().toLowerCase()).filter(Boolean))]
   const bad = names.filter((n) => !USER_RE.test(n))
-  if (!names.length) return say('Enter at least one username.')
-  if (bad.length) return say('Invalid usernames: ' + bad.slice(0, 5).join(', '))
-  if (names.length > 100) return say('Maximum 100 at a time.')
-  const life = $('plan').value === 'lifetime'
-  const days = life ? 'lifetime' : Math.floor(Number($('days').value))
-  if (!life && !(days >= 0 && days <= 400)) return say('Days must be 0–400.')
-  const common = $('common').value.trim()
-  if (common && common.length < 6) return say('Starting password needs at least 6 characters.')
-  $('create').disabled = true
+  if (!names.length) return toast('Enter at least one username.', 'bad')
+  if (bad.length) return toast('Invalid usernames: ' + bad.slice(0, 5).join(', '), 'bad')
+  if (names.length > 100) return toast('Maximum 100 at a time.', 'bad')
+  const life = planEl.value === 'lifetime'
+  const days = life ? 'lifetime' : Math.floor(Number(planEl.value === 'custom' ? daysEl.value : planEl.value))
+  if (!life && !(days >= 0 && days <= 400)) return toast('Days must be 0–400.', 'bad')
+  const common = commonEl.value.trim()
+  if (common && common.length < 6) return toast('Starting password needs at least 6 characters.', 'bad')
+  btn.disabled = true
   await guard('Create failed', async () => {
     const accounts = names.map((username) => ({ username, password: common || genPw(), days }))
-    const r = await fn({ action: 'create_many', accounts })
+    const r = await fn({ action: 'create_many', accounts, ...(brandsOn ? { brand_id: brandEl.value || null } : {}) })
     const pw = Object.fromEntries(accounts.map((a) => [a.username, a.password]))
     lastCreated = r.results.map((x) => ({ username: x.username, password: x.ok ? pw[x.username] : '', result: x.ok ? 'created' : x.error + (x.detail ? ' (' + x.detail + ')' : '') }))
-    $('ctable').replaceChildren(h('tr', {}, h('th', {}, 'Username'), h('th', {}, 'Password'), h('th', {}, 'Result')),
-      ...lastCreated.map((x) => h('tr', {}, h('td', {}, x.username), h('td', { class: 'mono' }, x.password || '—'), h('td', { class: x.result === 'created' ? 'okm' : 'err' }, x.result))))
-    $('created').classList.remove('hide')
-    say(lastCreated.filter((x) => x.result === 'created').length + ' of ' + lastCreated.length + ' accounts created.', true)
-    $('names').value = ''
-    $('common').value = ''
-    await loadTeachers()
+    toast(lastCreated.filter((x) => x.result === 'created').length + ' of ' + lastCreated.length + ' accounts created.', 'ok')
+    namesEl.value = ''; commonEl.value = ''
+    await loadAll()
   })
-  $('create').disabled = false
+  btn.disabled = false
 }
-function csvOf(rows) { return 'username,password,result\n' + rows.map((r) => [r.username, r.password, r.result].join(',')).join('\n') + '\n' }
+
+/* ---------- brands (only when the brand backend exists) ---------- */
+const LOGO_MAX = 190000
+async function loadBrands() { await guard('Could not load brands', async () => { brands = (await fn({ action: 'brand_list' })).brands || []; if (page === 'brands') render() }) }
+function vBrands() {
+  const used = {}; for (const t of teachers) if (t.brand_id) used[t.brand_id] = (used[t.brand_id] || 0) + 1
+  return h('div', {}, h('div', { class: 'tools' }, h('div', { class: 'mut', style: 'flex:1' }, 'A brand = a name (max 30 letters) + a logo. Teachers in a brand see that name and logo in their app.'), h('button', { class: 'btn pri', onclick: () => editBrand(null) }, '+ New Brand')),
+    h('div', { class: 'ucards' }, ...(brands.length ? brands.map((b) => h('div', { class: 'card', style: 'display:flex;align-items:center;gap:12px' }, b.logo ? h('img', { src: b.logo, width: 46, height: 46, alt: '', style: 'border-radius:12px' }) : avatar(b.name), h('div', { style: 'flex:1;min-width:0' }, h('b', {}, b.name), h('div', { class: 'mut' }, (used[b.id] || 0) + ' teacher(s)')), h('button', { class: 'btn sm', onclick: () => editBrand(b) }, 'Edit'), h('button', { class: 'btn sm dng', onclick: () => delBrand(b) }, 'Delete'))) : [h('div', { class: 'card empty' }, 'No brands yet.')])))
+}
+function logoFromFile(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !/^image\//.test(file.type)) return reject(new Error('Pick a picture file.'))
+    // read as data: (the page's CSP allows data: images, not blob:)
+    const rd = new FileReader(), img = new Image()
+    rd.onerror = () => reject(new Error('Could not read that picture.'))
+    rd.onload = () => { img.src = String(rd.result) }
+    img.onload = () => {
+      if (!img.width || !img.height) return reject(new Error('Could not read that picture.'))
+      for (const size of [256, 192, 128, 96]) {
+        const c = document.createElement('canvas'); c.width = c.height = size
+        const g = c.getContext('2d'), k = Math.min(size / img.width, size / img.height)
+        g.imageSmoothingQuality = 'high'
+        g.drawImage(img, (size - img.width * k) / 2, (size - img.height * k) / 2, img.width * k, img.height * k)
+        const out = c.toDataURL('image/png')
+        if (out.length <= LOGO_MAX) return resolve(out)
+      }
+      reject(new Error('Could not shrink that picture. Try another one.'))
+    }
+    img.onerror = () => reject(new Error('Could not read that picture. Use a PNG or JPG.'))
+    rd.readAsDataURL(file)
+  })
+}
+function editBrand(b) {
+  let logo
+  const name = h('input', { value: b ? b.name : '', maxlength: 30, placeholder: 'Brand name (max 30 letters)' })
+  const prev = h('img', { width: 64, height: 64, alt: '', style: 'border-radius:14px;background:#0b1220' + (b && b.logo ? '' : ';display:none') })
+  if (b && b.logo) prev.src = b.logo
+  const file = h('input', { type: 'file', accept: 'image/*' }), note = h('div', { class: 'err' })
+  file.onchange = async () => { note.textContent = ''; try { logo = await logoFromFile(file.files[0]); prev.src = logo; prev.style.display = '' } catch (e) { note.textContent = e.message; file.value = '' } }
+  const save = h('button', { class: 'btn pri', onclick: async () => {
+    const n = name.value.trim(); if (!n) { note.textContent = 'Enter a brand name.'; return }
+    save.disabled = true
+    const body = { action: 'brand_save', name: n }; if (b) body.id = b.id; if (logo) body.logo = logo
+    await guard('Save failed', async () => { await fn(body); closeDlg(); toast('Brand saved.', 'ok'); await loadBrands() })
+    save.disabled = false
+  } }, 'Save')
+  dialog(h('b', {}, b ? 'Edit brand' : 'New brand'), name, h('div', { class: 'mut' }, 'Logo (optional, any size — resized automatically).'), prev, file, note, h('div', { class: 'row-acts' }, save, h('button', { class: 'btn', onclick: closeDlg }, 'Cancel')))
+}
+function delBrand(b) {
+  dialog(h('b', { class: 'err' }, 'Delete brand “' + b.name + '”?'), h('div', { class: 'mut' }, 'Teachers using it go back to the default look. Their accounts are not touched.'),
+    h('div', { class: 'row-acts' }, h('button', { class: 'btn dng', onclick: () => { closeDlg(); guard('Delete failed', async () => { await fn({ action: 'brand_delete', id: b.id }); toast('Brand deleted.', 'ok'); await loadAll(); await loadBrands() }) } }, 'Delete Brand'), h('button', { class: 'btn', onclick: closeDlg }, 'Cancel')))
+}
+async function setBrand(x) {
+  if (!brands.length) await loadBrands()
+  const sel = h('select', {}, h('option', { value: '' }, 'Default (no brand)'), ...brands.map((b) => h('option', { value: b.id, selected: b.id === x.brand_id }, b.name)))
+  dialog(h('b', {}, 'Brand for ' + x.username), sel, h('div', { class: 'row-acts' }, h('button', { class: 'btn pri', onclick: () => { closeDlg(); after('Set brand', () => fn({ action: 'brand_assign', username: x.username, brand_id: sel.value || null }), 'Brand updated for ' + x.username + '.') } }, 'Save'), h('button', { class: 'btn', onclick: closeDlg }, 'Cancel')))
+}
 
 /* ---------- audit ---------- */
-async function loadAudit() {
-  await guard('Could not load audit log', async () => {
-    const a = await rpc('admin_audit', { p_limit: 200 })
-    $('atable').replaceChildren(h('tr', {}, h('th', {}, 'When'), h('th', {}, 'By'), h('th', {}, 'Action'), h('th', {}, 'Teacher'), h('th', {}, 'Details')),
-      ...a.map((x) => h('tr', {}, h('td', {}, new Date(x.at).toLocaleString()), h('td', {}, x.actor_username || ''), h('td', {}, x.action), h('td', {}, x.target_username || ''), h('td', { class: 'mut' }, JSON.stringify(x.detail)))))
-  })
+let aQuery = ''
+function vAudit() {
+  const q = aQuery.trim().toLowerCase()
+  const list = (audit || []).filter((x) => !q || [x.action, x.target_username, x.actor_username].join(' ').toLowerCase().includes(q))
+  const search = h('input', { placeholder: 'Filter by teacher or action…', value: aQuery, oninput: (e) => { aQuery = e.target.value; const pos = e.target.selectionStart; render(); const i = document.querySelector('#view .search input'); if (i) { i.focus(); i.setSelectionRange(pos, pos) } } })
+  return h('div', {}, h('div', { class: 'tools' }, h('div', { class: 'search' }, svg('<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>'), search), h('button', { class: 'btn', onclick: () => { audit = null; loadAudit().then(render) } }, 'Reload')),
+    h('div', { class: 'card' }, audit ? h('table', {}, h('tr', {}, h('th', {}, 'When'), h('th', {}, 'By'), h('th', {}, 'Action'), h('th', {}, 'Teacher'), h('th', {}, 'Details')),
+      ...list.map((x) => h('tr', {}, h('td', { class: 'mono', style: 'font-size:12px' }, new Date(x.at).toLocaleString()), h('td', {}, x.actor_username || ''), h('td', {}, pill('owner', x.action.replace(/_/g, ' '))), h('td', {}, x.target_username || ''), h('td', { class: 'mut mono', style: 'font-size:12px' }, JSON.stringify(x.detail))))) : h('div', { class: 'empty' }, 'Loading…')))
 }
+
+/* ---------- my account ---------- */
+function vAccount() {
+  const m = teachers.find((x) => x.username === me) || { username: me, display_name: '', role: 'owner' }
+  const u = uOf(me)
+  const kv = (k, v, btn) => h('div', { class: 'kv' }, h('span', {}, k), h('b', {}, v), btn || h('i'))
+  const cb = h('button', { class: 'btn sm', onclick: () => { navigator.clipboard?.writeText(me); cb.textContent = 'Copied ✓'; setTimeout(() => (cb.textContent = 'Copy'), 1500) } }, 'Copy')
+  const pw1 = h('input', { type: 'password', placeholder: 'New password (10+ characters)', autocomplete: 'new-password' })
+  const pw2 = h('input', { type: 'password', placeholder: 'Type it again', autocomplete: 'new-password' })
+  const pmsg = h('div', { class: 'err' })
+  const save = h('button', { class: 'btn pri', onclick: async () => {
+    pmsg.className = 'err'; pmsg.textContent = ''
+    if (pw1.value.length < 10) return void (pmsg.textContent = 'Use at least 10 characters for the owner account.')
+    if (pw1.value !== pw2.value) return void (pmsg.textContent = 'The two passwords do not match.')
+    save.disabled = true
+    try {
+      const r = await raw('/auth/v1/user', { method: 'PUT', body: { password: pw1.value } })
+      if (!r.ok) throw new Error(r.body?.msg || r.body?.message || r.body?.error_description || ('Error ' + r.status))
+      pw1.value = pw2.value = ''; pmsg.className = 'okm'; pmsg.textContent = 'Password changed. Save the new one in your password manager.'
+    } catch (e) { pmsg.textContent = 'Could not change: ' + e.message } finally { save.disabled = false }
+  } }, svg(I.key), 'Change Password')
+  return h('div', { class: 'grid2' },
+    h('div', { class: 'card edge' },
+      h('div', { class: 'dh' }, avatar(me, 'l', '#22d3ee'), h('div', {}, h('b', {}, nameOf(m)), h('small', {}, 'Owner · full control'))),
+      kv('Login ID', h('span', { class: 'mono' }, me), cb), kv('Name in app', nameOf(m), h('button', { class: 'btn sm', onclick: () => setName(m) }, 'Edit')),
+      kv('Role', 'Owner'), kv('Account created', fmtDate(m.created_at)), kv('Last sign-in', m.last_sign_in_at ? new Date(m.last_sign_in_at).toLocaleString() : '—'),
+      kv('My polls · 30 days', u ? nf(u.polls_30d) + ' polls · ' + u.classes_30d + ' classes' : '—'),
+      h('div', { class: 'row-acts', style: 'margin-top:12px' }, h('button', { class: 'btn dng', onclick: () => signOut('') }, svg(I.out), 'Sign Out'))),
+    h('div', { class: 'card form' },
+      h('h3', { style: 'margin:0' }, 'Password'),
+      h('div', { class: 'mut' }, 'Nobody can see a password — not you, not Supabase. It is stored locked (one-way). Forgot it? Set a new one here while signed in.'),
+      pw1, pw2, save, pmsg,
+      h('div', { class: 'note', style: 'margin:6px 0 0' }, 'Signed out and forgot it? Use your spare owner account, or the "Owner password" steps in the Owner Guide (one SQL line in Supabase).')))
+}
+
+/* ---------- command palette (Ctrl/⌘ + K) ---------- */
+let palIdx = 0, palItems = []
+function openPal() {
+  const inp = h('input', { placeholder: 'Type a teacher, page or command…', 'aria-label': 'Command search', autocomplete: 'off' })
+  const res = h('div', { class: 'pres' })
+  const build = () => {
+    const q = inp.value.trim().toLowerCase()
+    const cmds = [
+      ...PAGES.filter(([k]) => k !== 'brands' || brandsOn).map(([k, l]) => ({ k: 'page', icon: I[k], t: 'Go to ' + l, s: SUBS[k], run: () => go(k) })),
+      { k: 'action', icon: I.add, t: 'Add teachers', s: 'Create accounts', run: () => go('add') },
+      { k: 'action', icon: I.dl, t: 'Export teachers CSV', s: 'Download the list', run: teachersCsv },
+      { k: 'action', icon: I.clock, t: 'Show renewals due', s: 'Ending in 7 days', run: () => { tFilter = 'soon'; go('teachers') } },
+      { k: 'action', icon: I.zzz, t: 'Show idle teachers', s: 'Paying, no class in 30 days', run: () => { uFilter = 'idle'; go('usage') } },
+      { k: 'action', icon: I.out, t: 'Sign out', s: '', run: () => signOut('') }]
+    const people = teachers.map((x) => ({ k: x.role === 'owner' ? 'owner' : x.status, av: x.username, t: nameOf(x), s: '@' + x.username + (uOf(x.username)?.last_class_at ? ' · last poll ' + ago(uOf(x.username).last_class_at).toLowerCase() : ''), run: () => openTeacher(x.username) }))
+    palItems = [...people, ...cmds].filter((c) => !q || (c.t + ' ' + c.s).toLowerCase().includes(q)).slice(0, 12)
+    palIdx = Math.min(palIdx, Math.max(0, palItems.length - 1))
+    res.replaceChildren(...(palItems.length ? palItems.map((c, i) => h('div', { class: 'pi' + (i === palIdx ? ' on' : ''), onmousemove: (e) => { if (palIdx === i) return; palIdx = i; res.querySelectorAll('.pi').forEach((el, j) => el.classList.toggle('on', j === i)) }, onclick: () => runPal(i) }, c.av ? avatar(c.av, 's') : h('span', { class: 'pico' }, svg(c.icon)), h('div', { class: 't' }, h('div', {}, c.t), c.s ? h('small', {}, c.s) : null), h('span', { class: 'k' }, c.k))) : [h('div', { class: 'empty' }, 'Nothing found.')]))
+  }
+  inp.oninput = () => { palIdx = 0; build() }
+  inp.onkeydown = (e) => {
+    if (e.key === 'ArrowDown') { palIdx = Math.min(palItems.length - 1, palIdx + 1); build(); e.preventDefault() }
+    else if (e.key === 'ArrowUp') { palIdx = Math.max(0, palIdx - 1); build(); e.preventDefault() }
+    else if (e.key === 'Enter') runPal(palIdx)
+    else if (e.key === 'Escape') closePal()
+  }
+  $('pal').replaceChildren(h('div', { class: 'pbox', onclick: (e) => e.stopPropagation() }, inp, res))
+  $('pal').classList.remove('hide'); palIdx = 0; build(); inp.focus()
+}
+function runPal(i) { const c = palItems[i]; closePal(); c && c.run() }
+const closePal = () => $('pal').classList.add('hide')
 
 /* ---------- wiring ---------- */
 $('lgo').onclick = signIn
 $('lp').addEventListener('keydown', (e) => { if (e.key === 'Enter') signIn() })
-$('out').onclick = () => signOut('')
-$('q').oninput = renderTeachers
-$('create').onclick = createMany
-$('plan').onchange = () => { const v = $('plan').value; $('days').classList.toggle('hide', v !== 'custom'); if (v !== 'custom' && v !== 'lifetime') $('days').value = v }
-$('cp').onclick = () => navigator.clipboard?.writeText(lastCreated.filter((x) => x.password).map((x) => x.username + ' / ' + x.password).join('\n'))
-$('dl').onclick = () => {
-  const a = h('a', { href: URL.createObjectURL(new Blob([csvOf(lastCreated)], { type: 'text/csv' })), download: 'pollverse-new-teachers.csv' })
-  document.body.append(a); a.click(); a.remove()
-}
-document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => {
-  document.querySelectorAll('.tabs button').forEach((x) => x.classList.toggle('on', x === b))
-  for (const t of ['teachers', 'add', 'audit']) $('t-' + t).classList.toggle('hide', t !== b.dataset.t)
-  say('')
-  if (b.dataset.t === 'audit') loadAudit(); if (b.dataset.t === 'teachers') loadTeachers()
-}))
-/* back after a refresh: resume the saved sign-in of this tab (if any) */
+$('lu').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('lp').focus() })
+$('cmdk').onclick = openPal
+$('cmdk').onkeydown = (e) => { if (e.key === 'Enter') openPal() }
+$('pal').onclick = closePal
+$('scrim').onclick = closeDrawer
+$('refreshBtn').onclick = () => { audit = null; loadAll() }
+$('mechip').onclick = () => go('account')
+document.addEventListener('keydown', (e) => {
+  if (!tok) return
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('pal').classList.contains('hide') ? openPal() : closePal() }
+  else if (e.key === 'Escape') { closePal(); closeDrawer() }
+  else if (e.key.toLowerCase() === 'r' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') && !$('dlg').open && $('pal').classList.contains('hide')) loadAll()
+})
+setInterval(() => { const c = $('clock'); if (c) c.textContent = new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) + ' IST'; const s = $('syncAgo'); if (s && lastSync) { const a = Math.round((Date.now() - lastSync) / 1000); s.textContent = a < 5 ? 'just now' : a + 's ago' } }, 1000)
+setInterval(() => { if (tok && !document.hidden && !$('dlg').open) loadAll(true) }, 60000)
 ;(async () => {
   let saved = null
   try { saved = JSON.parse(sessionStorage.getItem(SK) || 'null') } catch {}
@@ -312,9 +925,7 @@ document.querySelectorAll('.tabs button').forEach((b) => (b.onclick = () => {
     tok = t.body.access_token; refresh = t.body.refresh_token; me = saved.me
     const o = await raw('/rest/v1/rpc/is_owner', { body: {} })
     if (o.body !== true) throw new Error('not owner')
-    keep()
-    $('login').classList.add('hide'); $('app').classList.remove('hide'); $('who').textContent = me
-    await loadTeachers()
+    keep(); enter()
   } catch { forget(); tok = refresh = me = '' }
 })()
 </script>

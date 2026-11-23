@@ -180,6 +180,22 @@ export class CloudAuth {
     }
   }
 
+  /** Calls a database function as the signed-in teacher (renews the login token first when it is about to expire). */
+  async rpc(name: string, body: any): Promise<{ ok: boolean; status: number; body: any } | 'offline' | 'signedout'> {
+    if (!this.refreshToken || this.access?.status !== 'active') return 'signedout'
+    try {
+      if (this.now() > this.accessExp - 60_000) {
+        const r = await this.call('/auth/v1/token?grant_type=refresh_token', { body: { refresh_token: this.refreshToken } })
+        if (r.status === 400 || r.status === 401) return 'signedout'
+        if (!r.ok) return 'offline'
+        this.takeSession(r.body)
+      }
+      return await this.call('/rest/v1/rpc/' + name, { bearer: this.accessToken, body })
+    } catch {
+      return 'offline'
+    }
+  }
+
   /** Teacher changes their own password: old one is checked by the server, new one needs 6+ characters. */
   async changePassword(usernameIn: string, currentIn: string, nextIn: string): Promise<ChangeResult> {
     const current = cleanPw(currentIn)

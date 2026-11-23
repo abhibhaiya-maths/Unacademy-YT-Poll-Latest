@@ -6,6 +6,7 @@ import UpdateBar from './UpdateBar'
 import { TimerRing, AddTime } from './TimerRing'
 import type { UpdateInfo } from './UpdateBar'
 import { ModeIcon, Trophy, Medal, Crown } from './Icons'
+import HallOfFame, { type HofView } from './HallOfFame'
 
 type Mode = 'single' | 'multi' | 'tf' | 'int'
 type Bar = { key: string; label: string; count: number; pct: number; right: boolean }
@@ -13,6 +14,7 @@ type S = {
   status: { state: string; message?: string; reason?: string }
   health?: 'ok' | 'unreadable' | 'quiet'
   locked?: boolean
+  brand?: { name: string; logo: string | null } | null
   lockWait?: number
   lockBusy?: boolean
   lockUser?: string
@@ -35,6 +37,8 @@ type S = {
   groups?: Group[]
   overall: { polls: number; board: { rank: number; name: string; correct: number; polls: number; secs: number }[] }
   chat: { received: number; duplicates: number; reconnects: number }
+  pollNo?: number
+  hof?: HofView
 }
 type Group = { key: string; label: string; right: boolean; count: number; rows: { rank: number; name: string; secs: number; ans?: string }[] }
 const OPTS = ['A', 'B', 'C', 'D']
@@ -87,6 +91,8 @@ export default function App() {
   const gripOn = useRef(false)
   const [tab, setTab] = useState<string | null>(null) // answer group on screen (null = the correct one)
   const [more, setMore] = useState(false) // showing names 26-50 too
+  const [hofOpen, setHofOpen] = useState(true) // Hall of Fame opens after every sign-in, before the class
+  const wasLocked = useRef(true)
   // Close confirmation: counts down and closes by itself unless the teacher taps Cancel.
   useEffect(() => {
     if (closeLeft === null) return
@@ -115,13 +121,35 @@ export default function App() {
     window.api.state().then(setS)
     return window.api.onState(setS)
   }, [])
+  // Privacy: once the live chat says "connected", fold the link panel away after 2 s (it shows the teacher's login name).
+  // Only on the change to "connected": an error never hides it, and opening it again by hand later keeps it open.
+  const wasConnected = useRef(false)
+  useEffect(() => {
+    const now = s?.status.state === 'connected'
+    const fresh = now && !wasConnected.current
+    wasConnected.current = !!now
+    if (!fresh) return
+    const t = setTimeout(() => setShowLink(false), 2000)
+    return () => clearTimeout(t) // disconnected / error within the 2 s: stay open
+  }, [s?.status.state])
+  // every new sign-in starts on the Hall of Fame
+  useEffect(() => {
+    if (!s) return
+    if (wasLocked.current && !s.locked) setHofOpen(true)
+    wasLocked.current = !!s.locked
+  }, [s?.locked])
+  // Hall of Fame needs a taller window; it shrinks back to what it was when closed
+  useEffect(() => {
+    if (!s || s.locked) return
+    window.api.boardSize(hofOpen ? 'hof' : s.phase === 'revealed')
+  }, [hofOpen, s?.locked])
   useEffect(() => {
     if (!s) return
     if (s.phase === 'running') {
       setShowLink(false)
       setView('poll')
     }
-    window.api.boardSize(s.phase === 'revealed')
+    if (!hofOpen) window.api.boardSize(s.phase === 'revealed')
     if (s.phase === 'revealed') setBig(true)
     if (s.phase === 'idle') setBig(false)
     if (s.phase !== 'closed') {
@@ -152,7 +180,7 @@ export default function App() {
   useEffect(() => () => { if (tuTimer.current) clearTimeout(tuTimer.current) }, [])
 
   if (!s) return null
-  if (s.locked) return <Lock wait={s.lockWait ?? 0} busy={!!s.lockBusy} status={s.lockStatus ?? ''} lastUser={s.lockUser ?? ''} update={s.update} version={s.version} />
+  if (s.locked) return <Lock wait={s.lockWait ?? 0} busy={!!s.lockBusy} status={s.lockStatus ?? ''} lastUser={s.lockUser ?? ''} update={s.update} version={s.version} brand={s.brand} />
   const connected = s.status.state === 'connected'
   const busy = s.status.state === 'connecting' || s.status.state === 'reconnecting'
   const seconds = custom ? Math.max(5, Math.min(600, parseInt(custom) || 60)) : dur
@@ -164,13 +192,19 @@ export default function App() {
   const groups = s.groups ?? []
   const grp = groups.find((g) => g.key === tab) ?? groups.find((g) => g.right) ?? null
   const wrongTab = !!grp && !grp.right
-  const shown = grp ? grp.rows.slice(0, more ? grp.rows.length : PAGE) : []
+  // page 1 = ranks 1-25, page 2 = ranks 26-50 (opens right at 26, no scrolling back through 1-25)
+  const shown = grp ? (more ? grp.rows.slice(PAGE) : grp.rows.slice(0, PAGE)) : []
 
   return (
     <div data-ph={s.phase} className={'app' + (big ? ' big' : '') + (s.phase === 'revealed' && view !== 'overall' && !home ? ' rev' : '')}>
       <header className="title">
-        <img className="logo" src={logo} alt="" />
-        <span className="name">Unacademy YT Poll</span>
+        <img className="logo" src={s.brand?.logo ?? logo} alt="" />
+        <span className="name">{s.brand?.name ?? 'Unacademy YT Poll'}</span>
+        {s.phase !== 'running' && (
+          <button className={'wbtn hofbtn' + (hofOpen ? ' on' : '')} title="Hall Of Fame" aria-pressed={hofOpen} onClick={() => setHofOpen((v) => !v)}>
+            <span aria-hidden>🏆</span>
+          </button>
+        )}
         <button className={'dotbtn ' + dot} title="Chat Status" onClick={() => setShowLink((v) => !v)}>
           <i /> <b>{showLink ? '▴' : '▾'}</b>
         </button>
@@ -196,6 +230,9 @@ export default function App() {
         </div>
       )}
 
+      {hofOpen && s.phase !== 'running' ? (
+        <HallOfFame v={s.hof} teacher={s.user ?? ''} inClass={(s.pollNo ?? 0) > 0 || s.mode !== null} onStart={() => setHofOpen(false)} />
+      ) : (<>
       {showLink && (
         <section className="link">
           <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste Live Link Here" spellCheck={false} />
@@ -427,8 +464,8 @@ export default function App() {
               )}
             </ol>
             {grp && grp.rows.length > PAGE && (
-              <button className="morebtn" onClick={() => setMore((v) => !v)} title={more ? 'Show Only The First 25' : 'Show The Next Students'}>
-                {more ? `▴ Show Top ${PAGE} Only` : `▾ Show ${grp.rows.length - PAGE} More (${PAGE + 1}–${grp.rows.length})`}
+              <button className="morebtn" onClick={() => setMore((v) => !v)} title={more ? 'Back To Ranks 1–25' : 'Show Ranks ' + (PAGE + 1) + '–' + grp.rows.length}>
+                {more ? `▴ Back To 1–${PAGE}` : `▾ Show ${grp.rows.length - PAGE} More (${PAGE + 1}–${grp.rows.length})`}
               </button>
             )}
             {grp && grp.count > grp.rows.length && <div className="morenote">+{grp.count - grp.rows.length} More In Save Results</div>}
@@ -443,6 +480,7 @@ export default function App() {
         <button className="btn" disabled={home || s.phase === 'idle' || s.phase === 'running'} onClick={() => window.api.pollReset()}>New Poll</button>
         <button className="btn" title="Save All Answers As A Spreadsheet File (Opens In Excel / Google Sheets)" disabled={s.total === 0 || s.phase === 'running'} onClick={() => window.api.csv()}>Save Results</button>
       </footer>
+      </>)}
       {!s.maximized && (
         <div
           className="grip"
@@ -481,12 +519,12 @@ export default function App() {
             <div className="cdicon">
               <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 3v9" /><path d="M6.4 6.6a8 8 0 1 0 11.2 0" /></svg>
             </div>
-            <div className="cdtitle">{s.phase === 'running' ? 'A Poll Is Still Running' : 'Close Unacademy YT Poll?'}</div>
+            <div className="cdtitle">{s.phase === 'running' ? 'A Poll Is Still Running' : `Close ${s.brand?.name ?? 'Unacademy YT Poll'}?`}</div>
             <div className="cdtext">
               {s.phase === 'running'
                 ? 'Closing Now Will End The Live Poll And Its Answers Will Be Lost.'
                 : s.overall.polls > 0
-                ? `Overall Scores Of ${s.overall.polls} ${s.overall.polls === 1 ? 'Poll' : 'Polls'} Will Be Cleared.`
+                ? `Overall Scores Of ${s.overall.polls} ${s.overall.polls === 1 ? 'Poll' : 'Polls'} Will Be Cleared. Hall Of Fame Is Saved.`
                 : 'Are You Sure You Want To Close The App?'}
             </div>
             <div className="cdtimer">Closing Automatically In <b>{closeLeft}s</b></div>

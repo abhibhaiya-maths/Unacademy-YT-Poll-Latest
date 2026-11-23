@@ -1,7 +1,7 @@
 {
   "name": "unacademy-yt-poll-watcher",
   "productName": "Unacademy YT Poll",
-  "version": "1.19.10",
+  "version": "1.19.12",
   "description": "Live class poll panel — reads YouTube Live chat without sign-in",
   "main": "out/main/index.js",
   "author": "Abhi Bhaiya",
@@ -9,10 +9,11 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "test": "node --test src/core/core.test.ts",
-    "dist": "electron-vite build && electron-builder --win --x64 --publish never",
+    "dist": "electron-vite build && node scripts/check-build.mjs && electron-builder --win --x64 --publish never",
     "typecheck": "tsc -p .",
     "check:secrets": "node scripts/check-secrets.mjs",
-    "release": "electron-vite build && electron-builder --win --x64 --publish always"
+    "release": "electron-vite build && node scripts/check-build.mjs && electron-builder --win --x64 --publish always",
+    "check:build": "node scripts/check-build.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",
@@ -20,6 +21,7 @@
     "electron-updater": "^6.3.9"
   },
   "devDependencies": {
+    "@electron/fuses": "^1.8.0",
     "@types/node": "^22.0.0",
     "@types/react": "^18.3.3",
     "@types/react-dom": "^18.3.0",
@@ -59,6 +61,11 @@
         "repo": "PollVerse-Releases",
         "releaseType": "release"
       }
-    ]
-  }
+    ],
+    "asar": true,
+    "afterPack": "scripts/afterPack.cjs",
+    "copyright": "Copyright (c) Abhi Bhaiya. All rights reserved."
+  },
+  "private": true,
+  "license": "UNLICENSED"
 }

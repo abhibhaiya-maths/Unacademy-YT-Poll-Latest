@@ -23,6 +23,7 @@ const STATUS_MSG: Record<string, string> = {
   expired: 'Your Subscription Has Expired. Please Contact The Admin To Renew.',
   in_use: 'This Account Is Already Open On Another Device. Close The App There, or Try Again In 5 Minutes.',
   none: 'No Account Found. Please Contact The Admin.',
+  outdated: 'Old Version. Please Update The App.',
   ended: 'Your Session Has Ended. Please Sign In Again.',
   offline: 'Internet Was Off For Too Long. Please Connect and Sign In Again.'
 }
@@ -34,7 +35,7 @@ const ERR_MSG: Record<string, string> = {
 }
 
 /** Sign-in screen shown every time the app opens (until the server confirms an active account). */
-export default function Lock({ wait, busy, status, lastUser, update, version }: { wait: number; busy: boolean; status: string; lastUser: string; update?: UpdateInfo; version?: string }) {
+export default function Lock({ wait, busy, status, lastUser, update, version, brand }: { wait: number; busy: boolean; status: string; lastUser: string; update?: UpdateInfo; version?: string; brand?: { name: string; logo: string | null } | null }) {
   const [view, setView] = useState<View>('login')
   const [user, setUser] = useState(lastUser)
   const [pw, setPw] = useState('')
@@ -58,6 +59,15 @@ export default function Lock({ wait, busy, status, lastUser, update, version }: 
     if (view === 'login' && user) pwRef.current?.focus()
     else first.current?.focus()
   }, [view, busy])
+  // As soon as a username has been typed (and the typing has paused), ask which institute it belongs to.
+  // Only the typed text is sent; the app then shows that institute's name + logo (or Unacademy YT Poll when there is none).
+  useEffect(() => {
+    if (view !== 'login') return
+    const u = user.trim().toLowerCase()
+    if (!/^[a-z0-9_]{3,24}$/.test(u)) return
+    const t = setTimeout(() => { window.api.brandLookup(u) }, 700)
+    return () => clearTimeout(t)
+  }, [user, view])
   useEffect(() => {
     window.api.lockSize(view === 'sub') // the subscription page needs a little more room
   }, [view])
@@ -131,8 +141,8 @@ export default function Lock({ wait, busy, status, lastUser, update, version }: 
   return (
     <div className="app lock">
       <header className="title">
-        <img className="logo" src={logo} alt="" />
-        <span className="name">Unacademy YT Poll</span>
+        <img className="logo" src={brand?.logo ?? logo} alt="" />
+        <span className="name">{brand?.name ?? 'Unacademy YT Poll'}</span>
         <button className="wbtn" title="Minimise To Floating Icon" onClick={() => window.api.collapse()}>–</button>
         <button className="wbtn" title="Close" onClick={() => window.api.close()}>✕</button>
       </header>
@@ -166,7 +176,7 @@ export default function Lock({ wait, busy, status, lastUser, update, version }: 
             <div className={'lockmsg' + (msg?.ok ? ' ok' : '')}>{line}</div>
             <button className="btn go lockgo" disabled={!user || !pw || pause > 0 || working} onClick={login}>{working ? 'Signing In…' : 'Sign In'}</button>
             <button className="linkbtn" onClick={() => { setMsg(null); setView('change') }}>Change Password</button>
-            <div className="newuser">New To Unacademy YT Poll? <button className="linkbtn inl" onClick={() => { setMsg(null); setView('sub') }}>Request A Subscription</button></div>
+            <div className="newuser">New To {brand?.name ?? 'Unacademy YT Poll'}? <button className="linkbtn inl" onClick={() => { setMsg(null); setView('sub') }}>Request A Subscription</button></div>
             <VersionLine version={version} u={update} />
           </>
         ) : view === 'sub' ? (

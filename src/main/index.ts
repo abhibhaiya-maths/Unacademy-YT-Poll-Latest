@@ -1,16 +1,18 @@
 import { app, BrowserWindow, ipcMain, dialog, nativeImage, screen, shell, clipboard } from 'electron'
 import { join } from 'path'
-import { writeFileSync, readFileSync, mkdirSync, rmSync } from 'fs'
+import { writeFileSync, readFileSync, mkdirSync, rmSync, renameSync } from 'fs'
 import { ChatWatcher } from '../core/watcher.ts'
 import { parseVideoId } from '../core/url.ts'
 import { PollEngine } from '../core/engine.ts'
 import { Session } from '../core/session.ts'
+import { HofSync } from '../core/hofSync.ts'
 import { CloudAuth, normUsername } from '../core/cloudAuth.ts'
 import { Licence } from '../core/licence.ts'
 import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './config.ts'
 import { normalizeCorrect, labelFor } from '../core/answers.ts'
 import type { Mode, WatcherStatus } from '../core/types.ts'
 import { extendPoll } from '../core/timer.ts'
+import { cleanBrand, lookupBrand, brandLookupGate, olderThan, type Brand } from '../core/brand.ts'
 import { buildMailto, CONTACT_EMAIL, INSTAGRAM_URL } from '../core/contact.ts'
 import { initUpdater, type UpdateInfo } from './updater.ts'
 import { guardIpc, lockDownWebContents, singleInstance } from './security.ts'
@@ -28,6 +30,7 @@ const LOGIN_SIZE = { w: 300, h: 432 }
 const SUB_SIZE = { w: 330, h: 610 }
 let appSize = { w: 280, h: 450 } // compact default: poll start, countdown and results all fit in this
 const BOARD_SIZE = { w: 320, h: 600 } // only while the 10-name leaderboard is on screen; the window shrinks back afterwards
+const HOF_SIZE = { w: 340, h: 700 } // Hall of Fame screen (capped to the screen; shrinks back when closed)
 let beforeBoard: { w: number; h: number } | null = null
 let updateInfo: UpdateInfo = { state: 'none' }
 let updater: ReturnType<typeof initUpdater> | null = null
@@ -61,6 +64,33 @@ const cloud = new CloudAuth({
   store: { load: () => null, save: () => {} }
 })
 const licence = new Licence(cloud, { mono: () => performance.now(), wall: () => Date.now() })
+// Hall of Fame: class summaries saved on this computer first, then synced to the teacher's account
+const hofDir = () => join(app.getPath('userData'), 'hall-of-fame')
+const hof = new HofSync({
+  load: (f) => JSON.parse(readFileSync(join(hofDir(), f), 'utf8')),
+  save: (f, d) => {
+    mkdirSync(hofDir(), { recursive: true })
+    const tmp = join(hofDir(), f + '.tmp')
+    writeFileSync(tmp, JSON.stringify(d), 'utf8')
+    renameSync(tmp, join(hofDir(), f)) // never leaves a half-written file behind
+  },
+  rpc: (name, body) => cloud.rpc(name, body),
+  now: () => Date.now()
+})
+let hofTimer: NodeJS.Timeout | null = null
+/** Upload soon (a few seconds after the last change, so several quick reveals become one upload). */
+function hofSoon() {
+  if (hofTimer) clearTimeout(hofTimer)
+  hofTimer = setTimeout(() => {
+    hofTimer = null
+    void hof.flush().finally(() => (dirty = true))
+  }, 4000)
+}
+async function hofSync() {
+  await hof.flush()
+  await hof.pull()
+  dirty = true
+}
 let resuming = false
 let activeUser = '' // who the current class data belongs to
 // Only the USERNAME (not a secret) is remembered, so the login screen can pre-fill it.
@@ -73,10 +103,68 @@ const lastUser = () => {
     return ''
   }
 }
-const unlocked = () => licence.allowed()
+
+// ---- Per-teacher brand (institute name + logo), set by the owner in the admin panel ----
+// No brand = the normal Unacademy YT Poll name and logo. Looked up as soon as a username is typed;
+// the last one is cached so it shows at once next time.
+const DEFAULT_NAME = 'Unacademy YT Poll'
+let brand: Brand | null = null
+const brandGate = brandLookupGate()
+const brandFile = () => join(app.getPath('userData'), 'brand.json')
+function loadBrandCache() {
+  try {
+    brand = cleanBrand(JSON.parse(readFileSync(brandFile(), 'utf8')))
+  } catch {
+    brand = null
+  }
+}
+function applyBrand() {
+  for (const w of [win, bubble]) {
+    if (!w || w.isDestroyed()) continue
+    try {
+      if (w === win) w.setTitle(brand?.name ?? DEFAULT_NAME)
+      w.setIcon(brand?.logo ? nativeImage.createFromDataURL(brand.logo) : nativeImage.createFromPath(ICON))
+    } catch {
+      /* icon is cosmetic only */
+    }
+  }
+}
+function setBrand(b: Brand | null) {
+  if (b?.name === brand?.name && b?.logo === brand?.logo) return
+  brand = b
+  try {
+    mkdirSync(app.getPath('userData'), { recursive: true })
+    if (b) writeFileSync(brandFile(), JSON.stringify(b), 'utf8')
+    else rmSync(brandFile(), { force: true })
+  } catch {
+    /* cache only */
+  }
+  applyBrand()
+  push()
+}
+const brandFetch = (url: string, init?: any) => fetch(url, init) as any
+
+// A very old copy can be switched off from the server (min_app_version, 004 SQL). Unknown / offline / not set up = allowed.
+let outdated = false
+async function checkMinVersion() {
+  try {
+    const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/min_app_version', {
+      method: 'POST',
+      headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + SUPABASE_PUBLISHABLE_KEY, 'Content-Type': 'application/json' },
+      body: '{}'
+    })
+    if (r.ok) outdated = olderThan(app.getVersion(), await r.json())
+  } catch {
+    /* offline: do not block */
+  }
+  return outdated
+}
+const unlocked = () => licence.allowed() && !outdated
 
 /** Stop everything the previous teacher was doing (chat, poll, scores). */
 function wipeClass() {
+  hof.endClass(session.toJSON())
+  hofSoon()
   watcher.stop()
   if (timer) clearTimeout(timer)
   timer = null
@@ -95,6 +183,7 @@ const watcher = new ChatWatcher({
   fetch: (url, init) => fetch(url, init) as any,
   onMessage: (m) => {
     if (engine.ingest(m)) dirty = true
+    hof.chat(m.channelId, m.name)
   },
   onStatus: (s) => {
     status = s
@@ -133,12 +222,13 @@ function snapshot() {
     chat: watcher.stats,
     health: chatHealth(),
     update: updateInfo,
+    brand,
     version: app.getVersion()
   }
   const who = cloud.current()
-  if (unlocked()) return { ...snap, locked: false, lockWait: 0, lockBusy: false, lockStatus: '', user: who?.displayName ?? '', acc: licence.info() }
+  if (unlocked()) return { ...snap, locked: false, lockWait: 0, lockBusy: false, lockStatus: '', user: who?.displayName ?? '', acc: licence.info(), hof: hof.view() }
   // locked: show nothing from the class
-  return { ...snap, locked: true, lockWait: cloud.waitSecs(), lockBusy: resuming, lockUser: lastUser(), lockStatus: licence.lockReason() || (who?.status ?? ''), user: '', status: { state: 'idle' } as typeof status, mode: null, phase: 'idle' as typeof phase, correct: null, correctLabel: null, total: 0, bars: [], board: [], groups: [], correctCount: 0, overall: { polls: 0, board: [] } }
+  return { ...snap, locked: true, lockWait: cloud.waitSecs(), lockBusy: resuming, lockUser: lastUser(), lockStatus: outdated ? 'outdated' : licence.lockReason() || (who?.status ?? ''), user: '', status: { state: 'idle' } as typeof status, mode: null, phase: 'idle' as typeof phase, correct: null, correctLabel: null, total: 0, bars: [], board: [], groups: [], correctCount: 0, overall: { polls: 0, board: [] } }
 }
 function fitWindow() {
   if (!win || win.isDestroyed()) return
@@ -209,6 +299,7 @@ function createWindow() {
     webPreferences: WEB
   })
   win.setAlwaysOnTop(true, 'screen-saver')
+  win.on('page-title-updated', (e) => e.preventDefault()) // the title is the brand name, set by us
   sizedFor = 'login'
   win.on('maximize', push)
   win.on('unmaximize', push)
@@ -338,8 +429,11 @@ app.whenReady().then(() => {
   dockIcon()
   for (const ms of [300, 1000, 2500, 5000, 10000]) setTimeout(dockIcon, ms)
   app.on('activate', dockIcon)
+  loadBrandCache()
   createWindow()
   createBubble()
+  applyBrand()
+  void checkMinVersion().then(() => push())
   updater = initUpdater((u) => {
     updateInfo = u
     dirty = true
@@ -354,6 +448,12 @@ app.whenReady().then(() => {
     }
     dirty = true
   }, 120_000)
+  // every 30 s: add students who only wrote in chat; retry unsent classes (no internet earlier)
+  setInterval(() => {
+    if (!unlocked()) return
+    if (hof.chatPending && hof.update(session.toJSON())) dirty = true
+    if (hof.pendingCount > 0) void hof.flush().finally(() => (dirty = true))
+  }, 30_000)
   try {
     rmSync(tokFile(), { force: true }) // remove a session saved by the earlier v1.14.0 build
   } catch {
@@ -364,8 +464,10 @@ app.whenReady().then(() => {
     if (!unlocked()) return
     watcher.stop()
     const vid = parseVideoId(String(url)) ?? ''
-    if (vid && lastVideoId && vid !== lastVideoId && phase !== 'running') {
-      // a different live class: start a clean Overall leaderboard
+    if (vid && ((lastVideoId && vid !== lastVideoId) || hof.isNewClass(vid)) && phase !== 'running') {
+      // a different live class (or the same link on a new day): start a clean Overall leaderboard
+      hof.freeze(session.toJSON())
+      hofSoon()
       session.reset()
       pollNo = 0
       engine.clear()
@@ -373,7 +475,10 @@ app.whenReady().then(() => {
       correct = null
       mode = null
     }
-    if (vid) lastVideoId = vid
+    if (vid) {
+      lastVideoId = vid
+      if (!(phase === 'running' && hof.isNewClass(vid))) hof.startClass(vid, session.toJSON()) // never split a running poll across two classes
+    }
     push()
     void watcher.start(String(url))
   })
@@ -425,6 +530,7 @@ app.whenReady().then(() => {
     correct = key
     phase = 'revealed'
     session.record(pollNo, key, engine.results())
+    if (hof.update(session.toJSON())) hofSoon()
     push()
   })
   ipcMain.handle('poll:reset', () => {
@@ -436,9 +542,17 @@ app.whenReady().then(() => {
   })
   ipcMain.handle('session:reset', () => {
     if (!unlocked()) return
+    hof.freeze(session.toJSON())
+    hofSoon()
     session.reset()
     pollNo = 0
     push()
+  })
+  ipcMain.handle('hof:refresh', async () => {
+    if (!unlocked()) return false
+    await hofSync()
+    push()
+    return true
   })
   ipcMain.handle('poll:csv', async () => {
     if (!unlocked()) return
@@ -452,7 +566,7 @@ app.whenReady().then(() => {
   })
   // Resize grip: the page sends the finger/mouse screen position (works for touch too), at most once per frame.
   // Leaderboard on screen = a little taller (10 names visible); back to the compact size afterwards.
-  ipcMain.on('win:board', (_e, on: boolean) => {
+  ipcMain.on('win:board', (_e, on: boolean | 'hof') => {
     if (!win || win.isDestroyed() || !unlocked() || win.isMaximized()) return
     const [cw, ch] = win.getSize()
     const b = win.getBounds()
@@ -464,8 +578,9 @@ app.whenReady().then(() => {
     }
     if (on) {
       if (!beforeBoard) beforeBoard = { w: cw, h: ch }
-      const w = Math.max(cw, BOARD_SIZE.w)
-      const h = Math.max(ch, BOARD_SIZE.h)
+      const want = on === 'hof' ? HOF_SIZE : BOARD_SIZE
+      const w = Math.max(cw, want.w)
+      const h = Math.max(ch, want.h)
       if (w !== cw || h !== ch) to(w, h)
     } else if (beforeBoard) {
       const t = beforeBoard
@@ -493,6 +608,13 @@ app.whenReady().then(() => {
   ipcMain.handle('win:expand', () => expand())
   ipcMain.handle('auth:login', async (_e, username: string, pw: string) => {
     const r = await licence.login(String(username ?? ''), String(pw ?? ''))
+    if (r.r === 'ok' && r.access?.status === 'active' && (await checkMinVersion())) {
+      // this copy is older than the owner allows: do not stay signed in; the update bar offers the new version
+      await licence.release()
+      licence.logout()
+      push()
+      return { r: 'ok', wait: 0, status: 'outdated' }
+    }
     if (r.r === 'ok') {
       try {
         mkdirSync(app.getPath('userData'), { recursive: true })
@@ -505,15 +627,37 @@ app.whenReady().then(() => {
       // a different teacher on this board starts with a clean slate
       if (activeUser && activeUser !== normUsername(String(username ?? ''))) wipeClass()
       activeUser = normUsername(String(username ?? ''))
+      hof.setUser(activeUser)
+      void hofSync() // send anything unsent, then fetch this teacher's classes from every computer
     }
+    if (r.r === 'ok') void lookupBrand(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, normUsername(String(username ?? '')), brandFetch).then((b) => b !== 'error' && setBrand(b === 'none' ? null : b))
     // another device already holds this account: do not stay signed in here
     if (r.access?.status === 'in_use') licence.logout()
     push()
     return { r: r.r, wait: r.wait, status: r.access?.status ?? '' }
   })
+  // Called while the username is being typed. The page sends ONLY the text typed; the address and key live here.
+  ipcMain.handle('brand:lookup', async (_e, username: string) => {
+    if (unlocked()) return false
+    const u = normUsername(String(username ?? '').slice(0, 40))
+    if (!/^[a-z0-9_]{3,24}$/.test(u)) return false
+    const c = brandGate.cached(u)
+    if (c !== undefined) {
+      setBrand(c === 'none' ? null : c)
+      return true
+    }
+    if (!brandGate.allow()) return false
+    const r = await lookupBrand(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, u, brandFetch)
+    if (r === 'error') return false
+    brandGate.remember(u, r)
+    setBrand(r === 'none' ? null : r)
+    return true
+  })
   ipcMain.handle('auth:logout', async () => {
     if (phase === 'running') return false
     wipeClass()
+    await Promise.race([hof.flush(), new Promise((r) => setTimeout(r, 3000))]) // last upload before signing out (max 3 s)
+    hof.setUser('')
     await licence.release()
     licence.logout()
     activeUser = ''
@@ -569,7 +713,8 @@ app.on('before-quit', (e) => {
   if (released) return
   released = true
   e.preventDefault()
-  Promise.race([licence.release(), new Promise((r) => setTimeout(r, 1500))]).finally(() => app.quit())
+  hof.endClass(session.toJSON()) // saved on this computer at once; uploaded now if quick, else at the next login
+  Promise.race([Promise.all([hof.flush(), licence.release()]), new Promise((r) => setTimeout(r, 2500))]).finally(() => app.quit())
 })
 
 app.on('window-all-closed', () => {
