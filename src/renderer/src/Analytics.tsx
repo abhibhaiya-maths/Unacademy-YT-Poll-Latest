@@ -1,0 +1,28 @@
+import {useEffect,useRef,useState} from 'react'
+const ITEMS = [ ['watching','Watching · last sample'],['likes','Total likes · last sample'],['peak','Observed peak'],['views','Video views · last sample'],['participants','Unique poll participants'],['polls','Polls started'],['answers','Poll answers'],['accuracy','Revealed-poll accuracy'],['average','Mean sampled watching'],['duration','Tracked duration'] ] as const
+const fmt=(key:string,n:number|null|undefined)=> n==null?'Unavailable':key==='accuracy'?`${n}%`:key==='duration'?`${Math.floor(n/3600)}h ${Math.floor(n%3600/60)}m ${n%60}s`:n.toLocaleString('en-IN')
+export default function Analytics({onClose,privateWindow=false}:{onClose:()=>void;privateWindow?:boolean}) {
+  const [meta,setMeta]=useState<Awaited<ReturnType<typeof window.api.analyticsMeta>>>(null)
+  const [id,setId]=useState('current');const [chosen,setChosen]=useState<string[]>([]);const [shown,setShown]=useState<string[]>([])
+  const [vals,setVals]=useState<Record<string,number|null>>({});const [note,setNote]=useState('');const [entry,setEntry]=useState({watching:'',likes:'',views:''}); const [edit,setEdit]=useState(false)
+  const gen=useRef(0)
+  const hide=()=>{gen.current++;setShown([]);setVals({})}
+  useEffect(()=>{let alive=true;const update=()=>window.api.analyticsMeta().then(m=>{if(alive)setMeta(m)}).catch(()=>{if(alive)setMeta(null)});void update();const t=setInterval(update,3000);return()=>{alive=false;clearInterval(t);gen.current++}},[])
+  useEffect(()=>{hide();setChosen([]);setEntry({watching:'',likes:'',views:''});setEdit(false)},[id,meta?.group])
+  useEffect(()=>{if(!meta)hide()},[meta===null])
+  useEffect(()=>{if(!shown.length)return;const run=gen.current;let alive=true;const refresh=()=>window.api.analyticsValues(id,shown).then(v=>{if(alive&&run===gen.current){if(v)setVals(v);else hide()}}).catch(()=>{if(alive)hide()});void refresh();const t=setInterval(refresh,2000);return()=>{alive=false;clearInterval(t)}},[id,shown])
+  useEffect(()=>{const f=(e:KeyboardEvent)=>{if(e.key==='Escape'){hide();onClose()}};window.addEventListener('keydown',f);return()=>window.removeEventListener('keydown',f)},[onClose])
+  useEffect(()=>{const f=()=>{if(document.hidden)hide()};document.addEventListener("visibilitychange",f);return()=>document.removeEventListener("visibilitychange",f)},[])
+  const reveal=()=>{gen.current++;setVals({});setShown([...chosen])}
+  return <section className="analytics-panel">
+    <header className="an-head"><div><small>EDUCATOR INTELLIGENCE</small><h2>{privateWindow?'Private workspace':'Session analytics'}</h2></div><button className="wbtn" onClick={()=>{hide();onClose()}} aria-label="Close analytics">✕</button></header>
+    <p className="an-note">{privateWindow?'Capture protection is best effort. Verify OBS or stop sharing before revealing or entering numbers.':'Numbers are not rendered until you choose them and tap Reveal. Anything revealed is visible on the smart board.'}</p>
+    {meta?.error&&<p className="an-note an-warn">Local save failed. Check available disk space.</p>}
+    <label className="an-select">Session · {meta?.group??'—'}<select value={id} onChange={e=>{hide();setId(e.target.value)}}><option value="current">{meta?.current?'Current session':'No current session'}</option>{meta?.history.map(r=><option value={r.id} key={r.id}>{new Date(r.started).toLocaleString()} · {r.status==='active'?'Checkpoint':'Saved'}</option>)}</select></label>
+    <div className="an-grid">{ITEMS.map(([key,label])=><label key={key} className={'an-metric'+(shown.includes(key)?' an-visible':'')}><span><input type="checkbox" checked={chosen.includes(key)} onChange={e=>{hide();setChosen(old=>e.target.checked?[...old,key]:old.filter(k=>k!==key))}}/>{label}</span><strong>{shown.includes(key)&&Object.hasOwn(vals,key)?fmt(key,vals[key]):'••••'}</strong><small>{['watching','likes','peak','views','average'].includes(key)?'Manual observations':'Poll app'}</small></label>)}</div>
+    <div className="an-actions"><button className="btn primary" disabled={!chosen.length||!meta||(id==='current'&&!meta.current)} onClick={reveal}>Reveal selected</button><button className="btn" onClick={hide}>Hide all</button></div>
+    {!privateWindow&&<button className="btn" onClick={()=>{hide();void window.api.analyticsOpen()}}>Open private workspace</button>}
+    {privateWindow&&<><button className="btn" disabled={!meta?.current||id!=='current'} onClick={()=>{hide();setEdit(v=>!v)}}>{edit?'Cancel entry':'Add YouTube snapshot manually'}</button>{edit&&<div className="an-entry"><p>Enter only the counts you can see in YouTube. Blank means unavailable. Stop screen sharing first.</p>{(['watching','likes','views'] as const).map(k=><label key={k}>{k}<input type="password" inputMode="numeric" autoComplete="off" value={entry[k]} onChange={e=>setEntry(v=>({...v,[k]:e.target.value.replace(/\D/g,'').slice(0,12)}))}/></label>)}<button className="btn go" onClick={async()=>{const data=Object.fromEntries(Object.entries(entry).filter(([,v])=>v!=='').map(([k,v])=>[k,Number(v)]));const ok=await window.api.analyticsSample(data);setNote(ok?'Snapshot saved.':'No valid snapshot saved.');setEntry({watching:'',likes:'',views:''});setEdit(false)}}>Save snapshot</button></div>}<button className="btn" disabled={!meta||(id==='current'&&!meta.current)} onClick={async()=>{hide();setNote(await window.api.analyticsExport(id)?'CSV saved.':'Export cancelled or unavailable.')}}>Export private CSV</button></>}
+    <p className="an-note">No new API or channel access. YouTube counts are manual, not automatic. Peak/average use entered samples only. Poll figures update automatically. Reports save locally by teacher and class.</p>{note&&<p role="status" className="an-note">{note}</p>}
+  </section>
+}

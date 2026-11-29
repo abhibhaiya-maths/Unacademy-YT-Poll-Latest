@@ -1,5 +1,8 @@
 import { app, BrowserWindow, ipcMain, dialog, nativeImage, screen, shell, clipboard } from 'electron'
 import { join } from 'path'
+import { randomUUID } from 'node:crypto'
+import { AnalyticsTracker, selectValues, METRICS } from '../core/analytics.ts'
+import { AnalyticsStore } from '../core/analyticsStore.ts'
 import { writeFileSync, readFileSync, mkdirSync, rmSync, renameSync } from 'fs'
 import { ChatWatcher } from '../core/watcher.ts'
 import { parseVideoId } from '../core/url.ts'
@@ -16,26 +19,27 @@ import { cleanBrand, lookupBrand, brandLookupGate, olderThan, type Brand } from 
 import { buildMailto, CONTACT_EMAIL, INSTAGRAM_URL } from '../core/contact.ts'
 import { initUpdater, type UpdateInfo } from './updater.ts'
 import { guardIpc, lockDownWebContents, singleInstance } from './security.ts'
+import { bottomRight, fitSize, contentWidth, resizeAtAnchor, clampRect, FIT_WIDTH, COMPACT_WIDTH, MIN_PANEL_WIDTH, MIN_PANEL_HEIGHT, type FitView } from '../core/windowGeometry.ts'
 
 const ICON = join(__dirname, '../../build/icon.png')
 let win: BrowserWindow | null = null
 let bubble: BrowserWindow | null = null // small floating icon shown while the panel is collapsed
 let collapsed = false
-let bubblePos: { x: number; y: number } | null = null
-let resizing: { cx: number; cy: number; w: number; h: number } | null = null
+let resizing: { cx: number; cy: number; w: number; h: number; x: number; y: number } | null = null
 const BUBBLE = 96
 const BOARD_MAX = 50 // students listed per answer group (first 25 shown, a 'Show More' arrow reveals 26-50)
 // Compact sizes: sign-in is a small card, the poll panel is a slim strip (bigger on request; the grip / maximize still work)
-const LOGIN_SIZE = { w: 300, h: 432 }
-const SUB_SIZE = { w: 330, h: 610 }
-let appSize = { w: 280, h: 450 } // compact default: poll start, countdown and results all fit in this
-const BOARD_SIZE = { w: 320, h: 600 } // only while the 10-name leaderboard is on screen; the window shrinks back afterwards
-const HOF_SIZE = { w: 340, h: 700 } // Hall of Fame screen (capped to the screen; shrinks back when closed)
-let beforeBoard: { w: number; h: number } | null = null
+const LOGIN_SIZE = { w: COMPACT_WIDTH, h: 432 }
+const SUB_SIZE = { w: COMPACT_WIDTH, h: 610 }
+let fitView: FitView | null = null
+let manualFit = false // manual resize wins until a different screen is opened
+let fitWidth: number | null = null
 let updateInfo: UpdateInfo = { state: 'none' }
 let updater: ReturnType<typeof initUpdater> | null = null
 let sizedFor: 'login' | 'app' | null = null
-let bubbleMoving = false // true while the icon is being dragged by the OS
+let bubbleMoving = false
+let bubbleDrag: { sx: number; sy: number; x: number; y: number; moved: boolean } | null = null
+let bubbleDragTimeout: ReturnType<typeof setTimeout> | null = null
 const WEB = { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
 
 const engine = new PollEngine()
@@ -93,6 +97,32 @@ async function hofSync() {
 }
 let resuming = false
 let activeUser = '' // who the current class data belongs to
+let analytics: AnalyticsTracker | null = null
+let analyticsPoll = 0
+let analyticsWindow: BrowserWindow | null = null
+let analyticsSaveError = false
+const analyticsStore = () => new AnalyticsStore(join(app.getPath('userData'), 'educator-analytics'))
+function recordAnalytics() {
+  if (analytics && analyticsPoll && phase !== 'idle') analytics.record(analyticsPoll, engine.results(), phase === 'revealed' ? correct : null)
+}
+function saveAnalytics(end = false) {
+  if (!analytics || !activeUser) return
+  try { recordAnalytics(); analyticsStore().save(activeUser, analytics.report(Date.now(), end ? 'ended' : 'active')); analyticsSaveError = false }
+  catch { analyticsSaveError = true }
+}
+function finishAnalytics() { saveAnalytics(true); analytics = null; analyticsPoll = 0; if (analyticsWindow && !analyticsWindow.isDestroyed()) analyticsWindow.close() }
+function startAnalytics(video: string) {
+  if (!activeUser || !hof.activeGroup || analytics) return
+  analytics = new AnalyticsTracker(randomUUID(), hof.activeGroup, video, Date.now()); analyticsPoll = 0; saveAnalytics()
+}
+function openPrivateAnalytics() {
+  if (!unlocked() || !hof.activeGroup) return false
+  if (analyticsWindow && !analyticsWindow.isDestroyed()) { analyticsWindow.show(); return true }
+  const area = screen.getDisplayMatching(win?.getBounds() ?? screen.getPrimaryDisplay().bounds).workArea
+  const w = analyticsWindow = new BrowserWindow({ ...bottomRight(area,{width:COMPACT_WIDTH,height:Math.min(560,Math.floor(area.height*.78))}),minWidth:MIN_PANEL_WIDTH,minHeight:MIN_PANEL_HEIGHT,show:false,alwaysOnTop:true,backgroundColor:'#0b1018',webPreferences:WEB,title:'Educator Analytics' })
+  w.setContentProtection(true); w.once('ready-to-show',()=>{ if(!w.isDestroyed() && unlocked()) w.show() }); w.on('closed',()=>{if(analyticsWindow===w) analyticsWindow=null}); load(w,'analytics'); return true
+}
+
 // Only the USERNAME (not a secret) is remembered, so the login screen can pre-fill it.
 const userFile = () => join(app.getPath('userData'), 'last-user.txt')
 const lastUser = () => {
@@ -163,6 +193,7 @@ const unlocked = () => licence.allowed() && !outdated
 
 /** Stop everything the previous teacher was doing (chat, poll, scores). */
 function wipeClass() {
+  finishAnalytics()
   hof.endClass(session.toJSON())
   hofSoon()
   watcher.stop()
@@ -182,7 +213,7 @@ let lastHealth = 'ok'
 const watcher = new ChatWatcher({
   fetch: (url, init) => fetch(url, init) as any,
   onMessage: (m) => {
-    if (engine.ingest(m)) dirty = true
+    if (engine.ingest(m)) { dirty = true }
     hof.chat(m.channelId, m.name)
   },
   onStatus: (s) => {
@@ -210,6 +241,7 @@ function snapshot() {
     endsAt,
     totalMs,
     total: engine.total(),
+    participants: phase === 'running' ? engine.participants() : [],
     // while the poll is running NO per-option numbers leave this process, so students cannot copy the leading answer
     bars: mode && phase !== 'running' ? engine.bars(phase === 'revealed' ? correct : null) : [],
     maximized: !!win && !win.isDestroyed() && win.isMaximized(),
@@ -228,25 +260,17 @@ function snapshot() {
   const who = cloud.current()
   if (unlocked()) return { ...snap, locked: false, lockWait: 0, lockBusy: false, lockStatus: '', user: who?.displayName ?? '', acc: licence.info(), hof: hof.view() }
   // locked: show nothing from the class
-  return { ...snap, locked: true, lockWait: cloud.waitSecs(), lockBusy: resuming, lockUser: lastUser(), lockStatus: outdated ? 'outdated' : licence.lockReason() || (who?.status ?? ''), user: '', status: { state: 'idle' } as typeof status, mode: null, phase: 'idle' as typeof phase, correct: null, correctLabel: null, total: 0, bars: [], board: [], groups: [], correctCount: 0, overall: { polls: 0, board: [] } }
+  return { ...snap, locked: true, lockWait: cloud.waitSecs(), lockBusy: resuming, lockUser: lastUser(), lockStatus: outdated ? 'outdated' : licence.lockReason() || (who?.status ?? ''), user: '', status: { state: 'idle' } as typeof status, mode: null, phase: 'idle' as typeof phase, correct: null, correctLabel: null, total: 0, participants: [], bars: [], board: [], groups: [], correctCount: 0, overall: { polls: 0, board: [] } }
 }
 function fitWindow() {
   if (!win || win.isDestroyed()) return
   const want = unlocked() ? 'app' : 'login'
   if (want === sizedFor) return
-  if (sizedFor === 'app' && !win.isMaximized()) appSize = beforeBoard ?? { w: win.getBounds().width, h: win.getBounds().height } // remember what the teacher chose
-  beforeBoard = null
+  fitView = null; manualFit = false; fitWidth = null
   sizedFor = want
-  if (win.isMaximized()) return
-  const b = win.getBounds()
-  const t = want === 'login' ? LOGIN_SIZE : appSize
-  const wa = screen.getDisplayMatching(b).workArea
-  const w = Math.min(t.w, wa.width)
-  const h = Math.min(t.h, wa.height)
-  // grow / shrink from the bottom-right corner, so the panel stays where the teacher put it
-  const x = Math.min(Math.max(b.x + b.width - w, wa.x), wa.x + wa.width - w)
-  const y = Math.min(Math.max(b.y + b.height - h, wa.y), wa.y + wa.height - h)
-  win.setBounds({ x, y, width: w, height: h })
+  if (win.isMaximized()) win.unmaximize()
+  const wa = screen.getDisplayMatching(win.getBounds()).workArea
+  win.setBounds(bottomRight(wa, want === 'login' ? { width: LOGIN_SIZE.w, height: LOGIN_SIZE.h } : { width: COMPACT_WIDTH, height: 450 }))
 }
 function push() {
   fitWindow()
@@ -271,6 +295,7 @@ function closePoll() {
   timer = null
   engine.stop()
   if (phase === 'running') phase = 'closed'
+  saveAnalytics()
   push()
 }
 
@@ -283,15 +308,11 @@ function load(w: BrowserWindow, hash: string) {
 function createWindow() {
   // first open: bottom-right corner of the main screen, a little away from the edges (drag it anywhere afterwards)
   const wa = screen.getPrimaryDisplay().workArea
-  const startX = Math.max(wa.x, wa.x + wa.width - LOGIN_SIZE.w - 24)
-  const startY = Math.max(wa.y, wa.y + wa.height - LOGIN_SIZE.h - 40)
+  const start = bottomRight(wa, { width: LOGIN_SIZE.w, height: LOGIN_SIZE.h })
   win = new BrowserWindow({
-    x: startX,
-    y: startY,
-    width: LOGIN_SIZE.w,
-    height: LOGIN_SIZE.h,
-    minWidth: 280,
-    minHeight: 330,
+    ...start,
+    minWidth: MIN_PANEL_WIDTH,
+    minHeight: MIN_PANEL_HEIGHT,
     frame: false,
     alwaysOnTop: true,
     backgroundColor: '#070b14',
@@ -302,7 +323,8 @@ function createWindow() {
   win.on('page-title-updated', (e) => e.preventDefault()) // the title is the brand name, set by us
   sizedFor = 'login'
   win.on('maximize', push)
-  win.on('unmaximize', push)
+  win.on('unmaximize', () => { fitView = null; manualFit = false; fitWidth = null; push() })
+  win.on('will-resize', () => { manualFit = true })
   // Ctrl + / Ctrl - / Ctrl 0 : make everything bigger or smaller
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown' || !(input.control || input.meta)) return
@@ -349,27 +371,7 @@ function createBubble() {
   bubble.setAlwaysOnTop(true, 'screen-saver')
   macAllSpaces(bubble)
   load(bubble, 'bubble')
-  // The whole round icon is a native (operating-system) drag handle = perfectly smooth, no JavaScript in the loop.
-  // A plain tap on it never moves the window, so on Windows we notice "drag started and ended at the same place" and open the panel.
-  if (process.platform === 'win32') {
-    let from: number[] | null = null
-    bubble.hookWindowMessage(0x0231, () => { // WM_ENTERSIZEMOVE
-      from = bubble ? bubble.getPosition() : null
-      bubbleMoving = true
-    })
-    bubble.hookWindowMessage(0x0232, () => { // WM_EXITSIZEMOVE
-      bubbleMoving = false
-      if (!bubble || bubble.isDestroyed()) return
-      const [x, y] = bubble.getPosition()
-      const f = from
-      from = null
-      if (f && Math.abs(x - f[0]) < 4 && Math.abs(y - f[1]) < 4) return void setTimeout(expand, 0) // a tap
-      const at = clampToScreen(x, y) // never leave the icon half off-screen
-      if (at.x !== x || at.y !== y) bubble.setPosition(at.x, at.y)
-      bubblePos = at
-      push()
-    })
-  }
+
 }
 
 function clampToScreen(x: number, y: number) {
@@ -380,8 +382,9 @@ function clampToScreen(x: number, y: number) {
 function collapse() {
   if (collapsed || !win || !bubble) return
   collapsed = true
+  if (analyticsWindow && !analyticsWindow.isDestroyed()) analyticsWindow.close()
   const b = win.getBounds()
-  const at = clampToScreen(bubblePos?.x ?? b.x + b.width - BUBBLE, bubblePos?.y ?? b.y)
+  const at = bottomRight(screen.getDisplayMatching(b).workArea, { width: BUBBLE, height: BUBBLE })
   bubble.setPosition(at.x, at.y)
   macAllSpaces(bubble)
   bubble.showInactive()
@@ -393,9 +396,11 @@ function collapse() {
 function expand() {
   if (!collapsed || !win || !bubble) return
   collapsed = false
-  const [bx, by] = bubble.getPosition()
-  bubblePos = { x: bx, y: by }
+  bubbleDrag = null; bubbleMoving = false
+  if (bubbleDragTimeout) clearTimeout(bubbleDragTimeout)
+  const area = screen.getDisplayMatching(bubble.getBounds()).workArea
   bubble.hide()
+  if (!win.isMaximized()) win.setBounds(bottomRight(area, win.getBounds()))
   macAllSpaces(win)
   win.show()
   win.setAlwaysOnTop(true, 'screen-saver')
@@ -432,6 +437,18 @@ app.whenReady().then(() => {
   loadBrandCache()
   createWindow()
   createBubble()
+  const keepOnScreen = () => {
+    if (bubbleMoving) return
+    if (collapsed && bubble && !bubble.isDestroyed()) {
+      const b = bubble.getBounds()
+      bubble.setBounds(bottomRight(screen.getDisplayMatching(b).workArea, b))
+    } else if (win && !win.isDestroyed() && !win.isMaximized()) {
+      const b = win.getBounds(), wa = screen.getDisplayMatching(b).workArea
+      win.setBounds(bottomRight(wa, b))
+    }
+  }
+  screen.on('display-metrics-changed', keepOnScreen)
+  screen.on('display-removed', keepOnScreen)
   applyBrand()
   void checkMinVersion().then(() => push())
   updater = initUpdater((u) => {
@@ -443,6 +460,7 @@ app.whenReady().then(() => {
     if (!unlocked()) return
     await licence.tick()
     if (!unlocked()) {
+      finishAnalytics()
       watcher.stop()
       closePoll()
     }
@@ -451,6 +469,7 @@ app.whenReady().then(() => {
   // every 30 s: add students who only wrote in chat; retry unsent classes (no internet earlier)
   setInterval(() => {
     if (!unlocked()) return
+    saveAnalytics() // periodic checkpoint; no student identities are written
     if (hof.chatPending && hof.update(session.toJSON())) dirty = true
     if (hof.pendingCount > 0) void hof.flush().finally(() => (dirty = true))
   }, 30_000)
@@ -460,13 +479,22 @@ app.whenReady().then(() => {
     /* ignore */
   }
   ipcMain.handle('state', () => snapshot())
+  ipcMain.handle('poll:respondents', (e, query: string, offset: number) => {
+    if (e.sender !== win?.webContents || !unlocked() || phase !== 'revealed' || typeof query !== 'string' || !Number.isSafeInteger(offset) || offset < 0) return { rows: [], more: false }
+    return engine.respondents(query.slice(0,60), offset)
+  })
+  ipcMain.handle('poll:history', (e, key: string) => {
+    if (e.sender !== win?.webContents || !unlocked() || phase !== 'revealed' || typeof key !== 'string' || key.length > 256) return null
+    return engine.history(key)
+  })
   ipcMain.handle('watch:start', async (_e, url: string) => {
-    if (!unlocked()) return
+    if (!unlocked() || !hof.activeGroup || phase === 'running' || phase === 'closed') return
     watcher.stop()
     const vid = parseVideoId(String(url)) ?? ''
-    if (vid && ((lastVideoId && vid !== lastVideoId) || hof.isNewClass(vid)) && phase !== 'running') {
+    if (vid && ((lastVideoId && vid !== lastVideoId) || hof.isNewClass(vid))) {
       // a different live class (or the same link on a new day): start a clean Overall leaderboard
-      hof.freeze(session.toJSON())
+      finishAnalytics()
+      hof.endClass(session.toJSON())
       hofSoon()
       session.reset()
       pollNo = 0
@@ -477,24 +505,27 @@ app.whenReady().then(() => {
     }
     if (vid) {
       lastVideoId = vid
-      if (!(phase === 'running' && hof.isNewClass(vid))) hof.startClass(vid, session.toJSON()) // never split a running poll across two classes
+      hof.startClass(vid, session.toJSON())
+      startAnalytics(vid)
     }
     push()
     void watcher.start(String(url))
   })
   ipcMain.handle('watch:stop', () => watcher.stop())
   ipcMain.handle('poll:start', (_e, seconds: number) => {
-    if (!unlocked()) return
+    if (!unlocked() || !hof.activeGroup || status.state !== 'connected' || !lastVideoId || phase === 'running') return
     const s = Math.min(Math.max(Math.round(Number(seconds) || 0), 5), 600)
     if (timer) clearTimeout(timer)
     if (!mode) return
     engine.start(Date.now(), mode)
     pollNo++
+    analyticsPoll = analytics?.startPoll() ?? 0
     correct = null
     phase = 'running'
     endsAt = Date.now() + s * 1000
     totalMs = s * 1000
     timer = setTimeout(closePoll, s * 1000)
+    saveAnalytics()
     push()
   })
   ipcMain.handle('poll:end', () => closePoll())
@@ -510,7 +541,7 @@ app.whenReady().then(() => {
     return true
   })
   ipcMain.handle('mode:set', (_e, m: Mode | null) => {
-    if (!unlocked()) return
+    if (!unlocked() || !hof.activeGroup) return
     if (phase === 'running') return
     if (m !== null && !['single', 'multi', 'tf', 'int'].includes(m)) return
     closePoll()
@@ -522,7 +553,7 @@ app.whenReady().then(() => {
     push()
   })
   ipcMain.handle('poll:reveal', (_e, input: string) => {
-    if (!unlocked()) return
+    if (!unlocked() || !hof.activeGroup || !lastVideoId || !['running', 'closed', 'revealed'].includes(phase)) return
     if (!mode) return
     const key = normalizeCorrect(mode, String(input))
     if (!key) return
@@ -530,6 +561,7 @@ app.whenReady().then(() => {
     correct = key
     phase = 'revealed'
     session.record(pollNo, key, engine.results())
+    saveAnalytics()
     if (hof.update(session.toJSON())) hofSoon()
     push()
   })
@@ -548,6 +580,21 @@ app.whenReady().then(() => {
     pollNo = 0
     push()
   })
+  ipcMain.handle('hof:selectGroup', (_e, id: string) => {
+    if (!unlocked() || !hof.hasGroup(id) || phase === 'running' || phase === 'closed') return false
+    if (id !== hof.activeGroup) {
+      wipeClass() // persist the old group before clearing watcher, poll and session state
+      hof.selectGroup(id)
+    }
+    push()
+    return true
+  })
+  ipcMain.handle('hof:addGroup', (_e, label: string) => {
+    if (!unlocked()) return null
+    const id = hof.addGroup(label)
+    push()
+    return id
+  })
   ipcMain.handle('hof:refresh', async () => {
     if (!unlocked()) return false
     await hofSync()
@@ -556,7 +603,7 @@ app.whenReady().then(() => {
   })
   ipcMain.handle('poll:csv', async () => {
     if (!unlocked()) return
-    const r = await dialog.showSaveDialog(win!, { defaultPath: 'poll-results.csv', filters: [{ name: 'CSV', extensions: ['csv'] }] })
+    const r = await dialog.showSaveDialog(win!, { defaultPath: `${hof.activeGroup ?? 'class'}-poll-results.csv`, filters: [{ name: 'CSV', extensions: ['csv'] }] })
     if (!r.canceled && r.filePath) writeFileSync(r.filePath, '﻿' + engine.toCsv(correct), 'utf8')
   })
   ipcMain.handle('win:maxToggle', () => {
@@ -564,45 +611,68 @@ app.whenReady().then(() => {
     if (win.isMaximized()) win.unmaximize()
     else win.maximize()
   })
-  // Resize grip: the page sends the finger/mouse screen position (works for touch too), at most once per frame.
-  // Leaderboard on screen = a little taller (10 names visible); back to the compact size afterwards.
-  ipcMain.on('win:board', (_e, on: boolean | 'hof') => {
-    if (!win || win.isDestroyed() || !unlocked() || win.isMaximized()) return
-    const [cw, ch] = win.getSize()
+  // Measure the actual content; never call maximize for an automatic fit.
+  ipcMain.on('win:fit', (e, view: FitView, height: number, measuredWidth = 0) => {
+    if (!win || win.isDestroyed() || e.sender !== win.webContents || !unlocked() || win.isMaximized() || resizing) return
+    if (!Object.hasOwn(FIT_WIDTH, view) || !Number.isFinite(height) || height < 1 || height > 100000) return
+    const b = win.getBounds(), wa = screen.getDisplayMatching(b).workArea
+    if (fitView !== view) {
+      // A manually chosen width survives navigation; only height is re-fitted.
+      if (manualFit && fitView !== null) fitWidth = b.width
+      fitView = view; manualFit = false
+    }
+    if (manualFit) return
+    const size = fitSize(wa, view, height, win.webContents.getZoomFactor(), fitWidth ?? contentWidth(view, measuredWidth, win.webContents.getZoomFactor()))
+    const next = resizeAtAnchor(wa, b, size)
+    // Avoid small measurement / rounding jitter as live chat updates.
+    if (Math.abs(b.height - next.height) > 2 || b.width !== next.width) win.setBounds(next)
+  })
+  ipcMain.on('win:resizeStart', (e, sx: number, sy: number) => {
+    if (!win || e.sender !== win.webContents || win.isMaximized() || !Number.isFinite(sx) || !Number.isFinite(sy)) return
     const b = win.getBounds()
-    const wa = screen.getDisplayMatching(b).workArea
-    const to = (w0: number, h0: number) => {
-      const w = Math.min(w0, wa.width)
-      const h = Math.min(h0, wa.height)
-      win!.setBounds({ x: Math.min(Math.max(b.x + b.width - w, wa.x), wa.x + wa.width - w), y: Math.min(Math.max(b.y + b.height - h, wa.y), wa.y + wa.height - h), width: w, height: h })
-    }
-    if (on) {
-      if (!beforeBoard) beforeBoard = { w: cw, h: ch }
-      const want = on === 'hof' ? HOF_SIZE : BOARD_SIZE
-      const w = Math.max(cw, want.w)
-      const h = Math.max(ch, want.h)
-      if (w !== cw || h !== ch) to(w, h)
-    } else if (beforeBoard) {
-      const t = beforeBoard
-      beforeBoard = null
-      to(t.w, t.h)
-    }
+    resizing = { cx: sx, cy: sy, w: b.width, h: b.height, x: b.x, y: b.y }
+    manualFit = true
   })
-  ipcMain.on('win:resizeStart', (_e, sx: number, sy: number) => {
-    if (!win || win.isMaximized()) return
-    const [w, h] = win.getSize()
-    resizing = { cx: Number(sx) || 0, cy: Number(sy) || 0, w, h }
-  })
-  ipcMain.on('win:resizeMove', (_e, sx: number, sy: number) => {
-    if (!win || !resizing) return
+  ipcMain.on('win:resizeMove', (e, sx: number, sy: number) => {
+    if (!win || e.sender !== win.webContents || !resizing || !Number.isFinite(sx) || !Number.isFinite(sy)) return
     const wa = screen.getDisplayMatching(win.getBounds()).workArea
-    const w = Math.min(Math.max(resizing.w + (Number(sx) || 0) - resizing.cx, 280), wa.width)
-    const h = Math.min(Math.max(resizing.h + (Number(sy) || 0) - resizing.cy, 380), wa.height)
-    win.setSize(Math.round(w), Math.round(h))
+    const w = Math.min(Math.max(resizing.w + sx - resizing.cx, MIN_PANEL_WIDTH), wa.width)
+    const h = Math.min(Math.max(resizing.h + sy - resizing.cy, MIN_PANEL_HEIGHT), wa.height)
+    win.setBounds(clampRect(wa, { x: resizing.x, y: resizing.y, width: Math.round(w), height: Math.round(h) }))
   })
-  ipcMain.on('win:resizeEnd', () => {
+  ipcMain.on('win:resizeEnd', (e) => {
+    if (e.sender !== win?.webContents) return
     resizing = null
-    beforeBoard = null // the teacher picked a size by hand: keep it
+  })
+  // Pointer input supports pen/touch/mouse across the entire bubble. Only bubble IPC is accepted.
+  const resetDragWatchdog = () => {
+    if (bubbleDragTimeout) clearTimeout(bubbleDragTimeout)
+    bubbleDragTimeout = setTimeout(() => { bubbleDrag = null; bubbleMoving = false; push() }, 5000)
+  }
+  const moveBubble = (sx: number, sy: number) => {
+    if (!bubble || !bubbleDrag || !Number.isFinite(sx) || !Number.isFinite(sy)) return
+    const dx = sx - bubbleDrag.sx, dy = sy - bubbleDrag.sy
+    if (!bubbleDrag.moved && Math.hypot(dx, dy) < 6) return
+    bubbleDrag.moved = true
+    const at = clampToScreen(Math.round(bubbleDrag.x + dx), Math.round(bubbleDrag.y + dy))
+    bubble.setPosition(at.x, at.y)
+  }
+  ipcMain.on('bubble:down', (e, sx: number, sy: number) => {
+    if (!collapsed || !bubble || e.sender !== bubble.webContents || !Number.isFinite(sx) || !Number.isFinite(sy)) return
+    const [x, y] = bubble.getPosition()
+    bubbleDrag = { sx, sy, x, y, moved: false }; bubbleMoving = true; resetDragWatchdog()
+  })
+  ipcMain.on('bubble:move', (e, sx: number, sy: number) => {
+    if (!collapsed || e.sender !== bubble?.webContents || !bubbleDrag) return
+    moveBubble(sx, sy); resetDragWatchdog()
+  })
+  ipcMain.on('bubble:up', (e, sx: number, sy: number, cancel: boolean) => {
+    if (!collapsed || e.sender !== bubble?.webContents || !bubbleDrag) return
+    if (!cancel) moveBubble(sx, sy)
+    const tap = !cancel && !bubbleDrag.moved
+    bubbleDrag = null; bubbleMoving = false
+    if (bubbleDragTimeout) clearTimeout(bubbleDragTimeout)
+    if (tap) expand(); else push()
   })
   ipcMain.handle('win:collapse', () => collapse())
   ipcMain.handle('win:expand', () => expand())
@@ -625,9 +695,10 @@ app.whenReady().then(() => {
     }
     if (r.r === 'ok' && r.access?.status === 'active') {
       // a different teacher on this board starts with a clean slate
-      if (activeUser && activeUser !== normUsername(String(username ?? ''))) wipeClass()
+      if (activeUser) wipeClass()
       activeUser = normUsername(String(username ?? ''))
       hof.setUser(activeUser)
+      hof.selectGroup(null) // explicit selection after every login
       void hofSync() // send anything unsent, then fetch this teacher's classes from every computer
     }
     if (r.r === 'ok') void lookupBrand(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, normUsername(String(username ?? '')), brandFetch).then((b) => b !== 'error' && setBrand(b === 'none' ? null : b))
@@ -668,6 +739,35 @@ app.whenReady().then(() => {
     const r = await cloud.changePassword(String(username ?? ''), String(current ?? ''), String(next ?? ''))
     push()
     return r
+  })
+  // Analytics IPC is independently scoped to the signed-in teacher and active class.
+  const analyticsAllowed = (e: Electron.IpcMainInvokeEvent) => unlocked() && !!activeUser && !!hof.activeGroup && (e.sender === win?.webContents || e.sender === analyticsWindow?.webContents)
+  const reportFor = (id: unknown) => {
+    if (!hof.activeGroup) return null
+    if (id === 'current') { recordAnalytics(); return analytics?.report(Date.now()) ?? null }
+    return analyticsStore().list(activeUser,hof.activeGroup).find(r=>r.id===id) ?? null
+  }
+  ipcMain.handle('analytics:open', e => analyticsAllowed(e) && openPrivateAnalytics())
+  ipcMain.handle('analytics:meta', e => {
+    if(!analyticsAllowed(e)) return null
+    const group = hof.activeGroup!
+    return { group, current:!!analytics, error:analyticsSaveError, history:analyticsStore().list(activeUser,group).filter(r=>r.id!==analytics?.id).map(r=>({id:r.id,started:r.started,status:r.status})) }
+  })
+  ipcMain.handle('analytics:values',(e,id:unknown,keys:unknown)=>{
+    if(!analyticsAllowed(e)) return null
+    const r=reportFor(id); if(!r) return null
+    return selectValues(r,keys)
+  })
+  ipcMain.handle('analytics:sample',(e,input:unknown)=>{
+    if(!analyticsAllowed(e)||e.sender!==analyticsWindow?.webContents||!analytics) return false
+    const ok=analytics.sample(input,Date.now());if(ok) saveAnalytics();return ok
+  })
+  ipcMain.handle('analytics:export',async(e,id:unknown)=>{
+    if(!analyticsAllowed(e)||e.sender!==analyticsWindow?.webContents) return false
+    const r=reportFor(id);if(!r)return false
+    const target=analyticsWindow!;const out=await dialog.showSaveDialog(target,{defaultPath:`${r.group}-analytics-${new Date(r.started).toISOString().slice(0,10)}.csv`,filters:[{name:'CSV',extensions:['csv']}]})
+    if(out.canceled||!out.filePath||!analyticsAllowed(e))return false
+    try { writeFileSync(out.filePath,'metric,value,source\n'+METRICS.map(k=>`${k},${r.values[k]??''},${['watching','likes','views','peak','average'].includes(k)?'manual observations':'poll app'}`).join('\n')+'\n\nobserved_at,watching,likes,views\n'+r.samples.map(s=>`${new Date(s.at).toISOString()},${s.watching??''},${s.likes??''},${s.views??''}`).join('\n'),'utf8');return true }catch{return false}
   })
   ipcMain.handle('win:close', () => app.quit())
   // "New user? Get a subscription": works before sign-in. The page only names WHAT to open; the addresses are fixed here.
@@ -713,6 +813,7 @@ app.on('before-quit', (e) => {
   if (released) return
   released = true
   e.preventDefault()
+  finishAnalytics()
   hof.endClass(session.toJSON()) // saved on this computer at once; uploaded now if quick, else at the next login
   Promise.race([Promise.all([hof.flush(), licence.release()]), new Promise((r) => setTimeout(r, 2500))]).finally(() => app.quit())
 })

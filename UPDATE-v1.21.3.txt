@@ -1,0 +1,13 @@
+UNACADEMY YT POLL v1.21.3 — CLASSIC THEME
+
+Base: v1.21.2 complete source, with the original v1.19.12 visual stylesheet restored.
+
+Restored: original navy theme, gradients, glossy buttons, 2x2 poll-type tiles, original result/leaderboard and Hall of Fame styling. Original login component retained. The four original poll footer controls are visible again while a poll runs (disabled states unchanged). New class picker, holographic response globe, answer-history and analytics styles are retained, coordinated with the classic palette. Compact sizing CSS, narrow header adjustments, long-name wrapping and close-dialog button fit remain necessary exceptions to the original appearance.
+
+Preserved from v1.21.2: class segregation, custom batches, legacy history, answer-history tracking, first-valid-answer scoring, anti-cheating, timer colours and urgency pulse, full bubble drag, bottom-right docking above taskbar, adaptive 300-420 DIP width and content-based height, manual resizing and zoom, analytics masking and reports, local history and CSV export. The YouTube statistics manual snapshot fallback remains unchanged; no new API key or database migration required.
+
+Only source files changed from v1.21.2: src/renderer/src/styles.css and src/renderer/src/App.tsx (poll card markup only); package version incremented. Other source, auth, sync, watcher, main window geometry and workflow files unchanged.
+
+UPDATE: Back up current repository. Extract ZIP. Upload the extracted contents into the existing GitHub repository root (not an extra enclosing folder); retain hidden .github and .gitignore files. Commit. Open Actions > Build Windows app > Run workflow, with publish unchecked. Download and install the test installer, check smart-board/OBS behaviour, and publish only after confirmation.
+
+Validation: 129/129 automated tests passed. Secret scan passed. 12/12 browser CSS fixture checks at 280, 300, 380 and 420 px passed (poll type, timer/globe, 25-row leaderboard; no horizontal overflow in these fixtures). Browser fixture preview is not an actual Electron screenshot. Full dependency-based typecheck, Windows installer build and smart-board/OBS test have not been performed in this environment.

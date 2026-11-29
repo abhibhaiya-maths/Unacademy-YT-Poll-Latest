@@ -1,0 +1,56 @@
+UNACADEMY YT POLL — v1.19.13
+Functional upgrade only — full futuristic redesign awaits approval.
+
+INSTALL / BUILD
+1. Keep a backup of the original repository and your current installed app.
+2. Extract this complete source ZIP. Replace the matching repository files with
+   the contents at the root of the extracted folder, keeping the folder structure
+   (including .github). Commit to your existing source repository.
+3. GitHub > Actions > Build Windows app > Run workflow, publish unchecked for
+   the first test. Download the Windows artifact (if artifact quota permits).
+4. Install and test. When satisfied, run the same workflow with publish checked
+   and the existing RELEASES_TOKEN, to publish the auto-update.
+   If GitHub artifact quota is full, build locally on Windows using Node 22:
+   npm install, npm test, npm run dist. The installer is under release/.
+   If your installed version is already higher than 1.19.13, raise the package
+   version before publishing. Do not publish an untested build to all users.
+
+NO NEW SUPABASE SQL REQUIRED
+This release uses the existing hof_classes table, hof_save and hof_list RPCs
+(from 005_hall_of_fame.sql). It encodes the group in the existing class_key.
+It requires that the existing Hall of Fame migration is already deployed.
+Existing authentication, branding, admin and update configuration is retained.
+
+NEW FLOW
+- Login > select Class 9, 10, 11 or 12, or add a custom batch.
+- Hall of Fame shows the chosen class only; Start Class opens the usual poll.
+- Trophy button > Change Class. Finish/reveal/reset an unfinished poll before
+  switching. Switching saves revealed results and clears the active connection
+  and session leaderboard; reconnect to the new class's YouTube link.
+- Reopening/login asks for a class again; previous Hall of Fame data remains.
+- Legacy History displays old unlabelled rankings separately, within the
+  existing rolling 15/30-day windows. No automatic class assignment is possible.
+- Custom batch names are locally remembered; once that batch has saved poll
+  data and synced, it is also discovered on another device on the same account.
+  Batch IDs allow up to 20 ASCII letters, digits and hyphens (spaces normalize
+  to hyphens); same normalized label refers to the same batch.
+- All participating teacher devices should use v1.19.13 or newer. Old versions
+  do not understand class-scoped rankings and can display mixed history.
+- Existing 60-day storage retention / 15- and 30-day rankings remain unchanged.
+- Close Now / Cancel button sizes are adjusted to avoid text overflow.
+
+VALIDATION
+88/88 unit tests passed (Node 22, experimental type stripping), secret scan
+passed, source transpilation syntax check passed. Actual Electron Windows GUI,
+full dependency-based type check, build, and live Supabase integration were not
+run in the preparation environment. Use a non-published test build first.
+
+MANUAL ACCEPTANCE CHECKLIST
+1. Select Class 9; connect to a test live stream; reveal a poll. Check HOF.
+2. Change Class to 10, reconnect to the same stream, reveal a poll. Confirm
+   the Class 9 students/scores are not included in Class 10 HOF.
+3. Switch back to Class 9 and verify its previous ranking remains.
+4. Close and reopen, log in, select the same class. Verify retained HOF.
+5. Add a custom batch and repeat. Verify old records only in Legacy History.
+6. At minimum window width, click X; verify Cancel and Close Now fit.
+7. Test offline/reconnect and verify pending class data uploads later.

@@ -1,0 +1,19 @@
+UNACADEMY YT POLL v1.21.1 — compact window and holographic globe
+
+WHAT CHANGED
+- Login and poll panel open at the bottom-right of the active display working area. Collapsing places the 96 DIP bubble 16 DIP from the right and bottom work-area edges (above taskbar). Expanding anchors the window there. Manual dragging remains supported.
+- Class picker, Hall of Fame, poll states, overall results, analytics and dialogs have distinct content-fit targets. Automatic fit measures natural content height and preserves the bottom-right anchor; no automatic maximize. Long panels scroll within a compact cap (up to 660 DIP or 78% of work area, whichever is lower on ordinary screens). The smallest panel height is 260 DIP. Manual maximize remains available. Manual resize overrides automatic sizing until changing views.
+- Holographic response globe: tilted rotating projected wireframe, front/back depth, moving orbit rings, scanning light, new learner pop-in and floating profile nodes. Latest 12 remain visible and the additional count is displayed. Animations pause in hidden documents / respect reduced-motion settings; no new library or remote textures. No answers or correctness shown during a live poll.
+- Visual refresh: instrument-panel title bar, blue/graphite surfaces, coloured accent rails and outlined poll-type icons, polished buttons and award cards. Timer colour progression and last-five-second pulse are unchanged.
+
+UNCHANGED
+Poll engine, chat watcher, scoring, answer history, authentication, Supabase configuration, class-wise storage, analytics privacy, manual YouTube statistics fallback, CSV export, existing full-surface bubble drag and release workflow. No additional API key, dependency or database changes.
+
+INSTALL
+1. Back up the existing repository and local data. Extract this complete ZIP.
+2. Upload the CONTENTS of the extracted folder (not a wrapper folder) to the existing source repository, including hidden .github files. Existing GitHub workflow is unchanged. Do not overwrite repository secrets.
+3. Commit changes. In GitHub Actions run Build Windows app with publish disabled. Download the test installer from Artifacts if storage is available; install and test on the smart board before publishing.
+4. Confirm class picker, Hall of Fame empty and populated, home, all poll phases and analytics open/close resize and scroll correctly. Check taskbar clearance, drag from all bubble areas, manual resize/maximize/restore, multi-monitor behavior and display scaling. Run live test with profiles and OBS. Then publish if all satisfactory.
+
+VALIDATION
+110/110 automated unit tests passed; 40 TS/TSX files transpiled without syntax errors; secret scan passed. Full dependency-based typecheck, Windows Electron installer and actual physical smart-board/OBS GUI not verified in this environment. Geometry unit tests are not a substitute for platform testing.

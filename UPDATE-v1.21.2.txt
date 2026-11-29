@@ -1,0 +1,19 @@
+UNACADEMY YT POLL v1.21.2 — ORBIT / Smart-board Edition
+
+Base: v1.21.1. All source files included. No new dependencies, API key, or database migration.
+
+Window sizing:
+- Normal poll, class picker, settings/analytics and close dialog: 300 DIP automatic width; manual minimum 280 DIP.
+- Revealed, Overall and Hall of Fame views: measure displayed names and score columns, expand in 8 DIP increments only as needed, cap at 420 DIP or available work area, whichever is smaller. Very long names wrap; full names remain accessible. Zoom and manually chosen width remain supported. A manual width is respected until layout resets (e.g. re-login/unmaximize); the current manually resized screen retains its height.
+- Auto height fits natural content, capped at 660 DIP or 78% of work area (with small-screen guard). Long lists scroll; original 25-name pagination is unchanged. Not all 25 are expected to fit simultaneously.
+- Auto resize retains bottom-right anchor. Bubble still docks above taskbar with 16 DIP inset.
+
+Visuals: angular graphite/cyan console, slim horizontal poll-type controls, compact side-by-side timer & rotating holographic globe, higher contrast participant count, ranked gold/silver/bronze rows with wrapped names. Small globes show 6 recent profiles, wider ones 12; overall count unaffected. Disabled footer controls are hidden while running, return after poll ends. Timer colors, urgency pulse, time extension, fair-play, first-answer scoring, student history, class segregation, analytics masking, watcher, auth, sync and build workflow retained. YouTube public metrics remain manual snapshot fallback.
+
+HOW TO UPDATE:
+1. Backup existing repository; extract this ZIP.
+2. Upload all extracted files to same repository root, not the containing folder. Check that package.json, src and .github/workflows remain in correct locations. Commit changes.
+3. GitHub Actions > Build Windows app > Run workflow; leave publish unchecked. Download installer artifact and test before publishing. Existing GitHub secrets remain unchanged.
+4. Test on the actual board: login/class select, short and long names with 25-name page, return to running poll, timer, globe, manual resize, bottom-right bubble drag, OBS masking. If any mismatch, keep existing release until fixed.
+
+Validation: 129 automated tests passed; source syntax and secret scan passed. Chromium CSS fixtures check layout only (not a running Electron instance). Full dependency-based typecheck, Windows installer, OBS and physical smart-board testing not performed here.

@@ -10,6 +10,8 @@
  */
 import { aggFromPolls, mergeAgg, emptyAgg, classKey, cleanRecord, mergeRecords, prune, buildBoard, type ClassAgg, type ClassRecord, type PollLike, type Board, KEEP_DAYS } from './hof.ts'
 
+import { DEFAULT_COHORTS, LEGACY, cohortOf, cohortLabel, scopedKey, validCohort, customCohort, type Cohort } from './cohorts.ts'
+
 export type RpcResult = { ok: boolean; status: number; body: any } | 'offline' | 'signedout'
 export type HofIo = {
   load(file: string): any
@@ -17,13 +19,36 @@ export type HofIo = {
   rpc(name: string, body: any): Promise<RpcResult>
   now(): number
 }
-export type HofView = { boards: { 15: Board; 30: Board }; syncing: boolean; offline: boolean; pending: number; syncedAt: number | null }
+export type HofView = { activeGroup: string | null; groups: Cohort[]; legacyBoards: { 15: Board; 30: Board }; boards: { 15: Board; 30: Board }; syncing: boolean; offline: boolean; pending: number; syncedAt: number | null }
 
 const MAX_CHATTERS = 5000
 
 export class HofSync {
   private io: HofIo
   private user = ''
+  private group: string | null = null
+  private custom: string[] = []
+  get activeGroup() { return this.group }
+  get groups(): Cohort[] {
+    const ids = new Set([...DEFAULT_COHORTS.map(g => g.id), ...this.custom, ...this.server.map(r => cohortOf(r.key)), ...Object.values(this.pending).map(r => cohortOf(r.key))])
+    return [...ids].filter(validCohort).map(id => ({ id, label: cohortLabel(id) }))
+  }
+  hasGroup(id: unknown): id is string { return validCohort(id) && this.groups.some(g => g.id === id) }
+  addGroup(label: unknown): string | null {
+    if (!this.user) return null
+    const g = customCohort(label)
+    if (!g) return null
+    if (!this.hasGroup(g.id)) { this.custom.push(g.id); this.changed() }
+    return g.id
+  }
+  selectGroup(id: string | null, polls: PollLike[] = []): boolean {
+    if (!this.user || (id !== null && !this.hasGroup(id))) return false
+    if (id === this.group) return true
+    this.endClass(polls)
+    this.group = id
+    this.changed()
+    return true
+  }
   private server: ClassRecord[] = []
   private pending: Record<string, ClassRecord> = {}
   private cur: { key: string; heldAt: number; base: ClassAgg } | null = null
@@ -34,7 +59,7 @@ export class HofSync {
   private offline = false
   private syncedAt: number | null = null
   private version = 0
-  private cache: { v: number; minute: number; view: HofView['boards'] } | null = null
+  private cache: { v: number; minute: number; view: HofView['boards']; legacy: HofView['legacyBoards'] } | null = null
 
   constructor(io: HofIo) {
     this.io = io
@@ -46,7 +71,7 @@ export class HofSync {
   private persist() {
     if (!this.user) return
     try {
-      this.io.save(this.file(), { v: 1, server: this.server, pending: this.pending, cur: this.cur, syncedAt: this.syncedAt })
+      this.io.save(this.file(), { v: 2, custom: this.custom, server: this.server, pending: this.pending, cur: this.cur, syncedAt: this.syncedAt })
     } catch {
       /* disk full / read-only: the data is still in memory and will upload */
     }
@@ -60,6 +85,9 @@ export class HofSync {
   setUser(username: string) {
     if (username === this.user) return
     this.user = /^[a-z0-9_]{3,24}$/.test(username) ? username : ''
+    this.group = null
+    this.custom = []
+    this.chatDirty = false
     this.server = []
     this.pending = {}
     this.cur = null
@@ -74,6 +102,7 @@ export class HofSync {
         d = null
       }
       const now = this.io.now()
+      this.custom = Array.isArray(d?.custom) ? [...new Set<string>(d.custom.filter(validCohort))] : []
       this.server = prune((Array.isArray(d?.server) ? d.server : []).map(cleanRecord).filter(Boolean) as ClassRecord[], now)
       for (const r of Object.values(d?.pending ?? {})) {
         const c = cleanRecord(r)
@@ -86,11 +115,11 @@ export class HofSync {
 
   /** A live link was connected: this (video, day) is the class from now on. Re-opening the same class continues it. */
   startClass(videoId: string, sessionPolls: PollLike[] = []) {
-    if (!this.user || !videoId) return
-    const key = classKey(videoId, this.io.now())
+    if (!this.user || !this.group || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) return
+    const key = scopedKey(this.group, classKey(videoId, this.io.now()))
     if (this.cur?.key === key) return
     if (this.cur) this.update(sessionPolls) // close the previous class with everything it had
-    const known = this.pending[key] ?? this.server.find((r) => r.key === key)
+    const known = mergeRecords(this.server.filter(r => r.key === key), this.pending[key] ? [this.pending[key]] : [])[0]
     this.cur = { key, heldAt: known?.heldAt ?? this.io.now(), base: known ? { polls: known.polls, st: known.st } : emptyAgg() }
     this.chatters.clear()
     this.chatDirty = false
@@ -99,7 +128,7 @@ export class HofSync {
 
   /** True when connecting this video now would start a DIFFERENT class than the current one (other video, or a new day). */
   isNewClass(videoId: string) {
-    return !!this.cur && !!videoId && this.cur.key !== classKey(videoId, this.io.now())
+    return !!this.cur && !!this.group && !!videoId && this.cur.key !== scopedKey(this.group, classKey(videoId, this.io.now()))
   }
 
   /** The poll scores of this run are about to be cleared: keep them in the class total first. */
@@ -118,6 +147,7 @@ export class HofSync {
     this.update(sessionPolls)
     this.cur = null
     this.chatters.clear()
+    this.chatDirty = false
     this.persist()
   }
 
@@ -192,7 +222,7 @@ export class HofSync {
       return false
     }
     this.offline = false
-    this.server = prune(res.body.map((x: any) => cleanRecord({ key: x.class_key, heldAt: Date.parse(x.held_at), polls: x.polls, st: x.students })).filter(Boolean) as ClassRecord[], this.io.now())
+    this.server = prune(mergeRecords(this.server, res.body.map((x: any) => cleanRecord({ key: x.class_key, heldAt: Date.parse(x.held_at), polls: x.polls, st: x.students })).filter(Boolean) as ClassRecord[]), this.io.now())
     this.syncedAt = this.io.now()
     this.changed()
     return true
@@ -204,8 +234,10 @@ export class HofSync {
     const minute = Math.floor(now / 60_000)
     if (!this.cache || this.cache.v !== this.version || this.cache.minute !== minute) {
       const all = prune(mergeRecords(this.server, Object.values(this.pending)), now)
-      this.cache = { v: this.version, minute, view: { 15: buildBoard(all, 15, now), 30: buildBoard(all, 30, now) } }
+      const selected = this.group ? all.filter(r => cohortOf(r.key) === this.group) : []
+      const old = all.filter(r => cohortOf(r.key) === LEGACY)
+      this.cache = { v: this.version, minute, view: { 15: buildBoard(selected, 15, now), 30: buildBoard(selected, 30, now) }, legacy: { 15: buildBoard(old, 15, now), 30: buildBoard(old, 30, now) } }
     }
-    return { boards: this.cache.view, syncing: this.syncing || this.pulling, offline: this.offline, pending: this.pendingCount, syncedAt: this.syncedAt }
+    return { activeGroup: this.group, groups: this.groups, legacyBoards: this.cache.legacy, boards: this.cache.view, syncing: this.syncing || this.pulling, offline: this.offline, pending: this.pendingCount, syncedAt: this.syncedAt }
   }
 }

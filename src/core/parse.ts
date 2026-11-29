@@ -78,10 +78,13 @@ export function parseChatResponse(resp: Json): { messages: ChatMessage[]; next: 
     const r = item?.liveChatTextMessageRenderer ?? item?.liveChatPaidMessageRenderer
     if (!r?.id) continue
     const usec = Number(r.timestampUsec)
+    const photos = r.authorPhoto?.thumbnails
+    const avatar = Array.isArray(photos) ? photos[0]?.url : undefined
     messages.push({
       id: String(r.id),
       channelId: String(r.authorExternalChannelId ?? ''),
       name: String(r.authorName?.simpleText ?? 'Unknown'),
+      ...(typeof avatar === 'string' && /^https:\/\/(?:yt3\.ggpht\.com|yt3\.googleusercontent\.com)\//i.test(avatar) && avatar.length <= 2048 ? { avatar } : {}),
       text: runsToText(r.message?.runs),
       at: Number.isFinite(usec) && usec > 0 ? Math.floor(usec / 1000) : Date.now()
     })

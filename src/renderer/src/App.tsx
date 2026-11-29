@@ -7,6 +7,10 @@ import { TimerRing, AddTime } from './TimerRing'
 import type { UpdateInfo } from './UpdateBar'
 import { ModeIcon, Trophy, Medal, Crown } from './Icons'
 import HallOfFame, { type HofView } from './HallOfFame'
+import ClassPicker from './ClassPicker'
+import Analytics from './Analytics'
+import ParticipantGlobe, { type Participant } from './ParticipantGlobe'
+import AnswerHistory, { RespondentLookup, type History } from './AnswerHistory'
 
 type Mode = 'single' | 'multi' | 'tf' | 'int'
 type Bar = { key: string; label: string; count: number; pct: number; right: boolean }
@@ -31,6 +35,7 @@ type S = {
   endsAt: number
   totalMs: number
   total: number
+  participants?: Participant[]
   bars: Bar[]
   board: { rank: number; name: string; secs: number }[]
   correctCount: number
@@ -40,7 +45,7 @@ type S = {
   pollNo?: number
   hof?: HofView
 }
-type Group = { key: string; label: string; right: boolean; count: number; rows: { rank: number; name: string; secs: number; ans?: string }[] }
+type Group = { key: string; label: string; right: boolean; count: number; rows: { rank: number; channelId: string; name: string; secs: number; ans?: string }[] }
 const OPTS = ['A', 'B', 'C', 'D']
 const PAGE = 25 // names in the scroll list; the arrow below shows the next 25 (up to 50)
 const DURS = [15, 30, 45, 60, 90]
@@ -93,6 +98,33 @@ export default function App() {
   const [more, setMore] = useState(false) // showing names 26-50 too
   const [hofOpen, setHofOpen] = useState(true) // Hall of Fame opens after every sign-in, before the class
   const wasLocked = useRef(true)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [analyticsOpen, setAnalyticsOpen] = useState(false)
+  const [answerHistory,setAnswerHistory] = useState<History|null>(null)
+  const [lookup,setLookup] = useState(false)
+  const historyRequest = useRef(0)
+  useEffect(() => { historyRequest.current++; setAnswerHistory(null); setLookup(false) }, [s?.phase,s?.pollNo,s?.locked,s?.hof?.activeGroup])
+  const openHistory = async (key: string) => {
+    const request = ++historyRequest.current
+    const data = await window.api.pollHistory(key)
+    if (historyRequest.current === request && data) setAnswerHistory(data)
+  }
+  const closeHistory = () => { historyRequest.current++; setAnswerHistory(null) }
+  const activeGroup = s?.hof?.activeGroup
+  const needsClass = !activeGroup || pickerOpen
+  const prevGroup = useRef<string | null | undefined>(undefined)
+  useEffect(() => {
+    if (prevGroup.current !== activeGroup) {
+      setAnalyticsOpen(false)
+      setUrl('')
+      setShowLink(true)
+      setView('poll')
+      setBig(false)
+      setPickerOpen(false)
+      setHofOpen(true)
+      prevGroup.current = activeGroup
+    }
+  }, [activeGroup])
   // Close confirmation: counts down and closes by itself unless the teacher taps Cancel.
   useEffect(() => {
     if (closeLeft === null) return
@@ -136,20 +168,15 @@ export default function App() {
   useEffect(() => {
     if (!s) return
     if (wasLocked.current && !s.locked) setHofOpen(true)
+    if (s.locked) setAnalyticsOpen(false)
     wasLocked.current = !!s.locked
   }, [s?.locked])
-  // Hall of Fame needs a taller window; it shrinks back to what it was when closed
-  useEffect(() => {
-    if (!s || s.locked) return
-    window.api.boardSize(hofOpen ? 'hof' : s.phase === 'revealed')
-  }, [hofOpen, s?.locked])
   useEffect(() => {
     if (!s) return
     if (s.phase === 'running') {
       setShowLink(false)
       setView('poll')
     }
-    if (!hofOpen) window.api.boardSize(s.phase === 'revealed')
     if (s.phase === 'revealed') setBig(true)
     if (s.phase === 'idle') setBig(false)
     if (s.phase !== 'closed') {
@@ -179,6 +206,73 @@ export default function App() {
   }, [s?.phase])
   useEffect(() => () => { if (tuTimer.current) clearTimeout(tuTimer.current) }, [])
 
+  // Observe natural content height rather than a fixed Hall of Fame / leaderboard window.
+  // The main process caps the result to a compact portion of the actual monitor work area.
+  const autoRoot = useRef<HTMLDivElement>(null)
+  const fitPage = closeLeft !== null ? 'close' : needsClass ? 'picker' : analyticsOpen ? 'analytics' : (lookup || answerHistory) && s?.phase === 'revealed' ? 'history' : hofOpen && s?.phase !== 'running' ? 'hof' : view === 'overall' ? 'overall' : !s?.mode ? 'home' : s.phase === 'idle' ? 'ready' : s.phase
+  useEffect(() => {
+    const root = autoRoot.current
+    if (!root || !s || s.locked || s.maximized) return
+    let frame = 0, last = -1, lastWidth = -1
+    const ctx = document.createElement('canvas').getContext('2d')
+    const measure = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        let height = root.offsetHeight
+        // These dialogs are fixed overlays and are intentionally not in the natural flow.
+        // A full-height analytics overlay's scrollHeight is at least its viewport height.
+        // Measure its children, not the stretched viewport, to prevent grow-on-every-fit.
+        const overlayHeight = (selector: string, fallback: number, extra: number) => {
+          const panel = root.querySelector<HTMLElement>(selector)
+          if (!panel) return fallback + extra
+          const css = getComputedStyle(panel)
+          const children = Array.from(panel.children).filter(el => getComputedStyle(el).display !== 'none')
+          const content = children.reduce((h, el) => {
+            const c = getComputedStyle(el)
+            return h + (el as HTMLElement).offsetHeight + (parseFloat(c.marginTop) || 0) + (parseFloat(c.marginBottom) || 0)
+          }, 0)
+          return content + (parseFloat(css.paddingTop) || 0) + (parseFloat(css.paddingBottom) || 0) + (parseFloat(css.borderTopWidth) || 0) + (parseFloat(css.borderBottomWidth) || 0) + Math.max(0, children.length - 1) * (parseFloat(css.rowGap) || 0) + extra
+        }
+        if (fitPage === 'analytics') height = overlayHeight('.analytics-panel', 400, 50)
+        if (fitPage === 'close') height = (root.querySelector('.cdialog')?.scrollHeight ?? 300) + 36
+        if (fitPage === 'history') height = (root.querySelector('.ahdialog')?.scrollHeight ?? 400) + 26
+        // Measure intrinsic name lengths, independent of the current wrapping/viewport.
+        // Reserve room for ranks, badges, times and scrollbars; one very long name
+        // can wrap at the width cap instead of widening the teaching panel indefinitely.
+        let desired = 0
+        if (ctx && ['revealed','overall','hof'].includes(fitPage)) {
+          const measureText = (el: Element) => {
+            const css = getComputedStyle(el)
+            ctx.font = `${css.fontWeight} ${css.fontSize} ${css.fontFamily}`
+            return ctx.measureText(el.textContent ?? '').width
+          }
+          root.querySelectorAll('.board li .nm, .overall li .nm, .hof-list .hof-n').forEach(el => {
+            const row = el.closest('li')!
+            let reserved = 86 // panel padding, rank column, gaps and scrollbar
+            row.querySelectorAll('em, .hof-bd, .hof-p').forEach(part => { reserved += measureText(part) + 7 })
+            if (row.querySelector('.who svg')) reserved += 19
+            desired = Math.max(desired, measureText(el) + reserved)
+          })
+          const champion = root.querySelector('.hof-cn')
+          if (champion) desired = Math.max(desired, measureText(champion) + 86)
+        }
+        desired = Math.ceil(desired / 8) * 8
+        if (Math.abs(height - last) > 2 || desired !== lastWidth) {
+          last = height; lastWidth = desired; window.api.fitContent(fitPage, height, desired)
+        }
+      })
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(root)
+    const overlay = root.querySelector('.analytics-panel, .cdialog, .ahdialog')
+    if (overlay) observer.observe(overlay)
+    const mutations = new MutationObserver(measure)
+    mutations.observe(root, { childList: true, subtree: true })
+    window.addEventListener('resize', measure)
+    measure()
+    return () => { observer.disconnect(); mutations.disconnect(); window.removeEventListener('resize', measure); cancelAnimationFrame(frame) }
+  }, [fitPage, s?.locked, s?.maximized])
+
   if (!s) return null
   if (s.locked) return <Lock wait={s.lockWait ?? 0} busy={!!s.lockBusy} status={s.lockStatus ?? ''} lastUser={s.lockUser ?? ''} update={s.update} version={s.version} brand={s.brand} />
   const connected = s.status.state === 'connected'
@@ -196,15 +290,18 @@ export default function App() {
   const shown = grp ? (more ? grp.rows.slice(PAGE) : grp.rows.slice(0, PAGE)) : []
 
   return (
-    <div data-ph={s.phase} className={'app' + (big ? ' big' : '') + (s.phase === 'revealed' && view !== 'overall' && !home ? ' rev' : '')}>
+    <div ref={autoRoot} data-ph={s.phase} data-view={fitPage} className={'app' + (!s.maximized ? ' compact-auto' : '') + (big ? ' big' : '') + (s.phase === 'revealed' && view !== 'overall' && !home ? ' rev' : '')}>
+      {lookup && !answerHistory && s.phase === 'revealed' && <RespondentLookup onChoose={openHistory} onClose={()=>{historyRequest.current++;setLookup(false)}}/>}
+      {answerHistory && s.phase === 'revealed' && <AnswerHistory data={answerHistory} onClose={closeHistory}/>}
       <header className="title">
         <img className="logo" src={s.brand?.logo ?? logo} alt="" />
-        <span className="name">{s.brand?.name ?? 'Unacademy YT Poll'}</span>
-        {s.phase !== 'running' && (
+        <span className="name" title={s.brand?.name ?? 'Unacademy YT Poll'}>{s.brand?.name ?? 'Unacademy YT Poll'}</span>
+        {activeGroup && !needsClass && s.phase !== 'running' && (
           <button className={'wbtn hofbtn' + (hofOpen ? ' on' : '')} title="Hall Of Fame" aria-pressed={hofOpen} onClick={() => setHofOpen((v) => !v)}>
             <span aria-hidden>🏆</span>
           </button>
         )}
+        {activeGroup && !needsClass && <button className="wbtn analytics-trigger" title="Educator Analytics — values hidden" aria-label="Educator Analytics" onClick={() => setAnalyticsOpen(true)}><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M2 13h12M4 11V7M8 11V3M12 11V5" strokeLinecap="round"/></svg></button>}
         <button className={'dotbtn ' + dot} title="Chat Status" onClick={() => setShowLink((v) => !v)}>
           <i /> <b>{showLink ? '▴' : '▾'}</b>
         </button>
@@ -216,7 +313,7 @@ export default function App() {
             <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><rect x="1.8" y="1.8" width="10.4" height="10.4" rx="2" /></svg>
           )}
         </button>
-        <button className="wbtn" title="Close" onClick={() => { closeAt.current = Date.now() + CLOSE_SECS * 1000; setCloseLeft(CLOSE_SECS) }}>✕</button>
+        <button className="wbtn" title="Close" onClick={() => { setAnalyticsOpen(false); closeAt.current = Date.now() + CLOSE_SECS * 1000; setCloseLeft(CLOSE_SECS) }}>✕</button>
       </header>
 
       <UpdateBar u={s.update} pollRunning={s.phase === 'running'} />
@@ -230,11 +327,17 @@ export default function App() {
         </div>
       )}
 
-      {hofOpen && s.phase !== 'running' ? (
-        <HallOfFame v={s.hof} teacher={s.user ?? ''} inClass={(s.pollNo ?? 0) > 0 || s.mode !== null} onStart={() => setHofOpen(false)} />
+      {needsClass ? (
+        <ClassPicker v={s.hof} onCancel={activeGroup ? () => setPickerOpen(false) : undefined} onDone={() => { setPickerOpen(false); setHofOpen(true) }} />
+      ) : hofOpen && s.phase !== 'running' ? (
+        <HallOfFame v={s.hof} teacher={s.user ?? ''} inClass={(s.pollNo ?? 0) > 0 || s.mode !== null} canSwitch={s.phase !== 'closed'} onSwitch={() => {
+          if ((connected || busy || s.mode || s.overall.polls > 0) && !window.confirm('Switch class? Your revealed poll scores will be saved to the current class. The live connection and session leaderboard will reset.')) return
+          setPickerOpen(true)
+        }} onStart={() => setHofOpen(false)} />
       ) : (<>
       {showLink && (
         <section className="link">
+          <div className="session-class">Active class: <strong>{s.hof?.groups.find(g => g.id === activeGroup)?.label}</strong></div>
           <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste Live Link Here" spellCheck={false} />
           <button className="btn pastebtn" title="Paste The Copied Link" disabled={connected || busy} onClick={async () => { const t = await window.api.readClipboard(); if (t) setUrl(t) }}>Paste</button>
           {connected || busy ? (
@@ -347,7 +450,7 @@ export default function App() {
         </div>
         {s.phase === 'running' && (
           <div className="runbox">
-            <TimerRing endsAt={s.endsAt} totalMs={s.totalMs} />
+            <div className="pglivepair"><div className="timer-stack"><TimerRing endsAt={s.endsAt} totalMs={s.totalMs}/><span className="timer-unit">SECONDS LEFT</span></div><ParticipantGlobe people={s.participants ?? []} total={s.total}/></div>
             <Ticker mode={s.mode} />
             <AddTime />
           </div>
@@ -406,6 +509,7 @@ export default function App() {
               <span className="bt"><Trophy size={18} /> Leaderboard · Correct: {s.correctLabel}</span>
               <button className="arrow" title="Shrink / Expand" onClick={() => setBig((v) => !v)}>{big ? '▴' : '▾'}</button>
             </div>
+            <button className="chip ahsearch" onClick={()=>setLookup(true)}>Search All Answer Histories</button>
             {groups.length > 1 && (
               <div className="gtabs" role="tablist">
                 {groups.map((g) => (
@@ -451,13 +555,13 @@ export default function App() {
                 wrongTab ? (
                   <li key={r.rank}>
                     <b>{r.rank}</b>
-                    <span className="who"><span className="nm">{r.name}</span></span>
+                    <span className="who"><button className="ahlink nm" title="View answer history" onClick={()=>openHistory(r.channelId)}>{r.name}</button></span>
                     <em>{r.ans ? <span className="ans">{r.ans}</span> : null}{r.secs.toFixed(1)}s</em>
                   </li>
                 ) : (
                   <li key={r.rank} className={'r' + r.rank}>
                     <b>{r.rank <= 3 ? <Medal rank={r.rank as 1 | 2 | 3} size={r.rank === 1 ? 38 : 34} /> : r.rank}</b>
-                    <span className="who">{r.rank === 1 && <Crown size={17} />}<span className="nm">{r.name}</span></span>
+                    <span className="who">{r.rank === 1 && <Crown size={17} />}<button className="ahlink nm" title="View answer history" onClick={()=>openHistory(r.channelId)}>{r.name}</button></span>
                     <em>{r.secs.toFixed(1)}s</em>
                   </li>
                 )
@@ -529,6 +633,7 @@ export default function App() {
             </div>
             <div className="cdtimer">Closing Automatically In <b>{closeLeft}s</b></div>
             <div className="cdbar"><i style={{ animationDuration: CLOSE_SECS + 's' }} /></div>
+            {activeGroup && <button className="btn analytics-report-link" onClick={() => {setCloseLeft(null);setAnalyticsOpen(true)}}>View Session Report · masked</button>}
             <div className="cdbtns">
               <button className="btn cdcancel" onClick={() => setCloseLeft(null)}>Cancel</button>
               <button className="btn cdclose" onClick={() => window.api.close()}>Close Now</button>
@@ -536,6 +641,7 @@ export default function App() {
           </div>
         </div>
       )}
+      {analyticsOpen && !needsClass && <div className="analytics-overlay"><Analytics onClose={() => setAnalyticsOpen(false)} /></div>}
       {celeb && <Celebration who={celeb} polls={s.overall.polls} onClose={() => setCeleb(null)} />}
     </div>
   )

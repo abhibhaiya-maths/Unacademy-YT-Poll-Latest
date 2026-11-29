@@ -6,7 +6,8 @@ const C = 2 * Math.PI * 52 // ring length (radius 52 in a 120 box)
 /** green (lots of time) -> yellow (half) -> red (nearly out) */
 function colour(f: number) {
   const hue = f >= 0.5 ? 48 + ((f - 0.5) / 0.5) * 97 : (f / 0.5) * 48
-  return `hsl(${hue.toFixed(0)} 88% 55%)`
+  const light = f < 0.10 ? 38 + 17 * (f / 0.10) : 55
+  return `hsl(${hue.toFixed(0)} 88% ${light.toFixed(0)}%)`
 }
 
 /** Countdown ring shown instead of the live answer bars, so students cannot copy what others pick. */

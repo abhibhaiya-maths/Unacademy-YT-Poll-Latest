@@ -11,6 +11,11 @@ declare global {
       pollEnd(): Promise<void>
       pollAddTime(sec: number): Promise<boolean>
       pollReveal(o: string): Promise<void>
+      pollRespondents(query:string,offset:number): Promise<{rows:{key:string;name:string;avatar?:string}[];more:boolean}>
+      pollHistory(key: string): Promise<{name:string;avatar?:string;changes:number;omitted:number;entries:{answer:string;secs:number}[]}|null>
+      bubbleDown(x:number,y:number): void
+      bubbleMove(x:number,y:number): void
+      bubbleUp(x:number,y:number,cancel:boolean): void
       pollReset(): Promise<void>
       sessionReset(): Promise<void>
       csv(): Promise<void>
@@ -24,7 +29,9 @@ declare global {
       readClipboard(): Promise<string>
       contactCopy(): Promise<boolean>
       lockSize(tall: boolean): void
-      boardSize(on: boolean | 'hof'): void
+      fitContent(view: string, height: number, measuredWidth?: number): void
+      hofSelectGroup(id: string): Promise<boolean>
+      hofAddGroup(label: string): Promise<string | null>
       hofRefresh(): Promise<boolean>
       collapse(): Promise<void>
       expand(): Promise<void>
@@ -32,6 +39,11 @@ declare global {
       brandLookup(username: string): Promise<boolean>
       logout(): Promise<boolean>
       changePassword(username: string, current: string, next: string): Promise<{ r: 'ok' | 'bad' | 'badname' | 'short' | 'wait' | 'offline' | 'error'; wait: number }>
+      analyticsOpen(): Promise<boolean>
+      analyticsMeta(): Promise<{group:string;current:boolean;error:boolean;history:{id:string;started:number;status:string}[]}|null>
+      analyticsValues(id:string,keys:string[]): Promise<Record<string,number|null>|null>
+      analyticsSample(data:object): Promise<boolean>
+      analyticsExport(id:string): Promise<boolean>
       close(): Promise<void>
     }
   }

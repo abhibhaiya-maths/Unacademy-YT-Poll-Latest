@@ -1,14 +1,31 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { PointerEvent } from 'react'
 import logo from './logo.png'
 
-/**
- * The small floating icon shown while the panel is collapsed.
- * Drag: the whole round icon is a native window-drag handle (smooth, handled by the operating system).
- * Open: tap the logo in the middle (on Windows a quick tap anywhere on the icon also opens it).
- */
+/** Whole-surface pointer drag for pen, mouse and touch; a stationary tap expands. */
 export default function Bubble() {
   const [s, setS] = useState<any>(null)
   const [left, setLeft] = useState(0)
+  const pointer = useRef<number|null>(null)
+  const frame = useRef(0)
+  const pos = useRef({x:0,y:0})
+  useEffect(()=>()=>{ if(frame.current) cancelAnimationFrame(frame.current); if(pointer.current!==null) window.api.bubbleUp(pos.current.x,pos.current.y,true) },[])
+  const down=(e:PointerEvent<HTMLDivElement>)=>{
+    if(pointer.current!==null || e.button!==0) return
+    e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId)
+    pointer.current=e.pointerId; pos.current={x:e.screenX,y:e.screenY}; window.api.bubbleDown(e.screenX,e.screenY)
+  }
+  const move=(e:PointerEvent<HTMLDivElement>)=>{
+    if(pointer.current!==e.pointerId) return
+    pos.current={x:e.screenX,y:e.screenY}
+    if(!frame.current) frame.current=requestAnimationFrame(()=>{frame.current=0; window.api.bubbleMove(pos.current.x,pos.current.y)})
+  }
+  const end=(e:PointerEvent<HTMLDivElement>,cancel=false)=>{
+    if(pointer.current!==e.pointerId) return
+    pointer.current=null; if(frame.current) cancelAnimationFrame(frame.current); frame.current=0
+    window.api.bubbleUp(e.screenX,e.screenY,cancel)
+    if(e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId)
+  }
 
   useEffect(() => {
     window.api.state().then(setS)
@@ -27,10 +44,9 @@ export default function Bubble() {
   const dot = st === 'connected' ? 'ok' : st === 'connecting' || st === 'reconnecting' ? 'warn' : st === 'error' ? 'bad' : 'off'
 
   return (
-    <div className="bubble" title="Drag To Move · Tap To Open">
+    <div className="bubble" title="Drag anywhere · Tap to open" role="button" tabIndex={0} aria-label="Open or drag polling app" onPointerDown={down} onPointerMove={move} onPointerUp={e=>end(e)} onPointerCancel={e=>end(e,true)} onLostPointerCapture={e=>end(e,true)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();window.api.expand()}}}>
       <div className="bdisc" />
       <img className="blogo" src={s?.brand?.logo ?? logo} alt="" draggable={false} />
-      <button className="bopen" aria-label="Open" onClick={() => window.api.expand()} />
       {running ? <span className="bbadge run">{left}s</span> : <span className={'bdot ' + dot} />}
     </div>
   )

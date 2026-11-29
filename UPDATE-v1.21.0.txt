@@ -1,0 +1,23 @@
+UNACADEMY YT POLL v1.21.0 — Engagement & Smart Board
+Base: v1.20.0 complete source. No additional npm dependencies or API keys.
+
+NEW
+1. Live response globe next to the original timer. Latest 12 unique valid respondents rotate into the display, with short names and public YouTube avatar thumbnails when provided by the chat response. Initials fallback. The +N label counts additional respondents. Neutral visuals only: no live answers, option colors, or accuracy. The timer code and urgency progression are unchanged.
+2. Answer history: after Reveal, tap a learner name in the correct/wrong groups, or Search All Answer Histories to search and page through all current-poll respondents. The timeline records distinct valid answer transitions in arrival order and the response time. Repeating the same answer does not count as a change. First valid answer continues to determine score, rank, analytics and Hall of Fame. Later answers are informational only. First answer plus latest 49 transitions are retained per respondent; total changes are counted even if older entries are omitted. This history is current-poll memory only (new poll/reset clears it). It is not uploaded to Supabase or added to CSV.
+3. Whole-surface floating bubble drag: pen, mouse or finger from anywhere. Stationary tap opens; move beyond 6px drags; release preserves position and does not open. Window position clamped to monitor work area; pointer moves coalesced by animation frame. Existing timer badge and always-on-top behavior retained.
+
+EXISTING
+Class segregation, auth/license/admin, Hall of Fame, scoring semantics, poll modes, timer extension, result CSV, analytics masking, local analytics store, manual YouTube statistics fallback, and workflow retained. No Supabase migration. YouTube avatar URL parsing and strict image CDN CSP were extended; no new scraping or API integration.
+
+BUILD
+Back up source repo; extract ZIP; upload files into repository root (not inside an extra directory). Preserve .github workflow and existing repository secrets; no need to delete them. Commit changes. GitHub Actions > Build Windows app > Run workflow with publish UNCHECKED. Download installer artifact; test before publishing. The same app ID updates the existing installation.
+
+SMART BOARD TEST CHECKLIST
+- Run each poll mode. Confirm names/photos only, no answers or live percentages. Confirm timer changes from green to yellow to red and extensions still work.
+- Same participant sends B, A, A, D; finish and reveal B. Counted answer B; history B -> A -> D, 2 changes. Try wrong answer group and search all respondents.
+- New poll: prior timeline and globe clear. Check 12+ responses and narrow/wide layout, zoom, minimize, restore.
+- Drag bubble by logo center, edge, badge and status dot using pen/finger/mouse; move across screen, release without opening; tap to reopen; test OBS and different DPI if used.
+- Confirm analytics remain masked; public metrics are still manual snapshots as in v1.20.0.
+
+VALIDATION
+99 automated unit tests pass; TypeScript/TSX syntax transpilation check passes; secret scan passes. Full dependency-backed project type check, Windows installer build, real YouTube avatar feed, OBS and smart board touch behavior are not verified in this environment. This is source code, not a prebuilt executable.

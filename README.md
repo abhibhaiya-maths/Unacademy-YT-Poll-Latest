@@ -50,3 +50,24 @@ The workflow runs the secret scan and the tests before building. It does **not**
 - No secret key is ever placed in this repo, the app or the admin page. Only the *publishable* key and project URL
   (public by design) appear in `src/main/config.ts` and `admin/index.html`.
 - The poll rules (first valid answer per student wins) and the chat-reading method are unchanged by the login work.
+
+## v1.19.13 update
+See [UPDATE-v1.19.13.txt](UPDATE-v1.19.13.txt) for class-scoped Hall of Fame, installation, and test instructions.
+
+## v1.20.0 educator analytics
+See `UPDATE-v1.20.0.txt` for setup, privacy, data limitations and validation.
+
+## v1.21.0 engagement update
+See `UPDATE-v1.21.0.txt` for live participant globe, answer history, touch drag and smart-board verification.
+
+## v1.21.1
+
+See `UPDATE-v1.21.1.txt` for compact content-fit windows, bottom-right anchoring, holographic response globe, installation and validation limits.
+
+## v1.21.2 — ORBIT / Smart-board Edition
+
+See `UPDATE-v1.21.2.txt` for adaptive content-based width, compact broadcast styling, long-name wrapping, installation and validation limits.
+
+## v1.21.3 — Original theme restored
+
+See `UPDATE-v1.21.3.txt`. This release restores the v1.19.12 visual stylesheet and 2-by-2 poll-type tiles, retaining the v1.21.2 functional improvements and only the new-feature/compact-layout CSS needed for them.

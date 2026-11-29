@@ -1,0 +1,39 @@
+/** Coordinates are Electron display-independent pixels (DIP), never raw screen pixels. */
+export type Rect = { x: number; y: number; width: number; height: number }
+export type Size = { width: number; height: number }
+export const EDGE_GAP = 16
+export const MIN_PANEL_HEIGHT = 260
+export const COMPACT_WIDTH = 300
+export const MIN_PANEL_WIDTH = 280
+// Compact default; leaderboard width is based on measured text, not the tab name.
+export const FIT_WIDTH = { picker: COMPACT_WIDTH, hof: COMPACT_WIDTH, home: COMPACT_WIDTH, ready: COMPACT_WIDTH, running: COMPACT_WIDTH, closed: COMPACT_WIDTH, revealed: COMPACT_WIDTH, overall: COMPACT_WIDTH, analytics: COMPACT_WIDTH, history: COMPACT_WIDTH, close: COMPACT_WIDTH } as const
+export type FitView = keyof typeof FIT_WIDTH
+const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), Math.max(lo, hi))
+export function bottomRight(area: Rect, size: Size, gap = EDGE_GAP): Rect {
+  const gx = Math.min(gap, Math.max(0, Math.floor((area.width - size.width) / 2)))
+  const gy = Math.min(gap, Math.max(0, Math.floor((area.height - size.height) / 2)))
+  const width = clamp(Math.round(size.width), 1, Math.max(1, area.width - gx * 2))
+  const height = clamp(Math.round(size.height), 1, Math.max(1, area.height - gy * 2))
+  return { x: area.x + area.width - gx - width, y: area.y + area.height - gy - height, width, height }
+}
+export const MAX_AUTO_WIDTH = 420
+/** Measured full row width in CSS pixels, including rank, score and padding. */
+export function contentWidth(view: FitView, measured = 0, zoom = 1): number {
+  if (!['revealed', 'overall', 'hof'].includes(view) || !Number.isFinite(measured)) return COMPACT_WIDTH
+  return clamp(Math.ceil(measured * zoom / 8) * 8, COMPACT_WIDTH, MAX_AUTO_WIDTH)
+}
+export function fitSize(area: Rect, view: FitView, contentHeight: number, zoom = 1, width = FIT_WIDTH[view]): Size {
+  const maxW = Math.max(1, area.width - EDGE_GAP * 2)
+  const maxH = Math.max(1, area.height - EDGE_GAP * 2)
+  const compactCap = Math.min(maxH, Math.max(MIN_PANEL_HEIGHT, Math.min(660, Math.floor(area.height * .78))))
+  return { width: clamp(Math.round(width), Math.min(MIN_PANEL_WIDTH, maxW), maxW), height: clamp(Math.ceil(contentHeight * zoom), Math.min(MIN_PANEL_HEIGHT, compactCap), compactCap) }
+}
+export function resizeAtAnchor(area: Rect, current: Rect, size: Size): Rect {
+  const width = clamp(Math.round(size.width), 1, area.width)
+  const height = clamp(Math.round(size.height), 1, area.height)
+  return { x: clamp(current.x + current.width - width, area.x, area.x + area.width - width), y: clamp(current.y + current.height - height, area.y, area.y + area.height - height), width, height }
+}
+export function clampRect(area: Rect, rect: Rect): Rect {
+  const width = clamp(rect.width, 1, area.width), height = clamp(rect.height, 1, area.height)
+  return { x: clamp(rect.x, area.x, area.x + area.width - width), y: clamp(rect.y, area.y, area.y + area.height - height), width, height }
+}

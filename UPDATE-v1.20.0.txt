@@ -1,0 +1,42 @@
+UNACADEMY YT POLL — v1.20.0 SOURCE UPDATE
+Base: v1.19.13 Classwise. All existing poll types, scoring, chat watcher,
+class selection, Hall of Fame sync, license, admin, update workflow, resizing,
+floating bubble, zoom and anti-cheating rules are retained.
+
+INSTALL (GitHub web): Back up repository first. Extract this ZIP; upload all
+contents (not the enclosing folder). Existing .github workflow does not need
+replacement. Do not remove your repository secrets or change Supabase.
+Actions > Build Windows app > Run workflow > leave publish unchecked.
+Download installer from the completed run's Artifacts; test before publishing.
+Only enable publish after verifying on your smart board / OBS configuration.
+
+ANALYTICS: After choosing class and connecting the live link, use the chart
+icon in the title bar. Values are masked, not blurred. Select labels and press
+Reveal selected. Hide all or close panel to remove numbers. Opening the private
+workspace does NOT guarantee OBS cannot capture it: test with an unlisted
+stream or recording, or stop sharing before viewing/entering any private data.
+The private workspace supports manual YouTube statistics snapshots (watching,
+likes, views) and CSV export. No automatic YouTube statistics source is included:
+no new API key, no extra automated webpage scraping. Unknown values remain
+Unavailable, not zero. Peak and average refer ONLY to manually entered
+watching samples (average of samples, not time-weighted). No subscriber metric.
+Polls started, unique poll respondents, total accepted answers, accuracy of
+revealed polls and tracked duration are computed from the existing engine.
+Duration begins at valid video link connection attempt, not YouTube stream start.
+
+Use View Session Report in the existing close dialog to pause its countdown
+and review masked current-session metrics. Closing the app still saves the
+report automatically; open Analytics after login and select a saved session to
+review it. Periodic checkpoints are stored every 30 seconds, and poll events
+are checkpointed. A crash may lose the last unsaved interval; a checkpoint is
+marked as such. New class/video or logout finalizes the current report.
+Local analytics files: Electron userData/educator-analytics/<username>/<class>/.
+Not uploaded to Supabase; no student identifiers in saved analytics reports.
+History is per device, not cross-device. Reports are not encrypted at rest.
+
+VALIDATION: 93/93 Node unit tests passed; 35 TS/TSX files transpiled with zero
+syntax diagnostics; secret scan passed. No full dependency installation,
+TypeScript project typecheck, Electron package or actual Windows/OBS runtime
+verification in this environment. npm dependency install timed out. Test build
+before deploying. Original core modules and workflow are byte-identical to
+v1.19.13. Timer hue progression retained; final 10% ring darkens to deep red.

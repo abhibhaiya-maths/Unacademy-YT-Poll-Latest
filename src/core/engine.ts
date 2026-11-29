@@ -22,7 +22,9 @@ export function csvCell(s: string): string {
 }
 export type Vote = { channelId: string; name: string; answer: string; at: number }
 export type Row = { rank: number; channelId: string; name: string; at: number; secs: number }
-export type GroupRow = { rank: number; name: string; secs: number; ans?: string }
+export type GroupRow = { rank: number; channelId: string; name: string; secs: number; ans?: string }
+export type Participant = { id: number; name: string; avatar?: string }
+type Attempt = { answer: string; secs: number }
 export type Group = { key: string; label: string; right: boolean; count: number; rows: GroupRow[] }
 export type Bar ={ key: string; label: string; count: number; pct: number; right: boolean }
 
@@ -40,12 +42,18 @@ function shares(counts: number[], total: number): number[] {
 
 export class PollEngine {
   private votes = new Map<string, Vote>()
+  private people = new Map<string, Participant>()
+  private recent: Participant[] = []
+  private attempts = new Map<string, { entries: Attempt[]; changes: number; last: string }>()
   open = false
   startedAt = 0
   mode: Mode = 'single'
 
   start(now: number = Date.now(), mode: Mode = this.mode) {
     this.votes.clear()
+    this.people.clear()
+    this.recent = []
+    this.attempts.clear()
     this.startedAt = now
     this.mode = mode
     this.open = true
@@ -55,6 +63,9 @@ export class PollEngine {
   }
   clear() {
     this.votes.clear()
+    this.people.clear()
+    this.recent = []
+    this.attempts.clear()
     this.open = false
   }
   /** Switch poll type right away (not only at Start Poll) so the screen never shows the previous type's data. */
@@ -69,9 +80,54 @@ export class PollEngine {
     const answer = parseFor(this.mode, clean(m.text, MAX_TEXT))
     if (!answer) return false
     const key = m.channelId || 'name:' + m.name
-    if (this.votes.has(key)) return false
-    this.votes.set(key, { channelId: key, name: clean(m.name, MAX_NAME) || 'Student', answer, at: m.at })
+    const prior = this.attempts.get(key)
+    if (prior) {
+      if (prior.last !== answer) {
+        prior.changes++
+        prior.last = answer
+        // Keep first answer and most recent 49 distinct changes; count all changes.
+        if (prior.entries.length >= 50) prior.entries.splice(1, 1)
+        prior.entries.push({ answer, secs: this.secs(m.at) })
+      }
+      return false // scoring still uses first valid answer
+    }
+    const name = clean(m.name, MAX_NAME) || 'Student'
+    const avatar = typeof m.avatar === 'string' && /^https:\/\/(?:yt3\.ggpht\.com|yt3\.googleusercontent\.com)\//i.test(m.avatar) && m.avatar.length <= 2048 ? m.avatar : undefined
+    const participant = { id: this.people.size + 1, name, ...(avatar ? { avatar } : {}) }
+    this.people.set(key, participant)
+    this.recent.push(participant)
+    if (this.recent.length > 30) this.recent.shift()
+    this.attempts.set(key, { entries: [{ answer, secs: this.secs(m.at) }], changes: 0, last: answer })
+    this.votes.set(key, { channelId: key, name, answer, at: m.at })
     return true
+  }
+
+  /** Safe live projection: no answers, timestamps, correctness or channel IDs. */
+  participants(limit = 18): Participant[] {
+    // Iterate newest entries only without copying all votes into renderer messages.
+    const n = Math.max(0, Math.min(30, Math.floor(limit)))
+    return n ? this.recent.slice(-n).map(p => ({ ...p })) : []
+  }
+
+  /** Paginated respondent lookup for all students, not just ranked rows. */
+  respondents(query: string, offset: number) {
+    if (this.open) return { rows: [], more: false }
+    const q = clean(query, 60).toLowerCase(), rows: { key: string; name: string; avatar?: string }[] = []
+    let seen = 0
+    for (const [key,p] of this.people) {
+      if (!p.name.toLowerCase().includes(q)) continue
+      if (seen++ < offset) continue
+      if (rows.length === 25) return { rows, more: true }
+      rows.push({ key, name: p.name, avatar: p.avatar })
+    }
+    return { rows, more: false }
+  }
+
+  /** Main process must gate this until reveal. Current poll only. */
+  history(key: string) {
+    const p = this.people.get(key), h = this.attempts.get(key)
+    if (this.open || !p || !h) return null
+    return { name: p.name, avatar: p.avatar, changes: h.changes, omitted: Math.max(0, h.changes + 1 - h.entries.length), entries: h.entries.map(e => ({ ...e })) }
   }
 
   total() {
@@ -146,7 +202,7 @@ export class PollEngine {
         label,
         right,
         count: hit.length,
-        rows: hit.slice(0, limit).map((v, i) => ({ rank: i + 1, name: v.name, secs: this.secs(v.at), ...(showAns ? { ans: labelFor(this.mode, v.answer) } : {}) }))
+        rows: hit.slice(0, limit).map((v, i) => ({ rank: i + 1, channelId: v.channelId, name: v.name, secs: this.secs(v.at), ...(showAns ? { ans: labelFor(this.mode, v.answer) } : {}) }))
       }
     }
     if (this.mode === 'single') return OPTIONS.map((o) => make(o, o, o === correct, (v) => v.answer === o, false))

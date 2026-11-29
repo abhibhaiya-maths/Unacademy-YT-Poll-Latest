@@ -2,6 +2,7 @@ export type ChatMessage = {
   id: string
   channelId: string
   name: string
+  avatar?: string
   text: string
   /** epoch ms (from YouTube timestamp, falls back to receive time) */
   at: number
