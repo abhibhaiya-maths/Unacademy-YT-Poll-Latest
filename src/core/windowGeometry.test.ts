@@ -10,7 +10,7 @@ test('small monitor height cap preserves working area',()=>assert.equal(fitSize(
 test('zoom converted to physical DIP content size',()=>assert.equal(fitSize(area,'home',400,1.25).height,500))
 test('shrinking panel keeps bottom-right anchor',()=>assert.deepEqual(resizeAtAnchor(area,{x:1534,y:364,width:370,height:660},{width:320,height:410}),{x:1584,y:614,width:320,height:410}))
 test('manual resize cannot extend beyond working area',()=>assert.deepEqual(clampRect(area,{x:1800,y:950,width:400,height:500}),{x:1520,y:540,width:400,height:500}))
-test('tiny content uses compact minimum, not giant blank window',()=>assert.equal(fitSize(area,'ready',180).height,260))
+test('tiny content uses compact minimum, not giant blank window',()=>assert.equal(fitSize(area,'ready',150).height,200))
 
 test('short panel returns measured height rather than old 330px minimum',()=>assert.equal(fitSize(area,'ready',280).height,280))
 test('narrow work area still keeps the panel inside bounds',()=>{const a={x:10,y:20,width:300,height:280};const r=bottomRight(a,fitSize(a,'hof',500));assert.ok(r.x>=a.x&&r.y>=a.y&&r.x+r.width<=a.x+a.width&&r.y+r.height<=a.y+a.height)})
@@ -25,3 +25,7 @@ test('extreme names wrap at maximum automatic width',()=>assert.equal(contentWid
 test('returning to live poll drops automatic expanded width',()=>assert.equal(contentWidth('running',410),300))
 test('overall ranking width scales for zoom but remains bounded',()=>assert.equal(contentWidth('overall',350,1.25),420))
 test('invalid text measurement defaults to compact',()=>assert.equal(contentWidth('revealed',NaN),300))
+
+test('single-answer history can shrink below the regular panel minimum',()=>assert.equal(fitSize(area,'history',178).height,178))
+test('long history still respects compact height cap',()=>assert.equal(fitSize(area,'history',2400).height,660))
+test('history compact minimum does not change regular poll minimum',()=>{assert.equal(fitSize(area,'history',90).height,150);assert.equal(fitSize(area,'home',90).height,200)})

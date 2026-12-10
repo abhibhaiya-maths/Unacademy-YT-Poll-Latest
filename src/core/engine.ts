@@ -112,13 +112,13 @@ export class PollEngine {
   /** Paginated respondent lookup for all students, not just ranked rows. */
   respondents(query: string, offset: number) {
     if (this.open) return { rows: [], more: false }
-    const q = clean(query, 60).toLowerCase(), rows: { key: string; name: string; avatar?: string }[] = []
+    const q = clean(query, 60).toLowerCase(), rows: { key: string; name: string; avatar?: string; changes: number }[] = []
     let seen = 0
     for (const [key,p] of this.people) {
       if (!p.name.toLowerCase().includes(q)) continue
       if (seen++ < offset) continue
       if (rows.length === 25) return { rows, more: true }
-      rows.push({ key, name: p.name, avatar: p.avatar })
+      rows.push({ key, name: p.name, avatar: p.avatar, changes: this.attempts.get(key)?.changes ?? 0 })
     }
     return { rows, more: false }
   }

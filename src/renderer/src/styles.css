@@ -920,3 +920,240 @@ html.bubble .bubble{cursor:grab;}html.bubble .bubble:active{cursor:grabbing;}htm
 .an-metric,.ahlist li,.ahstudent { background:linear-gradient(#121c33,#0b1222); border-color:var(--line); }
 .an-metric.an-visible { border-color:var(--cy); }
 .an-metric.an-visible strong { color:var(--txt); }
+
+/* 1.21.4 — fixed action area, naturally fitted review dialogs. Classic colors unchanged. */
+#root:has(>.app[data-view="hof"]), #root:has(>.app[data-view="history"]) { overflow:hidden; }
+.app.compact-auto[data-view="hof"] { max-height:100%; }
+.app[data-view="hof"] > .hof { flex:0 1 auto; min-height:0; overflow:hidden; }
+.hof-body { display:flex; flex-direction:column; gap:inherit; flex:0 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; scrollbar-width:thin; scrollbar-color:#34495c transparent; overscroll-behavior:contain; padding:1px 2px 3px; }
+.hof-body > * { flex-shrink:0; }
+.hof-body .hof-list, .compact-auto .hof-body .hof-list { flex:0 0 auto; min-height:0; max-height:none; overflow:visible; }
+.hof-body .hof-empty { flex:0 0 auto; }
+.hof .hof-go, .compact-auto .hof .hof-go { flex:0 0 auto; position:static; min-height:36px; }
+.app[data-view="history"] .ahshade { position:fixed; inset:0; display:flex; justify-content:center; align-items:center; padding:6px; overflow:hidden; }
+.ahshade .ahdialog { max-height:100%; overflow:hidden; min-height:0; padding:8px; gap:6px; }
+.ahdialog > :not(.ahbody) { flex-shrink:0; }
+.ahbody { display:flex; flex-direction:column; gap:5px; flex:0 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:#34495c transparent; }
+.ahbody > * { flex-shrink:0; }
+.ahbody .ahresults { overflow:visible; }
+.ahbody .ahlist li { padding:6px; gap:5px; grid-template-columns:minmax(0,1fr) minmax(0,auto) auto; }
+.ahbody .ahlist b { min-width:0; }
+.ahhead .chip { flex-shrink:0; padding:5px 10px; }
+.ahdialog .ahback, .ahdialog .ahpager .btn { padding:7px 8px; min-height:34px; }
+.ahpager .btn { flex:1; min-width:0; }
+
+/* ================= v1.21.5 polish (last, so it wins) ================= */
+/* answer tabs: the option letter must always show */
+.gtab { padding: 0 3px; gap: 3px; min-width: 0; }
+.gtab .gl { flex: none; overflow: visible; text-overflow: clip; letter-spacing: -.2px; }
+.gtab .gc { padding: 1px 4px; min-width: 0; }
+/* leaderboard title on one line, answer in a badge */
+.bh .bt { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.bans { display: inline-grid; place-items: center; min-width: 24px; height: 22px; padding: 0 6px; border-radius: 7px; background: linear-gradient(180deg,#22c55e,#15803d); color: #fff; font-weight: 900; box-shadow: 0 0 10px #22c55e66; }
+/* names are tappable, but look like names (no link underline on the stream) */
+.ahlink { text-decoration: none; }
+.ahlink:hover { color: var(--cy); }
+/* "Closed" is a small status pill, not a giant word */
+.countrow .clock:not(:empty), .compact-auto .countrow .clock:not(:empty) { align-self: center; justify-self: end; font-size: 11px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: #fde68a; text-shadow: none; padding: 4px 9px; border-radius: 99px; background: #fbbf241f; border: 1px solid #fbbf2466; line-height: 1; }
+/* running poll: nothing sticks out of the panel */
+.runbox { overflow: hidden; }
+.ticker { width: 100%; }
+/* streak badge */
+.streak { flex: none; margin-left: 5px; padding: 0 5px; height: 17px; display: inline-flex; align-items: center; border-radius: 99px; font-size: 10.5px; font-weight: 900; color: #fed7aa; background: linear-gradient(180deg,#ea580c55,#7c2d1255); border: 1px solid #fb923c88; font-variant-numeric: tabular-nums; }
+.streak.hot { color: #fff; background: linear-gradient(180deg,#f97316,#b91c1c); border-color: #fdba74; box-shadow: 0 0 10px #f9731688; animation: streakglow 1.6s ease-in-out infinite; }
+@keyframes streakglow { 50% { box-shadow: 0 0 16px #f97316cc; } }
+.board li .who, .panel.overall li .who { display: flex; align-items: center; min-width: 0; }
+.board li .who .nm, .panel.overall li .who .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+/* Hall of Fame tools row */
+.hof-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 2px 0 6px; }
+.hof-tool { height: 34px; border-radius: 10px; cursor: pointer; font: inherit; font-size: 12px; font-weight: 800; color: #cfe8ff; background: linear-gradient(180deg,#13203a,#0b1222); border: 1px solid #2a3a5f; box-shadow: inset 0 1px 0 #ffffff14, 0 2px 0 #050913; }
+.hof-tool:hover { border-color: var(--cy); color: #fff; }
+.hof-tool.tg { color: #bae6fd; border-color: #0ea5e966; }
+.tgsend { width: 100%; margin: 8px 0 4px; height: 40px; font-weight: 800; color: #e0f2fe !important; background: linear-gradient(180deg,#0ea5e9,#0369a1) !important; border-color: #7dd3fc !important; box-shadow: 0 3px 0 #0c4a6e, 0 0 14px #0ea5e955 !important; }
+/* in-app dialogs */
+.cdicon.sw { color: #a5f3fc; font-size: 26px; font-weight: 900; background: radial-gradient(circle at 35% 30%,#155e7599,#0b1222 75%); border-color: #22d3ee88; box-shadow: 0 0 18px #22d3ee44; }
+.cdclose.sw { background: linear-gradient(#0e7490,#164e63) !important; border-color: #22d3ee !important; color: #ecfeff !important; box-shadow: 0 4px 0 #082f49, inset 0 1px 0 #ffffff22 !important; }
+.cdsending { display: flex; align-items: center; justify-content: center; gap: 10px; height: 48px; font-weight: 800; color: #bae6fd; }
+.cdsending i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #7dd3fc; border-top-color: transparent; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* class picker */
+.cp-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cp-head h1 { margin: 0; }
+.cp-continue { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px; border-radius: 14px; cursor: pointer; font: inherit; color: #022; background: linear-gradient(180deg,#67e8f9,#06b6d4); border: 1px solid #a5f3fc; box-shadow: 0 4px 0 #0e7490, 0 0 18px #22d3ee66; }
+.cp-continue span { font-size: 12px; font-weight: 800; opacity: .8; }
+.cp-continue strong { font-size: 20px; font-weight: 900; }
+.cp-tilewrap { position: relative; display: grid; }
+.cp-x { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; border-radius: 50%; cursor: pointer; display: grid; place-items: center; padding: 0; font-size: 12px; font-weight: 900; color: #fff; background: #b91c1c; border: 1px solid #fca5a5; box-shadow: 0 2px 6px #0008; }
+.class-tile.last { border-color: #22d3ee88; }
+.cp-note { font-size: 11.5px; color: var(--mut); margin: 0; }
+/* holographic response projector */
+.pgwidget.holo { gap: 0; }
+.holostage { width: 100%; aspect-ratio: 1; position: relative; touch-action: none; }
+.holocanvas { display: block; cursor: grab; touch-action: none; }
+.holocanvas:active { cursor: grabbing; }
+.holocap { margin-top: -6px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 9px !important; letter-spacing: .12em !important; color: #a5f3fc !important; }
+.holocap b { color: #fde68a; letter-spacing: .04em; }
+/* Telegram panel */
+.tgshade { position: fixed; inset: 0; z-index: 60; background: #02060fcc; backdrop-filter: blur(3px); display: flex; align-items: flex-start; justify-content: center; padding: 8px; overflow: auto; }
+.tgpanel { width: 100%; max-width: 420px; border-radius: 16px; background: linear-gradient(180deg,#0f1a30,#0a1020); border: 1px solid #0ea5e966; box-shadow: 0 0 30px #0ea5e933, 0 20px 40px #000a; }
+.tghead { display: flex; align-items: center; gap: 10px; padding: 12px 12px 10px; border-bottom: 1px solid #1f2b44; }
+.tghead > div { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tghead strong { font-size: 15px; } .tghead small { font-size: 11px; color: var(--mut); }
+.tglogo { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; color: #fff; background: linear-gradient(180deg,#38bdf8,#0284c7); box-shadow: 0 0 12px #0ea5e988; flex: none; }
+.tgbody { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+.tgstep { display: flex; gap: 10px; padding: 10px; border-radius: 12px; background: #0b1222; border: 1px solid #1f2b44; }
+.tgstep > b { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; color: #022; background: var(--cy); }
+.tgstep.done > b { background: #22c55e; color: #fff; }
+.tgstep.off { opacity: .45; }
+.tgstep > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.tgstep h4 { margin: 0; font-size: 13px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.tgstep p { margin: 0; font-size: 11.5px; color: #a9b6d3; line-height: 1.4; }
+.tgok { font-size: 11px; color: #86efac; font-weight: 800; }
+.tgrow { display: flex; gap: 6px; }
+.tgrow input { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border-radius: 9px; border: 1px solid #2c3d63; background: #070b14; color: var(--txt); font: inherit; font-size: 13px; user-select: text; }
+.tgrow .btn { height: 36px; padding: 0 12px; white-space: nowrap; }
+.tgchats { display: flex; flex-direction: column; gap: 4px; }
+.tgchats .btn { justify-content: flex-start; text-align: left; }
+.tgtoggle { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.tgtoggle input { width: 18px; height: 18px; accent-color: #22c55e; }
+.tgnote { font-size: 11px; color: var(--mut); } .tgnote.ok { color: #86efac; }
+.tgmsg { margin: 0; padding: 8px 10px; border-radius: 9px; font-size: 12px; font-weight: 700; }
+.tgmsg.ok { color: #bbf7d0; background: #14532d55; border: 1px solid #22c55e66; } .tgmsg.bad { color: #fecaca; background: #7f1d1d55; border: 1px solid #f8717166; }
+.tgpreview { padding: 0; border: 1px solid #334155; border-radius: 12px; overflow: hidden; cursor: zoom-out; background: none; }
+.tgpreview img { display: block; width: 100%; }
+.linkbtn.danger { color: #fca5a5; }
+
+/* ================= v1.21.6 layout pass (compact, centred, consistent) ================= */
+/* header: more room for the name */
+.title .logo { width: 22px; height: 22px; }
+.title .name { font-size: 14.5px; }
+.title .dotbtn { min-width: 30px; width: 30px; padding: 0; justify-content: center; gap: 0; }
+.title .dotbtn.on { border-color: #22d3ee88; }
+/* ---- class picker ---- */
+.class-picker { gap: 10px; padding: 8px 2px 6px; }
+.class-picker h1 { font-size: 21px; margin: 0; }
+.class-picker > p { margin: -4px 0 0; font-size: 12.5px; line-height: 1.4; }
+.cp-continue { padding: 9px 12px; }
+.cp-continue strong { font-size: 18px; }
+.class-tiles { gap: 8px; max-height: calc(4 * 62px + 3 * 8px); overflow-y: auto; padding: 6px 4px 2px 2px; margin: -6px -4px 0 -2px; }
+.class-tile { min-height: 62px; padding: 8px 6px; gap: 3px; border-radius: 12px; }
+.class-tile strong { font-size: 16px; line-height: 1.15; }
+.class-tile span { font-size: 10.5px; }
+.cp-new { border-style: dashed; border-color: #3b5b8a; background: #0b1222; color: var(--cy); }
+.cp-new strong { font-size: 20px; line-height: 1; color: var(--cy); }
+.cp-new:hover { border-color: var(--cy); }
+.cp-addform { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 6px; align-items: center; min-height: 62px; }
+.cp-addform input { min-width: 0; height: 40px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--cy); background: #070b14; color: var(--txt); font: inherit; font-size: 14px; user-select: text; box-shadow: 0 0 10px #22d3ee33; }
+.cp-addform .btn { height: 40px; padding: 0 12px; }
+.class-picker > .btn { align-self: center; min-width: 120px; }
+/* ---- ready screen ---- */
+.countrow .count .readyh { color: #a7f3d0; font-weight: 800; }
+/* ---- leaderboard header: title truly centred, arrow on the same line ---- */
+.bh, .compact-auto .bh { position: relative; display: flex; align-items: center; justify-content: center; padding: 0 36px; min-height: 30px; }
+.bh .arrow, .compact-auto .bh .arrow { position: absolute; right: 0; top: 50%; transform: translateY(-50%); height: 28px; min-width: 30px; }
+/* ---- crown sits on the gold medal, not in front of the name ---- */
+.mcell { position: relative; overflow: visible; }
+.mcrown { position: absolute; left: 50%; top: -9px; transform: translateX(-50%) rotate(-8deg); line-height: 0; filter: drop-shadow(0 1px 2px #000c); pointer-events: none; }
+.mcrown svg { width: 15px !important; height: 15px !important; }
+/* ---- Overall Champions header ---- */
+.oh { position: relative; padding: 0 36px; }
+.oh .arrow { position: absolute; right: 0; top: 0; height: 30px; min-width: 30px; }
+.otitle { font-size: 17px; white-space: nowrap; }
+.osub { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: none !important; }
+/* ---- Hall of Fame: centred extras ---- */
+.hof-history { align-items: center; text-align: center; }
+.hof-classlink { font-weight: 700; }
+/* ---- close / change dialogs ---- */
+.cdtitle { font-size: 18px; line-height: 1.25; }
+/* ---- session report: compact rows instead of a big card grid ---- */
+.an-grid { grid-template-columns: 1fr; gap: 4px; }
+.an-metric { min-height: 0; flex-direction: row; align-items: center; gap: 8px; padding: 6px 10px; }
+.an-metric span { flex: 1; align-items: center; font-size: 12.5px; }
+.an-metric strong { font-size: 15px; flex: none; }
+.an-metric small { display: none; }
+.an-metric:nth-child(6) { margin-top: 10px; position: relative; }
+.an-metric:nth-child(6)::before { content: 'YOUTUBE (TYPED BY YOU)'; position: absolute; left: 2px; top: -15px; font-size: 9.5px; letter-spacing: .08em; color: var(--mut); font-weight: 800; }
+.an-metric:nth-child(1) { margin-top: 14px; position: relative; }
+.an-metric:nth-child(1)::before { content: 'FROM YOUR POLLS'; position: absolute; left: 2px; top: -15px; font-size: 9.5px; letter-spacing: .08em; color: var(--mut); font-weight: 800; }
+/* ---- answer history: fills the panel, no empty bands ---- */
+.ahshade { place-items: start stretch; padding: 6px; background: #030811f2; }
+.ahdialog { max-width: none; max-height: 100%; padding: 10px; gap: 8px; border-radius: 12px; background: linear-gradient(180deg,#112238,#0b1526); }
+.ahdialog.tall { height: 100%; }
+.ahhead strong { font-size: 15px; }
+.ahx { flex: none; width: 30px; height: 30px; border-radius: 9px; cursor: pointer; color: var(--cy); background: #0b1222; border: 1px solid var(--line); font-size: 13px; }
+.ahverdict { display: flex; gap: 9px; align-items: center; padding: 8px 10px; border-radius: 10px; font-size: 11.5px; line-height: 1.35; color: #cbd5e1; }
+.ahverdict b { display: block; font-size: 13px; margin-bottom: 1px; }
+.ahv-ico { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-size: 16px; font-weight: 900; }
+.ahverdict.guess { background: #78350f55; border: 1px solid #f59e0b99; } .ahverdict.guess b { color: #fcd34d; } .ahverdict.guess .ahv-ico { background: #f59e0b33; }
+.ahverdict.changed { background: #1e3a8a44; border: 1px solid #60a5fa77; } .ahverdict.changed b { color: #93c5fd; } .ahverdict.changed .ahv-ico { background: #3b82f633; color: #93c5fd; }
+.ahverdict.once { background: #14532d44; border: 1px solid #22c55e77; } .ahverdict.once b { color: #86efac; } .ahverdict.once .ahv-ico { background: #22c55e33; color: #86efac; }
+.ahlist { gap: 4px; }
+.ahlist li { grid-template-columns: 38px 34px 1fr auto; gap: 6px; padding: 6px 8px; font-size: 12px; border: 1px solid transparent; }
+.ahlist li:first-child { border-color: #22c55e88; background: #14532d33; }
+.ahstep { color: var(--mut); font-weight: 800; font-size: 11px; }
+.ahans { display: inline-grid; place-items: center; height: 24px; min-width: 28px; padding: 0 4px; border-radius: 7px; background: #1e293b; color: #e2e8f0 !important; font-size: 13px; }
+.ahlist li:first-child .ahans { background: #16a34a; color: #fff !important; }
+.ahlist time { text-align: left; }
+.ahtag { font-size: 10px; font-weight: 800; letter-spacing: .04em; color: #64748b; text-transform: uppercase; }
+.ahlist li:first-child .ahtag { color: #86efac; }
+.ahomit { color: var(--mut); font-size: 11px; text-align: center; }
+.ahback { height: 38px; font-weight: 800; }
+.ahinput { height: 36px; }
+.ahstudent { padding: 5px 8px; }
+.ahstudent .ahgo { color: #9ac3db; }
+.ahflag { flex: none; font-style: normal; font-size: 10.5px; font-weight: 800; padding: 1px 6px; border-radius: 99px; color: #93c5fd; background: #1e3a8a55; border: 1px solid #60a5fa55; }
+.ahflag.guess { color: #fcd34d; background: #78350f66; border-color: #f59e0b88; }
+.ahpager { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.ahpager .btn { height: 34px; }
+/* ---- telegram panel: tighter ---- */
+.tghead strong { font-size: 14.5px; }
+.tgstep { padding: 8px; }
+.class-tiles { margin: 0; padding: 0 2px 0 0; }
+.cp-x { top: 4px; right: 4px; width: 22px; height: 22px; }
+.class-tile, .cp-addform { height: 60px; min-height: 0; }
+.class-tiles { max-height: calc(4 * 60px + 3 * 8px); grid-auto-rows: 60px; }
+/* long lists: a soft shadow shows only when there is more to scroll (no hard cut look) */
+.compact-auto .blist, .compact-auto .panel.overall .obody, .ahbody, .class-tiles {
+  background:
+    linear-gradient(#0c1528 30%, #0c152800) center top / 100% 22px no-repeat local,
+    linear-gradient(#0c152800, #0c1528 70%) center bottom / 100% 22px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, #000c, #0000) center top / 100% 12px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, #000c, #0000) center bottom / 100% 12px no-repeat scroll;
+}
+.compact-auto .blist li, .compact-auto .panel.overall .obody li { scroll-snap-align: start; }
+.compact-auto .blist, .compact-auto .panel.overall .obody { scroll-snap-type: y proximity; }
+.app.big .modebar { justify-content: center; }
+/* crown: a small tilted crown resting on the gold medal's top-right corner */
+.mcrown { left: auto; right: -3px; top: -5px; transform: rotate(22deg); }
+.mcrown svg { width: 14px !important; height: 14px !important; }
+.class-tile, .cp-addform { box-sizing: border-box; }
+.mcrown { top: -2px; right: -2px; }
+/* picker sizes must beat the older ".compact-auto" rules */
+.app .class-tiles { gap: 8px; grid-auto-rows: 60px; max-height: calc(4 * 60px + 3 * 8px); overflow-y: auto; }
+.app .class-tile { height: 60px; min-height: 0; padding: 6px; box-sizing: border-box; }
+.app .class-tiles { background: none; padding: 2px; margin: -2px; }
+/* centred headings everywhere (side buttons sit at the edge without pushing the title) */
+.cp-head { position: relative; justify-content: center; }
+.cp-head .linkbtn { position: absolute; right: 0; top: 50%; transform: translateY(-50%); font-size: 13px; }
+.class-picker > p, .class-picker h1 { text-align: center; }
+.an-head { position: relative; justify-content: center !important; text-align: center; }
+.an-head > div { flex: 1; }
+.an-head .wbtn { position: absolute; right: 0; top: 0; }
+.an-note { text-align: center; }
+.app .cp-head { position: relative; display: flex; justify-content: center; padding: 0 44px; }
+.app .cp-head > .linkbtn { position: absolute !important; right: 0; top: 50%; transform: translateY(-50%); margin: 0; width: auto; }
+.app .class-picker h1 { font-size: 19px; }
+.app .cp-head > .linkbtn { font-size: 11.5px; font-weight: 800; padding: 4px 9px; border-radius: 99px; border: 1px solid #22d3ee55; background: #22d3ee14; }
+/* scroll hints: fade the edge that has more content (set by scrollFade.ts) */
+.compact-auto .blist, .compact-auto .panel.overall .obody, .ahbody, .app .class-tiles { background: none; }
+[data-fade="bottom"] { -webkit-mask-image: linear-gradient(#000 calc(100% - 34px), #0000); mask-image: linear-gradient(#000 calc(100% - 34px), #0000); }
+[data-fade="top"] { -webkit-mask-image: linear-gradient(#0000, #000 34px); mask-image: linear-gradient(#0000, #000 34px); }
+[data-fade="both"] { -webkit-mask-image: linear-gradient(#0000, #000 34px, #000 calc(100% - 34px), #0000); mask-image: linear-gradient(#0000, #000 34px, #000 calc(100% - 34px), #0000); }
+/* rows never squeeze their medal: room for the medal + crown, text centred */
+.app .panel.overall li, .app .board li { height: auto; min-height: 34px; box-sizing: border-box; align-items: center; }
+.app .panel.overall li.r1, .app .panel.overall li.r2, .app .panel.overall li.r3,
+.app .board li.r1, .app .board li.r2, .app .board li.r3 { min-height: 42px; padding-top: 4px; padding-bottom: 4px; font-size: 15.5px; }
+.app .panel.overall li b, .app .board li b { height: auto; }
+.app.compact-auto .panel.overall .obody { max-height: 330px; }
+.an-metric:nth-child(6) { margin-top: 20px; }
+.an-select { text-align: center; }

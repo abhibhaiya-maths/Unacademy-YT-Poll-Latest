@@ -2,7 +2,8 @@
 export type Rect = { x: number; y: number; width: number; height: number }
 export type Size = { width: number; height: number }
 export const EDGE_GAP = 16
-export const MIN_PANEL_HEIGHT = 260
+export const MIN_PANEL_HEIGHT = 200
+export const MIN_HISTORY_HEIGHT = 150
 export const COMPACT_WIDTH = 300
 export const MIN_PANEL_WIDTH = 280
 // Compact default; leaderboard width is based on measured text, not the tab name.
@@ -22,11 +23,12 @@ export function contentWidth(view: FitView, measured = 0, zoom = 1): number {
   if (!['revealed', 'overall', 'hof'].includes(view) || !Number.isFinite(measured)) return COMPACT_WIDTH
   return clamp(Math.ceil(measured * zoom / 8) * 8, COMPACT_WIDTH, MAX_AUTO_WIDTH)
 }
-export function fitSize(area: Rect, view: FitView, contentHeight: number, zoom = 1, width = FIT_WIDTH[view]): Size {
+export function fitSize(area: Rect, view: FitView, contentHeight: number, zoom = 1, width: number = FIT_WIDTH[view]): Size {
   const maxW = Math.max(1, area.width - EDGE_GAP * 2)
   const maxH = Math.max(1, area.height - EDGE_GAP * 2)
-  const compactCap = Math.min(maxH, Math.max(MIN_PANEL_HEIGHT, Math.min(660, Math.floor(area.height * .78))))
-  return { width: clamp(Math.round(width), Math.min(MIN_PANEL_WIDTH, maxW), maxW), height: clamp(Math.ceil(contentHeight * zoom), Math.min(MIN_PANEL_HEIGHT, compactCap), compactCap) }
+  const minimum = view === 'history' ? MIN_HISTORY_HEIGHT : MIN_PANEL_HEIGHT
+  const compactCap = Math.min(maxH, Math.max(minimum, Math.min(660, Math.floor(area.height * .78))))
+  return { width: clamp(Math.round(width), Math.min(MIN_PANEL_WIDTH, maxW), maxW), height: clamp(Math.ceil(contentHeight * zoom), Math.min(minimum, compactCap), compactCap) }
 }
 export function resizeAtAnchor(area: Rect, current: Rect, size: Size): Rect {
   const width = clamp(Math.round(size.width), 1, area.width)

@@ -1,9 +1,9 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 
 type Award = { name: string; value: string } | null
 type TopRow = { rank: number; name: string; correct: number; classes: number; badges: string[] }
 type Board = { days: 15 | 30; from: number; classes: number; students: number; champion: Award; regular: Award; speed: Award; streak: Award; rising: Award; top: TopRow[] }
-export type HofView = { activeGroup: string | null; groups: { id: string; label: string }[]; legacyBoards: { 15: Board; 30: Board }; boards: { 15: Board; 30: Board }; syncing: boolean; offline: boolean; pending: number; syncedAt: number | null }
+export type HofView = { activeGroup: string | null; lastGroup?: string | null; groups: { id: string; label: string }[]; legacyBoards: { 15: Board; 30: Board }; boards: { 15: Board; 30: Board }; syncing: boolean; offline: boolean; pending: number; syncedAt: number | null }
 
 const BADGE: Record<string, string> = { champion: '👑', regular: '🔥', speed: '⚡', streak: '📅', rising: '🌱' }
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -35,7 +35,7 @@ function Card({ cls, icon, label, award, hint }: { cls: string; icon: string; la
 }
 
 /** Hall of Fame: shown after sign-in (before the class) and from the 🏆 button. Built from the last 15 / 30 days of classes. */
-export default function HallOfFame({ v, teacher, inClass, canSwitch, onSwitch, onStart }: { v: HofView | undefined; teacher: string; inClass: boolean; canSwitch: boolean; onSwitch: () => void; onStart: () => void }) {
+export default function HallOfFame({ v, teacher, inClass, canSwitch, onSwitch, onStart, tools }: { v: HofView | undefined; teacher: string; inClass: boolean; canSwitch: boolean; onSwitch: () => void; onStart: () => void; tools?: ReactNode }) {
   const [days, setDays] = useState<15 | 30>(30)
   const [busy, setBusy] = useState(false)
   const [legacy, setLegacy] = useState(false)
@@ -55,6 +55,7 @@ export default function HallOfFame({ v, teacher, inClass, canSwitch, onSwitch, o
   }
   return (
     <section className="hof" aria-label="Hall Of Fame">
+      <div className="hof-body">
       <div className="hof-hero">
         <h1><span aria-hidden>🏆</span> HALL OF FAME</h1>
         <p title={who}>
@@ -62,10 +63,11 @@ export default function HallOfFame({ v, teacher, inClass, canSwitch, onSwitch, o
         </p>
       </div>
       <div className="hof-classbar">
-        <strong>{legacy ? 'Legacy History (mixed)' : group}</strong>
+        <strong>{legacy ? 'Old History (All Classes)' : group}</strong>
         <button className="hof-classlink" disabled={!canSwitch} onClick={onSwitch}>Change Class</button>
       </div>
-      <div className="hof-history"><button className="hof-classlink" onClick={() => setLegacy(!legacy)}>{legacy ? `Back to ${group}` : 'View Legacy History'}</button>{legacy && <small>Old records have no class label and are excluded from class rankings.</small>}</div>
+      {tools}
+      {(legacy || (v?.legacyBoards?.[30]?.classes ?? 0) > 0) && <div className="hof-history"><button className="hof-classlink" onClick={() => setLegacy(!legacy)}>{legacy ? `◀ Back To ${group}` : 'View Old History (Before Class-Wise)'}</button>{legacy && <small>These Older Classes Had No Class Label, So They Are Kept Separate.</small>}</div>}
       <div className="hof-tabs" role="tablist">
         {([15, 30] as const).map((d) => (
           <button key={d} role="tab" aria-selected={days === d} className={'hof-tab' + (days === d ? ' on' : '')} onClick={() => setDays(d)}>
@@ -118,6 +120,7 @@ export default function HallOfFame({ v, teacher, inClass, canSwitch, onSwitch, o
           ))}
         </ol>
       )}
+      </div>
       <button className="hof-go" onClick={onStart}>{inClass ? '◀ Back To Class' : `▶ Start ${group}`}</button>
     </section>
   )

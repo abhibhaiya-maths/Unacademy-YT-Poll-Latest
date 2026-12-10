@@ -71,3 +71,7 @@ See `UPDATE-v1.21.2.txt` for adaptive content-based width, compact broadcast sty
 ## v1.21.3 — Original theme restored
 
 See `UPDATE-v1.21.3.txt`. This release restores the v1.19.12 visual stylesheet and 2-by-2 poll-type tiles, retaining the v1.21.2 functional improvements and only the new-feature/compact-layout CSS needed for them.
+
+## v1.21.4 — Compact layout repair
+
+See `UPDATE-v1.21.4.txt` for the pinned Hall of Fame action and content-fitted answer history.

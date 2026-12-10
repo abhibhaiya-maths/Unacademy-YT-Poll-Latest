@@ -1,4 +1,6 @@
-import { app, BrowserWindow, ipcMain, dialog, nativeImage, screen, shell, clipboard } from 'electron'
+import { app, BrowserWindow, ipcMain, dialog, nativeImage, screen, shell, clipboard, safeStorage } from 'electron'
+import { validToken, validChatId, chatFromLink, getMe, findChats, sendPhoto, caption as tgCaption, pngBytes } from '../core/telegram.ts'
+import { cohortLabel } from '../core/cohorts.ts'
 import { join } from 'path'
 import { randomUUID } from 'node:crypto'
 import { AnalyticsTracker, selectValues, METRICS } from '../core/analytics.ts'
@@ -19,7 +21,7 @@ import { cleanBrand, lookupBrand, brandLookupGate, olderThan, type Brand } from 
 import { buildMailto, CONTACT_EMAIL, INSTAGRAM_URL } from '../core/contact.ts'
 import { initUpdater, type UpdateInfo } from './updater.ts'
 import { guardIpc, lockDownWebContents, singleInstance } from './security.ts'
-import { bottomRight, fitSize, contentWidth, resizeAtAnchor, clampRect, FIT_WIDTH, COMPACT_WIDTH, MIN_PANEL_WIDTH, MIN_PANEL_HEIGHT, type FitView } from '../core/windowGeometry.ts'
+import { bottomRight, fitSize, resizeAtAnchor, clampRect, FIT_WIDTH, COMPACT_WIDTH, MIN_PANEL_WIDTH, MIN_PANEL_HEIGHT, MIN_HISTORY_HEIGHT, type FitView } from '../core/windowGeometry.ts'
 
 const ICON = join(__dirname, '../../build/icon.png')
 let win: BrowserWindow | null = null
@@ -40,6 +42,7 @@ let sizedFor: 'login' | 'app' | null = null
 let bubbleMoving = false
 let bubbleDrag: { sx: number; sy: number; x: number; y: number; moved: boolean } | null = null
 let bubbleDragTimeout: ReturnType<typeof setTimeout> | null = null
+let bubblePos: { x: number; y: number } | null = null // where the teacher last left the floating icon
 const WEB = { preload: join(__dirname, '../preload/index.js'), contextIsolation: true, nodeIntegration: false, sandbox: true }
 
 const engine = new PollEngine()
@@ -251,6 +254,8 @@ function snapshot() {
     groups: phase === 'revealed' && correct ? engine.groups(correct, BOARD_MAX) : [],
     pollNo,
     overall: { polls: session.pollCount(), board: session.leaderboard(10) },
+    // "🔥 3 in a row" badges: only after a reveal, never while a poll runs
+    streaks: phase === 'running' ? {} : session.streaks(2),
     chat: watcher.stats,
     health: chatHealth(),
     update: updateInfo,
@@ -260,7 +265,7 @@ function snapshot() {
   const who = cloud.current()
   if (unlocked()) return { ...snap, locked: false, lockWait: 0, lockBusy: false, lockStatus: '', user: who?.displayName ?? '', acc: licence.info(), hof: hof.view() }
   // locked: show nothing from the class
-  return { ...snap, locked: true, lockWait: cloud.waitSecs(), lockBusy: resuming, lockUser: lastUser(), lockStatus: outdated ? 'outdated' : licence.lockReason() || (who?.status ?? ''), user: '', status: { state: 'idle' } as typeof status, mode: null, phase: 'idle' as typeof phase, correct: null, correctLabel: null, total: 0, participants: [], bars: [], board: [], groups: [], correctCount: 0, overall: { polls: 0, board: [] } }
+  return { ...snap, locked: true, lockWait: cloud.waitSecs(), lockBusy: resuming, lockUser: lastUser(), lockStatus: outdated ? 'outdated' : licence.lockReason() || (who?.status ?? ''), user: '', status: { state: 'idle' } as typeof status, mode: null, phase: 'idle' as typeof phase, correct: null, correctLabel: null, total: 0, participants: [], bars: [], board: [], groups: [], correctCount: 0, overall: { polls: 0, board: [] }, streaks: {} }
 }
 function fitWindow() {
   if (!win || win.isDestroyed()) return
@@ -268,9 +273,12 @@ function fitWindow() {
   if (want === sizedFor) return
   fitView = null; manualFit = false; fitWidth = null
   sizedFor = want
+  win.setMinimumSize(MIN_PANEL_WIDTH, MIN_PANEL_HEIGHT)
   if (win.isMaximized()) win.unmaximize()
-  const wa = screen.getDisplayMatching(win.getBounds()).workArea
-  win.setBounds(bottomRight(wa, want === 'login' ? { width: LOGIN_SIZE.w, height: LOGIN_SIZE.h } : { width: COMPACT_WIDTH, height: 450 }))
+  const b = win.getBounds()
+  const wa = screen.getDisplayMatching(b).workArea
+  // grow / shrink from the panel's own bottom-right corner: it stays where the teacher put it
+  win.setBounds(resizeAtAnchor(wa, b, want === 'login' ? { width: LOGIN_SIZE.w, height: LOGIN_SIZE.h } : { width: COMPACT_WIDTH, height: 450 }))
 }
 function push() {
   fitWindow()
@@ -384,7 +392,8 @@ function collapse() {
   collapsed = true
   if (analyticsWindow && !analyticsWindow.isDestroyed()) analyticsWindow.close()
   const b = win.getBounds()
-  const at = bottomRight(screen.getDisplayMatching(b).workArea, { width: BUBBLE, height: BUBBLE })
+  // the icon goes back where the teacher last left it; the first time, to the panel's own bottom-right corner
+  const at = clampToScreen(bubblePos?.x ?? b.x + b.width - BUBBLE, bubblePos?.y ?? b.y + b.height - BUBBLE)
   bubble.setPosition(at.x, at.y)
   macAllSpaces(bubble)
   bubble.showInactive()
@@ -398,9 +407,14 @@ function expand() {
   collapsed = false
   bubbleDrag = null; bubbleMoving = false
   if (bubbleDragTimeout) clearTimeout(bubbleDragTimeout)
-  const area = screen.getDisplayMatching(bubble.getBounds()).workArea
+  const bb = bubble.getBounds()
+  const area = screen.getDisplayMatching(bb).workArea
   bubble.hide()
-  if (!win.isMaximized()) win.setBounds(bottomRight(area, win.getBounds()))
+  // the panel opens out of the icon (its bottom-right corner sits where the icon is), fully on screen
+  if (!win.isMaximized()) {
+    const wb = win.getBounds()
+    win.setBounds(clampRect(area, { x: bb.x + bb.width - wb.width, y: bb.y + bb.height - wb.height, width: wb.width, height: wb.height }))
+  }
   macAllSpaces(win)
   win.show()
   win.setAlwaysOnTop(true, 'screen-saver')
@@ -439,12 +453,14 @@ app.whenReady().then(() => {
   createBubble()
   const keepOnScreen = () => {
     if (bubbleMoving) return
+    // only pull things back if a screen change left them (partly) off-screen; otherwise they stay put
     if (collapsed && bubble && !bubble.isDestroyed()) {
       const b = bubble.getBounds()
-      bubble.setBounds(bottomRight(screen.getDisplayMatching(b).workArea, b))
+      const at = clampToScreen(b.x, b.y)
+      if (at.x !== b.x || at.y !== b.y) { bubble.setPosition(at.x, at.y); bubblePos = at }
     } else if (win && !win.isDestroyed() && !win.isMaximized()) {
-      const b = win.getBounds(), wa = screen.getDisplayMatching(b).workArea
-      win.setBounds(bottomRight(wa, b))
+      const b = win.getBounds(), next = clampRect(screen.getDisplayMatching(b).workArea, b)
+      if (next.x !== b.x || next.y !== b.y || next.width !== b.width || next.height !== b.height) win.setBounds(next)
     }
   }
   screen.on('display-metrics-changed', keepOnScreen)
@@ -488,9 +504,16 @@ app.whenReady().then(() => {
     return engine.history(key)
   })
   ipcMain.handle('watch:start', async (_e, url: string) => {
-    if (!unlocked() || !hof.activeGroup || phase === 'running' || phase === 'closed') return
+    if (!unlocked() || !hof.activeGroup) return
     watcher.stop()
     const vid = parseVideoId(String(url)) ?? ''
+    if (phase === 'running' || phase === 'closed') {
+      // The stream dropped / restarted in the middle of a poll: just reconnect. The poll, its answers,
+      // the Overall scores and the Hall of Fame class all carry on (never split one poll across two classes).
+      push()
+      void watcher.start(String(url))
+      return
+    }
     if (vid && ((lastVideoId && vid !== lastVideoId) || hof.isNewClass(vid))) {
       // a different live class (or the same link on a new day): start a clean Overall leaderboard
       finishAnalytics()
@@ -589,6 +612,102 @@ app.whenReady().then(() => {
     push()
     return true
   })
+  // ---- Telegram report card (the teacher's own bot; token kept encrypted on this computer only) ----
+  type TgCfg = { token: string; bot: string; chatId: string; chatTitle: string; auto: boolean }
+  const tgFile = () => join(app.getPath('userData'), `telegram-${activeUser}.json`)
+  const tgFetch = (url: string, init?: any) => fetch(url, { ...init, signal: AbortSignal.timeout(20000) }) as any
+  let tgSentFor = '' // this class's report already went out (auto-send never sends it twice)
+  const tgClassKey = () => `${activeUser}|${hof.activeGroup}|${lastVideoId}|${session.pollCount()}`
+  const tgLoad = (): TgCfg | null => {
+    if (!activeUser) return null
+    try {
+      const d = JSON.parse(readFileSync(tgFile(), 'utf8'))
+      const token = d.enc && safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(Buffer.from(String(d.token), 'base64')) : String(d.token ?? '')
+      return { token: validToken(token) ? token : '', bot: String(d.bot ?? '').slice(0, 64), chatId: validChatId(d.chatId) ? d.chatId : '', chatTitle: String(d.chatTitle ?? '').slice(0, 60), auto: d.auto !== false }
+    } catch {
+      return null
+    }
+  }
+  const tgSave = (c: TgCfg) => {
+    const enc = safeStorage.isEncryptionAvailable()
+    mkdirSync(app.getPath('userData'), { recursive: true })
+    writeFileSync(tgFile(), JSON.stringify({ enc, token: enc ? safeStorage.encryptString(c.token).toString('base64') : c.token, bot: c.bot, chatId: c.chatId, chatTitle: c.chatTitle, auto: c.auto }), 'utf8')
+  }
+  const tgOk = (e: Electron.IpcMainInvokeEvent) => unlocked() && !!activeUser && e.sender === win?.webContents
+  const tgPublic = (c: TgCfg | null) => ({ hasToken: !!c?.token, bot: c?.bot ?? '', chatId: c?.chatId ?? '', chatTitle: c?.chatTitle ?? '', auto: c?.auto ?? true, ready: !!(c?.token && c?.chatId), sent: tgSentFor === tgClassKey(), polls: session.pollCount() })
+  ipcMain.handle('tg:get', (e) => (tgOk(e) ? tgPublic(tgLoad()) : null))
+  ipcMain.handle('tg:token', async (e, token: unknown) => {
+    if (!tgOk(e)) return { ok: false, error: 'Please Sign In.' }
+    const t = String(token ?? '').trim()
+    if (!validToken(t)) return { ok: false, error: 'That Does Not Look Like A Bot Token (It Looks Like 123456789:AAH…).' }
+    const r = await getMe(t, tgFetch)
+    if (!r.ok) return r
+    const old = tgLoad()
+    try { tgSave({ token: t, bot: r.username, chatId: old?.chatId ?? '', chatTitle: old?.chatTitle ?? '', auto: old?.auto ?? true }) } catch { return { ok: false, error: 'Could Not Save On This Computer.' } }
+    return { ok: true, bot: r.username }
+  })
+  ipcMain.handle('tg:chats', async (e) => {
+    const c = tgOk(e) ? tgLoad() : null
+    if (!c?.token) return { ok: false, error: 'Add The Bot Token First.' }
+    return findChats(c.token, tgFetch)
+  })
+  ipcMain.handle('tg:chat', (e, id: unknown, title: unknown) => {
+    const c = tgOk(e) ? tgLoad() : null
+    const chat = chatFromLink(id) ?? (validChatId(id) ? id : null)
+    if (!c?.token || !chat) return false
+    try { tgSave({ ...c, chatId: chat, chatTitle: String(title ?? '').slice(0, 60) || chat }) } catch { return false }
+    return true
+  })
+  ipcMain.handle('tg:auto', (e, on: unknown) => {
+    const c = tgOk(e) ? tgLoad() : null
+    if (!c) return false
+    try { tgSave({ ...c, auto: !!on }) } catch { return false }
+    return true
+  })
+  ipcMain.handle('tg:forget', (e) => {
+    if (!tgOk(e)) return false
+    try { rmSync(tgFile(), { force: true }) } catch { /* ignore */ }
+    return true
+  })
+  // Everything the page needs to draw the card (only this class's results; no channel IDs)
+  const tgDate = () => new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+  ipcMain.handle('tg:data', (e) => {
+    if (!tgOk(e) || !hof.activeGroup) return null
+    const sum = session.summary()
+    return {
+      brand: brand?.name ?? DEFAULT_NAME,
+      logo: brand?.logo ?? null,
+      teacher: cloud.current()?.displayName ?? '',
+      group: cohortLabel(hof.activeGroup),
+      date: tgDate(),
+      ...sum,
+      board: session.leaderboard(10).map((r) => ({ rank: r.rank, name: r.name, correct: r.correct, polls: session.pollCount(), secs: r.secs }))
+    }
+  })
+  ipcMain.handle('tg:send', async (e, dataUrl: unknown, kind: unknown) => {
+    const c = tgOk(e) ? tgLoad() : null
+    if (!c?.token || !c.chatId) return { ok: false, error: 'Set Up Telegram First.' }
+    if (!hof.activeGroup || session.pollCount() === 0) return { ok: false, error: 'Reveal At Least One Poll First.' }
+    const key = tgClassKey()
+    if (kind === 'auto' && (!c.auto || tgSentFor === key)) return { ok: true, skipped: true }
+    const png = pngBytes(dataUrl)
+    if (!png) return { ok: false, error: 'Could Not Make The Card.' }
+    const top = session.leaderboard(1)[0]
+    const sum = session.summary()
+    const form = new FormData()
+    form.append('chat_id', c.chatId)
+    form.append('caption', tgCaption({ brand: brand?.name ?? DEFAULT_NAME, group: cohortLabel(hof.activeGroup), date: tgDate(), polls: sum.polls, students: sum.students, champion: top?.name ?? null }))
+    form.append('photo', new Blob([png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength) as ArrayBuffer], { type: 'image/png' }), 'class-report.png')
+    const r = await sendPhoto(c.token, form, tgFetch)
+    if (r.ok) tgSentFor = key
+    return r
+  })
+  ipcMain.handle('hof:hideGroup', (_e, id: string) => {
+    if (!unlocked()) return false
+    const ok = hof.hideGroup(id)
+    push()
+    return ok
+  })
   ipcMain.handle('hof:addGroup', (_e, label: string) => {
     if (!unlocked()) return null
     const id = hof.addGroup(label)
@@ -616,15 +735,20 @@ app.whenReady().then(() => {
     if (!win || win.isDestroyed() || e.sender !== win.webContents || !unlocked() || win.isMaximized() || resizing) return
     if (!Object.hasOwn(FIT_WIDTH, view) || !Number.isFinite(height) || height < 1 || height > 100000) return
     const b = win.getBounds(), wa = screen.getDisplayMatching(b).workArea
+    const changedView = fitView !== view
     if (fitView !== view) {
       // A manually chosen width survives navigation; only height is re-fitted.
       if (manualFit && fitView !== null) fitWidth = b.width
       fitView = view; manualFit = false
+      win.setMinimumSize(MIN_PANEL_WIDTH, view === 'history' ? MIN_HISTORY_HEIGHT : MIN_PANEL_HEIGHT)
     }
     if (manualFit) return
-    const size = fitSize(wa, view, height, win.webContents.getZoomFactor(), fitWidth ?? contentWidth(view, measuredWidth, win.webContents.getZoomFactor()))
+    const size = fitSize(wa, view, height, win.webContents.getZoomFactor(), fitWidth ?? Math.round(COMPACT_WIDTH * win.webContents.getZoomFactor())) // one steady width (300) on every screen; long names shorten with …
     const next = resizeAtAnchor(wa, b, size)
-    // Avoid small measurement / rounding jitter as live chat updates.
+    // Keep the panel steady on screen (and in OBS): inside one screen it may grow, but it only shrinks
+    // for a real change (>= 48 DIP) and never while a poll is running.
+    const shrink = b.height - next.height
+    if (!changedView && shrink > 0 && (shrink < 48 || view === 'running')) return
     if (Math.abs(b.height - next.height) > 2 || b.width !== next.width) win.setBounds(next)
   })
   ipcMain.on('win:resizeStart', (e, sx: number, sy: number) => {
@@ -637,7 +761,7 @@ app.whenReady().then(() => {
     if (!win || e.sender !== win.webContents || !resizing || !Number.isFinite(sx) || !Number.isFinite(sy)) return
     const wa = screen.getDisplayMatching(win.getBounds()).workArea
     const w = Math.min(Math.max(resizing.w + sx - resizing.cx, MIN_PANEL_WIDTH), wa.width)
-    const h = Math.min(Math.max(resizing.h + sy - resizing.cy, MIN_PANEL_HEIGHT), wa.height)
+    const h = Math.min(Math.max(resizing.h + sy - resizing.cy, fitView === 'history' ? MIN_HISTORY_HEIGHT : MIN_PANEL_HEIGHT), wa.height)
     win.setBounds(clampRect(wa, { x: resizing.x, y: resizing.y, width: Math.round(w), height: Math.round(h) }))
   })
   ipcMain.on('win:resizeEnd', (e) => {
@@ -670,6 +794,7 @@ app.whenReady().then(() => {
     if (!collapsed || e.sender !== bubble?.webContents || !bubbleDrag) return
     if (!cancel) moveBubble(sx, sy)
     const tap = !cancel && !bubbleDrag.moved
+    if (bubbleDrag.moved && bubble && !bubble.isDestroyed()) { const [x, y] = bubble.getPosition(); bubblePos = { x, y } }
     bubbleDrag = null; bubbleMoving = false
     if (bubbleDragTimeout) clearTimeout(bubbleDragTimeout)
     if (tap) expand(); else push()
@@ -695,10 +820,15 @@ app.whenReady().then(() => {
     }
     if (r.r === 'ok' && r.access?.status === 'active') {
       // a different teacher on this board starts with a clean slate
-      if (activeUser) wipeClass()
-      activeUser = normUsername(String(username ?? ''))
-      hof.setUser(activeUser)
-      hof.selectGroup(null) // explicit selection after every login
+      // A different teacher on this board starts with a clean slate. The SAME teacher signing in again
+      // (e.g. after the internet came back) keeps the class, its link and the Overall scores.
+      const who = normUsername(String(username ?? ''))
+      if (activeUser !== who) {
+        if (activeUser) wipeClass()
+        activeUser = who
+        hof.setUser(activeUser)
+        hof.selectGroup(null) // the class picker opens, offering "Continue With <last class>"
+      }
       void hofSync() // send anything unsent, then fetch this teacher's classes from every computer
     }
     if (r.r === 'ok') void lookupBrand(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, normUsername(String(username ?? '')), brandFetch).then((b) => b !== 'error' && setBrand(b === 'none' ? null : b))
@@ -751,6 +881,7 @@ app.whenReady().then(() => {
   ipcMain.handle('analytics:meta', e => {
     if(!analyticsAllowed(e)) return null
     const group = hof.activeGroup!
+    try { analyticsStore().prune(activeUser, group, Date.now()) } catch { /* ignore */ }
     return { group, current:!!analytics, error:analyticsSaveError, history:analyticsStore().list(activeUser,group).filter(r=>r.id!==analytics?.id).map(r=>({id:r.id,started:r.started,status:r.status})) }
   })
   ipcMain.handle('analytics:values',(e,id:unknown,keys:unknown)=>{

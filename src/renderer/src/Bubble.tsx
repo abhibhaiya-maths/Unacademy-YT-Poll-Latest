@@ -44,7 +44,7 @@ export default function Bubble() {
   const dot = st === 'connected' ? 'ok' : st === 'connecting' || st === 'reconnecting' ? 'warn' : st === 'error' ? 'bad' : 'off'
 
   return (
-    <div className="bubble" title="Drag anywhere · Tap to open" role="button" tabIndex={0} aria-label="Open or drag polling app" onPointerDown={down} onPointerMove={move} onPointerUp={e=>end(e)} onPointerCancel={e=>end(e,true)} onLostPointerCapture={e=>end(e,true)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();window.api.expand()}}}>
+    <div className="bubble" title="Drag To Move · Tap To Open" role="button" tabIndex={0} aria-label="Open or drag polling app" onPointerDown={down} onPointerMove={move} onPointerUp={e=>end(e)} onPointerCancel={e=>end(e,true)} onLostPointerCapture={e=>end(e,true)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();window.api.expand()}}}>
       <div className="bdisc" />
       <img className="blogo" src={s?.brand?.logo ?? logo} alt="" draggable={false} />
       {running ? <span className="bbadge run">{left}s</span> : <span className={'bdot ' + dot} />}

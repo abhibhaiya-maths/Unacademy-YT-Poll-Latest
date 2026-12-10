@@ -58,4 +58,65 @@ export class Session {
       .slice(0, limit)
       .map((r, i) => ({ ...r, rank: i + 1, secs: Math.round(r.secs * 10) / 10 }))
   }
+
+  /** Polls in order of their number. */
+  private ordered() {
+    return [...this.polls.entries()].sort((a, b) => a[0] - b[0]).map(([, p]) => p)
+  }
+
+  /**
+   * Live streaks: correct answers in a row, counted back from the latest poll.
+   * A wrong answer or a skipped poll ends the streak. Only streaks of at least `min` are returned.
+   */
+  streaks(min = 2): Record<string, number> {
+    const polls = this.ordered()
+    const out: Record<string, number> = {}
+    if (!polls.length) return out
+    const latest = polls[polls.length - 1]
+    for (const r of latest.results) {
+      if (r.option !== latest.correct) continue
+      let n = 0
+      for (let i = polls.length - 1; i >= 0; i--) {
+        const hit = polls[i].results.find((x) => x.key === r.key)
+        if (!hit || hit.option !== polls[i].correct) break
+        n++
+      }
+      if (n >= min) out[r.key] = n
+    }
+    return out
+  }
+
+  /** Longest run of correct answers anyone had in this class (for the report card). */
+  bestStreak(): { name: string; n: number } | null {
+    const polls = this.ordered()
+    const run = new Map<string, number>(), best = new Map<string, { name: string; n: number }>()
+    for (const p of polls) {
+      const right = new Set<string>()
+      for (const r of p.results) if (r.option === p.correct) {
+        right.add(r.key)
+        const n = (run.get(r.key) ?? 0) + 1
+        run.set(r.key, n)
+        if (n > (best.get(r.key)?.n ?? 0)) best.set(r.key, { name: r.name, n })
+      }
+      for (const k of [...run.keys()]) if (!right.has(k)) run.delete(k)
+    }
+    let top: { name: string; n: number } | null = null
+    for (const b of best.values()) if (!top || b.n > top.n) top = b
+    return top && top.n >= 2 ? top : null
+  }
+
+  /** Numbers for the end-of-class report card. */
+  summary() {
+    const polls = this.ordered()
+    const people = new Set<string>()
+    let answers = 0, right = 0, fastest: { name: string; secs: number } | null = null
+    for (const p of polls) for (const r of p.results) {
+      people.add(r.key); answers++
+      if (r.option === p.correct) {
+        right++
+        if (!fastest || r.secs < fastest.secs) fastest = { name: r.name, secs: Math.round(r.secs * 10) / 10 }
+      }
+    }
+    return { polls: polls.length, students: people.size, answers, accuracy: answers ? Math.round((right * 100) / answers) : 0, fastest, streak: this.bestStreak() }
+  }
 }

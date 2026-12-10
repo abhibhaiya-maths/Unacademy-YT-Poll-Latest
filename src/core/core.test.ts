@@ -1216,3 +1216,55 @@ test('class groups: mandatory selection, same video/day stays isolated, legacy e
   assert.equal(fresh.selectGroup('jee-foundation'), true)
   assert.equal(fresh.view().boards[30].top[0].correct, 2)
 })
+
+import { Session as StreakSession } from './session.ts'
+test('streaks: correct in a row up to the latest poll; wrong or skipped breaks it; best streak + summary', () => {
+  const s = new StreakSession()
+  const r = (key: string, option: string, secs = 3) => ({ key, name: key.toUpperCase(), option, secs })
+  s.record(1, 'A', [r('a', 'A'), r('b', 'A'), r('c', 'B')])
+  s.record(2, 'B', [r('a', 'B'), r('b', 'C'), r('c', 'B')])
+  s.record(3, 'C', [r('a', 'C', 1.2), r('c', 'C')])
+  assert.deepEqual(s.streaks(2), { a: 3, c: 2 })
+  s.record(4, 'D', [r('a', 'A'), r('c', 'D')])
+  assert.deepEqual(s.streaks(2), { c: 3 })
+  assert.deepEqual(s.bestStreak(), { name: 'A', n: 3 })
+  const sum = s.summary()
+  assert.equal(sum.polls, 4); assert.equal(sum.students, 3); assert.equal(sum.answers, 10); assert.equal(sum.accuracy, 70)
+  assert.deepEqual(sum.fastest, { name: 'A', secs: 1.2 })
+})
+
+import { validToken, validChatId, chatFromLink, chatsFromUpdates, caption as tgCaption, tgError, getMe, sendPhoto, pngBytes } from './telegram.ts'
+test('telegram: token / chat / public link checks', () => {
+  assert.ok(validToken('123456789:AAHfT0ken_abcdefghijklmnopqrstuvwxyz12'))
+  assert.ok(!validToken('hello'))
+  assert.equal(chatFromLink('https://t.me/mathsvalebhaiya'), '@mathsvalebhaiya')
+  assert.equal(chatFromLink('t.me/mathsvalebhaiya/'), '@mathsvalebhaiya')
+  assert.equal(chatFromLink('@mathsvalebhaiya'), '@mathsvalebhaiya')
+  assert.equal(chatFromLink('-1001234567890'), '-1001234567890')
+  assert.equal(chatFromLink('https://t.me/+AbCdEfGh'), null)
+  assert.equal(chatFromLink('https://t.me/joinchat/xyz'), null)
+  assert.equal(chatFromLink('https://evil.com/mathsvalebhaiya'), null)
+  assert.ok(validChatId('@mathsvalebhaiya') && validChatId('-100123') && !validChatId('@a b'))
+})
+test('telegram: groups found from updates, newest first, no private chats or duplicates', () => {
+  const chats = chatsFromUpdates({ ok: true, result: [
+    { message: { chat: { id: -100111, title: 'Old Name', type: 'supergroup' } } },
+    { message: { chat: { id: 55, type: 'private', first_name: 'X' } } },
+    { channel_post: { chat: { id: -100222, title: 'Maths Channel', type: 'channel' } } },
+    { message: { chat: { id: -100111, title: 'Batch 2027', type: 'supergroup' } } }
+  ] })
+  assert.deepEqual(chats.map((c) => c.id + ':' + c.title), ['-100111:Batch 2027', '-100222:Maths Channel'])
+})
+test('telegram: caption, friendly errors, send + png check', async () => {
+  const cap = tgCaption({ brand: 'Unacademy YT Poll', group: 'Class 11', date: '10 Dec 2026', polls: 1, students: 40, champion: 'Aarav' })
+  assert.match(cap, /1 Poll · 40 Students/); assert.match(cap, /Champion: Aarav/)
+  assert.match(tgError(401, {}), /Token Is Wrong/)
+  assert.match(tgError(400, { description: 'Bad Request: chat not found' }), /Not Found/)
+  assert.match(tgError(403, { description: 'Forbidden: bot is not a member... need administrator rights' }), /Admin/)
+  const ok = async () => ({ ok: true, status: 200, json: async () => ({ ok: true, result: { username: 'mybot' } }) })
+  assert.deepEqual(await getMe('t', ok), { ok: true, username: 'mybot' })
+  const down = async () => { throw new Error('offline') }
+  assert.equal((await sendPhoto('t', {}, down as any)).ok, false)
+  const png = 'data:image/png;base64,' + Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0]).toString('base64')
+  assert.ok(pngBytes(png)); assert.equal(pngBytes('data:image/png;base64,AAAA'), null); assert.equal(pngBytes('data:text/html;base64,AAAA'), null)
+})

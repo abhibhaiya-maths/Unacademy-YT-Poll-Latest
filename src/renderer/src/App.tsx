@@ -11,6 +11,8 @@ import ClassPicker from './ClassPicker'
 import Analytics from './Analytics'
 import ParticipantGlobe, { type Participant } from './ParticipantGlobe'
 import AnswerHistory, { RespondentLookup, type History } from './AnswerHistory'
+import TelegramPanel, { autoReport } from './Telegram'
+import { fadeRef } from './scrollFade'
 
 type Mode = 'single' | 'multi' | 'tf' | 'int'
 type Bar = { key: string; label: string; count: number; pct: number; right: boolean }
@@ -40,7 +42,8 @@ type S = {
   board: { rank: number; name: string; secs: number }[]
   correctCount: number
   groups?: Group[]
-  overall: { polls: number; board: { rank: number; name: string; correct: number; polls: number; secs: number }[] }
+  overall: { polls: number; board: { rank: number; key?: string; name: string; correct: number; polls: number; secs: number }[] }
+  streaks?: Record<string, number>
   chat: { received: number; duplicates: number; reconnects: number }
   pollNo?: number
   hof?: HofView
@@ -102,6 +105,22 @@ export default function App() {
   const [analyticsOpen, setAnalyticsOpen] = useState(false)
   const [answerHistory,setAnswerHistory] = useState<History|null>(null)
   const [lookup,setLookup] = useState(false)
+  const [tgOpen, setTgOpen] = useState(false)
+  const [switchAsk, setSwitchAsk] = useState(false)
+  const [ending, setEnding] = useState('') // 'Sending Report…' while the class-end card goes out
+  const closing = useRef(false)
+  /** Class is over: send the Telegram card (if switched on), then do the action. */
+  const endClassThen = async (label: string, then: () => void) => {
+    setEnding(label)
+    await autoReport()
+    setEnding('')
+    then()
+  }
+  const closeApp = () => {
+    if (closing.current) return
+    closing.current = true
+    void endClassThen('Sending Class Report…', () => window.api.close())
+  }
   const historyRequest = useRef(0)
   useEffect(() => { historyRequest.current++; setAnswerHistory(null); setLookup(false) }, [s?.phase,s?.pollNo,s?.locked,s?.hof?.activeGroup])
   const openHistory = async (key: string) => {
@@ -130,7 +149,7 @@ export default function App() {
     if (closeLeft === null) return
     const tick = () => {
       const l = Math.ceil((closeAt.current - Date.now()) / 1000)
-      if (l <= 0) window.api.close()
+      if (l <= 0) closeApp()
       else setCloseLeft(l)
     }
     const t = setInterval(tick, 200)
@@ -213,6 +232,7 @@ export default function App() {
   useEffect(() => {
     const root = autoRoot.current
     if (!root || !s || s.locked || s.maximized) return
+    if (fitPage === 'hof' || fitPage === 'history') root.parentElement?.scrollTo(0, 0)
     let frame = 0, last = -1, lastWidth = -1
     const ctx = document.createElement('canvas').getContext('2d')
     const measure = () => {
@@ -235,7 +255,14 @@ export default function App() {
         }
         if (fitPage === 'analytics') height = overlayHeight('.analytics-panel', 400, 50)
         if (fitPage === 'close') height = (root.querySelector('.cdialog')?.scrollHeight ?? 300) + 36
-        if (fitPage === 'history') height = (root.querySelector('.ahdialog')?.scrollHeight ?? 400) + 26
+        // The scrollable middle is the only region that can be compressed by the viewport.
+        // Add back its hidden content to measure the natural size, not the current viewport.
+        const hiddenContent = (el: HTMLElement | null) => el ? Math.max(0, el.scrollHeight - el.clientHeight) : 0
+        if (fitPage === 'hof') height += hiddenContent(root.querySelector<HTMLElement>('.hof-body'))
+        if (fitPage === 'history') {
+          const dialog = root.querySelector<HTMLElement>('.ahdialog')
+          height = dialog ? dialog.offsetHeight + hiddenContent(dialog.querySelector<HTMLElement>('.ahbody')) + 12 : 200
+        }
         // Measure intrinsic name lengths, independent of the current wrapping/viewport.
         // Reserve room for ranks, badges, times and scrollbars; one very long name
         // can wrap at the width cap instead of widening the teaching panel indefinitely.
@@ -264,10 +291,12 @@ export default function App() {
     }
     const observer = new ResizeObserver(measure)
     observer.observe(root)
-    const overlay = root.querySelector('.analytics-panel, .cdialog, .ahdialog')
-    if (overlay) observer.observe(overlay)
-    const mutations = new MutationObserver(measure)
-    mutations.observe(root, { childList: true, subtree: true })
+    const observePanels = () => {
+      root.querySelectorAll('.analytics-panel, .cdialog, .ahdialog, .ahbody, .hof-body').forEach(el => observer.observe(el))
+    }
+    observePanels()
+    const mutations = new MutationObserver(() => { observePanels(); measure() })
+    mutations.observe(root, { childList: true, subtree: true, characterData: true })
     window.addEventListener('resize', measure)
     measure()
     return () => { observer.disconnect(); mutations.disconnect(); window.removeEventListener('resize', measure); cancelAnimationFrame(frame) }
@@ -301,9 +330,8 @@ export default function App() {
             <span aria-hidden>🏆</span>
           </button>
         )}
-        {activeGroup && !needsClass && <button className="wbtn analytics-trigger" title="Educator Analytics — values hidden" aria-label="Educator Analytics" onClick={() => setAnalyticsOpen(true)}><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M2 13h12M4 11V7M8 11V3M12 11V5" strokeLinecap="round"/></svg></button>}
-        <button className={'dotbtn ' + dot} title="Chat Status" onClick={() => setShowLink((v) => !v)}>
-          <i /> <b>{showLink ? '▴' : '▾'}</b>
+        <button className={'dotbtn ' + dot + (showLink ? ' on' : '')} title={showLink ? 'Hide Link Box' : 'Show Link Box · Chat Status'} aria-pressed={showLink} onClick={() => setShowLink((v) => !v)}>
+          <i />
         </button>
         <button className="wbtn" title="Collapse To Floating Icon" onClick={() => window.api.collapse()}>–</button>
         <button className="wbtn" title={s.maximized ? 'Restore Size' : 'Maximize'} onClick={() => window.api.maxToggle()}>
@@ -331,13 +359,18 @@ export default function App() {
         <ClassPicker v={s.hof} onCancel={activeGroup ? () => setPickerOpen(false) : undefined} onDone={() => { setPickerOpen(false); setHofOpen(true) }} />
       ) : hofOpen && s.phase !== 'running' ? (
         <HallOfFame v={s.hof} teacher={s.user ?? ''} inClass={(s.pollNo ?? 0) > 0 || s.mode !== null} canSwitch={s.phase !== 'closed'} onSwitch={() => {
-          if ((connected || busy || s.mode || s.overall.polls > 0) && !window.confirm('Switch class? Your revealed poll scores will be saved to the current class. The live connection and session leaderboard will reset.')) return
-          setPickerOpen(true)
-        }} onStart={() => setHofOpen(false)} />
+          if (connected || busy || s.mode || s.overall.polls > 0) setSwitchAsk(true)
+          else setPickerOpen(true)
+        }} onStart={() => setHofOpen(false)} tools={
+          <div className="hof-tools">
+            <button className="hof-tool" onClick={() => setAnalyticsOpen(true)}><span aria-hidden>📊</span> Session Report</button>
+            <button className="hof-tool tg" onClick={() => setTgOpen(true)}><span aria-hidden>📤</span> Telegram Card</button>
+          </div>
+        } />
       ) : (<>
       {showLink && (
         <section className="link">
-          <div className="session-class">Active class: <strong>{s.hof?.groups.find(g => g.id === activeGroup)?.label}</strong></div>
+          <div className="session-class">Active Class: <strong>{s.hof?.groups.find(g => g.id === activeGroup)?.label}</strong></div>
           <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste Live Link Here" spellCheck={false} />
           <button className="btn pastebtn" title="Paste The Copied Link" disabled={connected || busy} onClick={async () => { const t = await window.api.readClipboard(); if (t) setUrl(t) }}>Paste</button>
           {connected || busy ? (
@@ -348,7 +381,7 @@ export default function App() {
           <div className={'msg ' + dot}>{statusText(s.status, s.health)}</div>
           <div className="who">
             <span>Signed In As <b>{s.user}</b></span>
-            <button className={'linkbtn' + (signOutAsk ? ' danger' : '')} disabled={s.phase === 'running'} onClick={() => { if (!signOutAsk) { setSignOutAsk(true); setTimeout(() => setSignOutAsk(false), 4000) } else window.api.logout() }}>
+            <button className={'linkbtn' + (signOutAsk ? ' danger' : '')} disabled={s.phase === 'running' || !!ending} onClick={() => { if (!signOutAsk) { setSignOutAsk(true); setTimeout(() => setSignOutAsk(false), 4000) } else void endClassThen('Sending Class Report…', () => window.api.logout()) }}>
               {signOutAsk ? 'Tap Again To Sign Out' : 'Sign Out'}
             </button>
           </div>
@@ -385,7 +418,7 @@ export default function App() {
           <div className="oh">
             <div>
               <div className="otitle"><Trophy size={22} /> Overall Champions</div>
-              <div className="osub">After {s.overall.polls} {s.overall.polls === 1 ? 'Poll' : 'Polls'} · 1 Point Per Correct Answer</div>
+              <div className="osub">{s.overall.polls} {s.overall.polls === 1 ? 'Poll' : 'Polls'} · 1 Point Per Correct Answer</div>
             </div>
             <button className="arrow" title="Back To Poll" onClick={() => setView('poll')}>✕</button>
           </div>
@@ -397,15 +430,16 @@ export default function App() {
               <div className="emptyp">Scores Appear Here Once You Reveal The Answer Of A Poll.</div>
             </div>
           ) : null}
-          <ol className="obody">
+          <ol className="obody" ref={fadeRef}>
             {s.overall.board.map((r) => (
               <li key={r.rank} className={'r' + r.rank + (r.rank === 1 ? ' tap' : '')} title={r.rank === 1 ? 'Tap To Celebrate' : undefined} onClick={r.rank === 1 ? () => setCeleb({ name: r.name, correct: r.correct, secs: r.secs }) : undefined}>
-                <b>{r.rank <= 3 ? <Medal rank={r.rank as 1 | 2 | 3} size={r.rank === 1 ? 38 : 34} /> : r.rank}</b>
-                <span className="who">{r.rank === 1 && <Crown size={17} />}<span className="nm">{r.name}</span></span>
+                <b className="mcell">{r.rank <= 3 ? <Medal rank={r.rank as 1 | 2 | 3} size={r.rank === 1 ? 38 : 34} /> : r.rank}{r.rank === 1 && <span className="mcrown"><Crown size={15} /></span>}</b>
+                <span className="who"><span className="nm">{r.name}</span>{r.key && <Streak n={s.streaks?.[r.key]} />}</span>
                 <em>{r.correct}/{s.overall.polls} · {r.secs.toFixed(1)}s</em>
               </li>
             ))}
           </ol>
+          {s.overall.polls > 0 && <button className="btn tgsend" onClick={() => setTgOpen(true)}><span aria-hidden>📤</span> Send Report Card To Telegram</button>}
           <button className="btn resetbtn" onClick={() => { if (confirmReset) { window.api.sessionReset(); setView('poll'); setConfirmReset(false) } else setConfirmReset(true) }}>
             {confirmReset ? 'Tap Again To Clear All Scores' : 'Reset Class Scores'}
           </button>
@@ -443,8 +477,9 @@ export default function App() {
         <div className="countrow">
           <span />
           <div className="count">
-            <span>{s.total} {s.total === 1 ? 'Participant' : 'Participants'}</span>
-            <small>{info?.hint}</small>
+            {s.phase === 'idle'
+              ? <><span className="readyh">{connected ? 'Ready When You Are' : 'Connect The Live Link First'}</span><small>{connected ? 'Ask The Question, Then Tap Start Poll' : 'Tap The Status Dot Above To Open The Link Box'}</small></>
+              : <><span>{s.total} {s.total === 1 ? 'Participant' : 'Participants'}</span><small>{info?.hint}</small></>}
           </div>
           <div className="clock">{s.phase === 'running' || s.phase === 'idle' ? '' : 'Closed'}</div>
         </div>
@@ -506,10 +541,10 @@ export default function App() {
         {s.phase === 'revealed' && (
           <div className="board">
             <div className="bh">
-              <span className="bt"><Trophy size={18} /> Leaderboard · Correct: {s.correctLabel}</span>
+              <span className="bt"><Trophy size={18} /> Correct Answer <span className="bans">{s.correctLabel}</span></span>
               <button className="arrow" title="Shrink / Expand" onClick={() => setBig((v) => !v)}>{big ? '▴' : '▾'}</button>
             </div>
-            <button className="chip ahsearch" onClick={()=>setLookup(true)}>Search All Answer Histories</button>
+            <button className="chip ahsearch" onClick={()=>setLookup(true)}>🔍 Who Changed Their Answer?</button>
             {groups.length > 1 && (
               <div className="gtabs" role="tablist">
                 {groups.map((g) => (
@@ -550,18 +585,18 @@ export default function App() {
                 </div>
               )
             })()}
-            <ol className={'blist' + (wrongTab ? ' wrong' : '')} key={(grp?.key ?? '') + (more ? '+' : '')}>
+            <ol ref={fadeRef} className={'blist' + (wrongTab ? ' wrong' : '')} key={(grp?.key ?? '') + (more ? '+' : '')}>
               {shown.map((r) =>
                 wrongTab ? (
                   <li key={r.rank}>
                     <b>{r.rank}</b>
-                    <span className="who"><button className="ahlink nm" title="View answer history" onClick={()=>openHistory(r.channelId)}>{r.name}</button></span>
+                    <span className="who"><button className="ahlink nm" title="Tap To See Answer History" onClick={()=>openHistory(r.channelId)}>{r.name}</button></span>
                     <em>{r.ans ? <span className="ans">{r.ans}</span> : null}{r.secs.toFixed(1)}s</em>
                   </li>
                 ) : (
                   <li key={r.rank} className={'r' + r.rank}>
-                    <b>{r.rank <= 3 ? <Medal rank={r.rank as 1 | 2 | 3} size={r.rank === 1 ? 38 : 34} /> : r.rank}</b>
-                    <span className="who">{r.rank === 1 && <Crown size={17} />}<button className="ahlink nm" title="View answer history" onClick={()=>openHistory(r.channelId)}>{r.name}</button></span>
+                    <b className="mcell">{r.rank <= 3 ? <Medal rank={r.rank as 1 | 2 | 3} size={r.rank === 1 ? 38 : 34} /> : r.rank}{r.rank === 1 && <span className="mcrown"><Crown size={15} /></span>}</b>
+                    <span className="who"><button className="ahlink nm" title="Tap To See Answer History" onClick={()=>openHistory(r.channelId)}>{r.name}</button><Streak n={s.streaks?.[r.channelId]} /></span>
                     <em>{r.secs.toFixed(1)}s</em>
                   </li>
                 )
@@ -633,18 +668,40 @@ export default function App() {
             </div>
             <div className="cdtimer">Closing Automatically In <b>{closeLeft}s</b></div>
             <div className="cdbar"><i style={{ animationDuration: CLOSE_SECS + 's' }} /></div>
-            {activeGroup && <button className="btn analytics-report-link" onClick={() => {setCloseLeft(null);setAnalyticsOpen(true)}}>View Session Report · masked</button>}
+            {activeGroup && !ending && <button className="btn analytics-report-link" onClick={() => {setCloseLeft(null);setAnalyticsOpen(true)}}><span aria-hidden>📊</span> View Session Report</button>}
+            {ending ? <div className="cdsending"><i />{ending}</div> : (
             <div className="cdbtns">
               <button className="btn cdcancel" onClick={() => setCloseLeft(null)}>Cancel</button>
-              <button className="btn cdclose" onClick={() => window.api.close()}>Close Now</button>
-            </div>
+              <button className="btn cdclose" onClick={closeApp}>Close Now</button>
+            </div>)}
           </div>
         </div>
       )}
-      {analyticsOpen && !needsClass && <div className="analytics-overlay"><Analytics onClose={() => setAnalyticsOpen(false)} /></div>}
+      {analyticsOpen && !needsClass && <div className="analytics-overlay"><Analytics groupLabel={s.hof?.groups.find(g => g.id === activeGroup)?.label} onClose={() => setAnalyticsOpen(false)} /></div>}
+      {tgOpen && !needsClass && <TelegramPanel onClose={() => setTgOpen(false)} />}
+      {switchAsk && (
+        <div className="confirm" onClick={() => setSwitchAsk(false)}>
+          <div className="cdialog" role="alertdialog" onClick={(e) => e.stopPropagation()}>
+            <div className="cdicon sw" aria-hidden>⇄</div>
+            <div className="cdtitle">Change Class?</div>
+            <div className="cdtext">Revealed Scores Are Saved To This Class's Hall Of Fame. The Live Link And Today's Overall Board Will Reset.</div>
+            {ending ? <div className="cdsending"><i />{ending}</div> : (
+            <div className="cdbtns">
+              <button className="btn cdcancel" onClick={() => setSwitchAsk(false)}>Cancel</button>
+              <button className="btn cdclose sw" onClick={() => void endClassThen('Sending Class Report…', () => { setSwitchAsk(false); setPickerOpen(true) })}>Change Class</button>
+            </div>)}
+          </div>
+        </div>
+      )}
       {celeb && <Celebration who={celeb} polls={s.overall.polls} onClose={() => setCeleb(null)} />}
     </div>
   )
+}
+
+/** "🔥 3" badge: correct answers in a row up to the latest poll (shown from 2). */
+function Streak({ n }: { n?: number }) {
+  if (!n || n < 2) return null
+  return <span className={'streak' + (n >= 5 ? ' hot' : '')} title={`${n} Correct In A Row`}>🔥{n}</span>
 }
 
 /** What students must type, per poll type (shown in the ticker while the timer runs). */

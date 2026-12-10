@@ -164,3 +164,15 @@ Password kahin dikhta nahi (Supabase bhi nahi dekh sakta). Naya set karo:
 - Jis teacher ka brand nahi: app pehle jaisa **Unacademy YT Poll** naam + logo.
 - Brand wale teacher: login screen par username type karte hi (~1 sec) uska naam + logo; header, bubble, window title, taskbar icon, "New To <Brand>?".
 - Ek baar ka setup: (1) Supabase SQL Editor > `supabase/004_brands.sql` Run. (2) Supabase > Edge Functions > `smart-service` > code me `supabase/functions/admin-users/index.ts` ka poora text paste > Deploy (Verify JWT OFF hi rahe). Admin panel me **Brands** tab apne aap aa jayega.
+
+## v1.21.5: Telegram Report Card (har teacher apne computer par ek baar)
+
+1. Telegram me **@BotFather** kholo → `/newbot` → bot ka naam do (jaise "Maths Wale Bhaiya Reports") → username do (aakhir me `bot`, jaise `MathsWaleReportBot`). BotFather ek **token** dega (`123456789:AAH...`). Ye token kisi ko mat bhejna.
+2. Apne channel/group (jaise `t.me/mathsvalebhaiya`) me bot ko **Admin** banao (Channel > Administrators > Add Admin > bot ka username; "Post Messages" ON).
+3. App me: 🏆 Hall of Fame > **📤 Telegram Card**
+   - Step 1: token paste > **Connect** (✓ @botname dikhega)
+   - Step 2: `t.me/mathsvalebhaiya` paste > **Save**. (Private group ho to group me `/start` likho, phir **Find My Group**.)
+   - Step 3: **Send Automatically When The Class Ends** ON rakho. **Preview** se card dekh lo, **Send Now** se test karo.
+4. Class khatam (app close / Change Class / Sign Out) hote hi card apne aap chala jayega, ek class ka ek hi baar.
+   Overall screen par **Send Report Card To Telegram** se kabhi bhi haath se bhej sakte ho.
+- Token sirf usi computer par (Windows ki encryption ke saath) rehta hai; server par kuch nahi jata. Doosre studio PC par ek baar fir se setup karna hoga.

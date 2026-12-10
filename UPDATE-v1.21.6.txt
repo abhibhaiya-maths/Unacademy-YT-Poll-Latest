@@ -1,0 +1,31 @@
+UNACADEMY YT POLL v1.21.6 — UI / Layout Pass (on top of v1.21.5)
+No Supabase / Cloudflare / admin change. Same install steps.
+
+SIZE
+- One steady width (300) on every screen; the window no longer gets wider for long names (they end with …).
+- Height always fits the screen's content; smallest panel is now 200 (Ready screen = 214, no empty band).
+- Long lists fade at the edge that has more to scroll (no row cut in half).
+
+CLASS PICKER
+- Default tiles: Class 9, 10, 11, 12, JEE 2027, NEET 2027 (even 2×3 grid).
+- "＋ New Batch" is a tile; tapping it turns into an inline name box.
+- Grid shows 4 rows (room for 2 more tiles), then scrolls.
+- Exam names stay in capitals (JEE, NEET, CBSE, IIT …). Heading centred; Edit/Done is a small pill.
+
+POLL SCREENS
+- Ready screen says "Ready When You Are · Ask The Question, Then Tap Start Poll" (no "0 Participants").
+- Crown now rests on the gold medal (rank 1) instead of in front of the name.
+- Leaderboard / Overall rows have room for the medals; Overall header no longer cut.
+- Status dot is a clean dot button (no arrow).
+
+ANSWER HISTORY ("tukka" check)
+- Fills the panel, no empty bands. Verdict on top:
+  🎲 Guessing Alert (changed 2+ times) · ↺ Changed Answer · ✓ One Clean Answer.
+- Each try listed 1st/2nd/3rd… with Counted / Ignored. Only the first answer ever scores.
+- "Who Changed Their Answer?" list marks guessers with 🎲 and the number of changes.
+
+TEXT
+- Title Case and centred headings across Class Picker, Session Report, Telegram, Answer History, Bubble tooltip.
+
+VALIDATION: 136/136 tests, secret scan OK, bundles OK. 17 screens checked with the window auto-sizing exactly like the app.
+Real Windows / smart board / OBS / Telegram live send still to be tested on your PC (publish unchecked first).

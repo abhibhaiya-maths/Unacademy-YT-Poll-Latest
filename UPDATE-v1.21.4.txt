@@ -1,0 +1,13 @@
+Unacademy YT Poll v1.21.4 — Compact layout repair
+
+Base: v1.21.3 Classic Edition. Original theme and all poll behavior retained.
+
+1. Hall of Fame: a separate scrollable content area, with Start Class / Back To Class outside the scroll area. Window height follows natural content subject to the existing screen-height cap. Large rankings scroll inside the panel rather than pushing the button out of view.
+2. Answer history / All Respondents: fixed viewport overlay with compact content-fit. Only timeline/results scroll when needed. Student header, search (where applicable), and Back/Pagination remain outside the scroll area. Short history may shrink below the standard 260 DIP minimum, to 150 DIP. Other screens retain the existing minimum.
+3. No changes to poll scoring, watcher, timers, globe, authentication, class storage, admin or Supabase. No worker or API setup changes. Existing width limits and bottom-right positioning preserved.
+
+Installation: back up the repository, extract this complete ZIP, upload and commit its contents (including hidden .github if needed). Actions > Build Windows app > Run workflow with publish unchecked. Install the test build and confirm both screens on the actual smart board before publishing.
+
+Validation: 132 automated unit tests passed; secret scan passed; TS/TSX syntax checks passed. 69 Chromium sample-markup layout checks passed (280/300/420 CSS px widths, short and long content, constrained heights, and stable history fit). These are CSS fixture checks, not actual Electron GUI tests. Full dependency-based typecheck, Windows build, and physical smart-board testing not performed here.
+
+Existing YouTube statistics manual snapshot limitation remains unchanged.

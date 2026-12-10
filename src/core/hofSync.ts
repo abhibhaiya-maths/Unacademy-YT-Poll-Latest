@@ -19,7 +19,7 @@ export type HofIo = {
   rpc(name: string, body: any): Promise<RpcResult>
   now(): number
 }
-export type HofView = { activeGroup: string | null; groups: Cohort[]; legacyBoards: { 15: Board; 30: Board }; boards: { 15: Board; 30: Board }; syncing: boolean; offline: boolean; pending: number; syncedAt: number | null }
+export type HofView = { activeGroup: string | null; lastGroup: string | null; groups: Cohort[]; legacyBoards: { 15: Board; 30: Board }; boards: { 15: Board; 30: Board }; syncing: boolean; offline: boolean; pending: number; syncedAt: number | null }
 
 const MAX_CHATTERS = 5000
 
@@ -28,24 +28,42 @@ export class HofSync {
   private user = ''
   private group: string | null = null
   private custom: string[] = []
+  private hidden: string[] = [] // classes the teacher removed from the picker (their saved results are kept)
+  private last: string | null = null // the class chosen last time, offered as "Continue" after the next sign-in
   get activeGroup() { return this.group }
-  get groups(): Cohort[] {
+  get lastGroup() { return this.last && this.hasGroup(this.last) && !this.hidden.includes(this.last) ? this.last : null }
+  private allGroups(): string[] {
     const ids = new Set([...DEFAULT_COHORTS.map(g => g.id), ...this.custom, ...this.server.map(r => cohortOf(r.key)), ...Object.values(this.pending).map(r => cohortOf(r.key))])
-    return [...ids].filter(validCohort).map(id => ({ id, label: cohortLabel(id) }))
+    return [...ids].filter(validCohort)
   }
-  hasGroup(id: unknown): id is string { return validCohort(id) && this.groups.some(g => g.id === id) }
+  get groups(): Cohort[] {
+    return this.allGroups().filter(id => !this.hidden.includes(id) || id === this.group).map(id => ({ id, label: cohortLabel(id) }))
+  }
+  hasGroup(id: unknown): id is string { return validCohort(id) && this.allGroups().includes(id) }
   addGroup(label: unknown): string | null {
     if (!this.user) return null
     const g = customCohort(label)
     if (!g) return null
-    if (!this.hasGroup(g.id)) { this.custom.push(g.id); this.changed() }
+    if (!this.hasGroup(g.id)) this.custom.push(g.id)
+    this.hidden = this.hidden.filter(h => h !== g.id)
+    this.changed()
     return g.id
+  }
+  /** Remove a class/batch from the picker. Its Hall of Fame data stays; adding the same name again brings it back. */
+  hideGroup(id: unknown): boolean {
+    if (!this.user || !this.hasGroup(id) || id === this.group) return false
+    if (!this.hidden.includes(id)) this.hidden.push(id)
+    this.custom = this.custom.filter(c => c !== id)
+    if (this.last === id) this.last = null
+    this.changed()
+    return true
   }
   selectGroup(id: string | null, polls: PollLike[] = []): boolean {
     if (!this.user || (id !== null && !this.hasGroup(id))) return false
     if (id === this.group) return true
     this.endClass(polls)
     this.group = id
+    if (id) { this.last = id; this.hidden = this.hidden.filter(h => h !== id) }
     this.changed()
     return true
   }
@@ -71,7 +89,7 @@ export class HofSync {
   private persist() {
     if (!this.user) return
     try {
-      this.io.save(this.file(), { v: 2, custom: this.custom, server: this.server, pending: this.pending, cur: this.cur, syncedAt: this.syncedAt })
+      this.io.save(this.file(), { v: 2, custom: this.custom, hidden: this.hidden, last: this.last, server: this.server, pending: this.pending, cur: this.cur, syncedAt: this.syncedAt })
     } catch {
       /* disk full / read-only: the data is still in memory and will upload */
     }
@@ -87,6 +105,8 @@ export class HofSync {
     this.user = /^[a-z0-9_]{3,24}$/.test(username) ? username : ''
     this.group = null
     this.custom = []
+    this.hidden = []
+    this.last = null
     this.chatDirty = false
     this.server = []
     this.pending = {}
@@ -103,6 +123,8 @@ export class HofSync {
       }
       const now = this.io.now()
       this.custom = Array.isArray(d?.custom) ? [...new Set<string>(d.custom.filter(validCohort))] : []
+      this.hidden = Array.isArray(d?.hidden) ? [...new Set<string>(d.hidden.filter(validCohort))] : []
+      this.last = validCohort(d?.last) ? d.last : null
       this.server = prune((Array.isArray(d?.server) ? d.server : []).map(cleanRecord).filter(Boolean) as ClassRecord[], now)
       for (const r of Object.values(d?.pending ?? {})) {
         const c = cleanRecord(r)
@@ -238,6 +260,6 @@ export class HofSync {
       const old = all.filter(r => cohortOf(r.key) === LEGACY)
       this.cache = { v: this.version, minute, view: { 15: buildBoard(selected, 15, now), 30: buildBoard(selected, 30, now) }, legacy: { 15: buildBoard(old, 15, now), 30: buildBoard(old, 30, now) } }
     }
-    return { activeGroup: this.group, groups: this.groups, legacyBoards: this.cache.legacy, boards: this.cache.view, syncing: this.syncing || this.pulling, offline: this.offline, pending: this.pendingCount, syncedAt: this.syncedAt }
+    return { activeGroup: this.group, lastGroup: this.lastGroup, groups: this.groups, legacyBoards: this.cache.legacy, boards: this.cache.view, syncing: this.syncing || this.pulling, offline: this.offline, pending: this.pendingCount, syncedAt: this.syncedAt }
   }
 }

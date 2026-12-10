@@ -1,0 +1,40 @@
+UNACADEMY YT POLL v1.21.5 — Fixes + Hologram + Streaks + Telegram Report Card
+Base: v1.21.4. No Supabase SQL, no Cloudflare/admin change, no new npm package.
+
+BUILD FIX
+- src/core/windowGeometry.ts: fitSize width typed as number (v1.21.2–v1.21.4 failed `npm run typecheck`, so GitHub could not build).
+
+BUG FIXES
+- Panel and floating icon stay where the teacher puts them (no more jumping to bottom-right on collapse/expand or screen changes).
+- Same teacher signing in again (internet back) keeps class, link and Overall scores.
+- Class picker remembers the last class: big "Continue With Class 11" button.
+- Classes / batches can be removed from the picker (Edit). Saved Hall of Fame stays.
+- Stream dropped mid-poll: Connect works again without ending the poll.
+- Window no longer shrinks/grows on every chat update (steadier in OBS).
+- Session report files older than 90 days are deleted automatically.
+
+UI
+- Answer tabs always show the option letter (✓ B 96 · ✗ A 40 ...).
+- Header: analytics button moved into Hall of Fame (Session Report), more room for the name.
+- Leaderboard title on one line ("Correct Answer [B]"); names without link underline.
+- "Closed" is a small status pill. Ticker no longer overflows.
+- In-app "Change Class?" dialog instead of the plain browser popup.
+- Title Case and plain language everywhere (Analytics, Answer History, Class Picker).
+- New holographic response projector (light beam, rotating point-cloud globe, HUD rings,
+  3D orbit of student photos, beam-in for new students, drag to spin). ~30 fps, pauses when hidden.
+
+NEW
+- Live streak badges: 🔥2, 🔥3 ... on the revealed leaderboard and Overall board (glows from 5).
+- Telegram Report Card: 1080x1350 "Class Champions" card (top 3 podium, ranks 4-10,
+  accuracy, fastest answer, best streak, students). Sent by the teacher's own bot to a channel/group.
+  Manual (Overall screen / Hall of Fame > Telegram Card) or automatic when the class ends
+  (close app, change class, sign out). Sent once per class. Token stored encrypted (Windows DPAPI).
+
+TEST BEFORE PUBLISHING (publish unchecked first)
+1. Build passes on GitHub (typecheck step).
+2. Drag panel left, collapse, drag icon, expand: stays where you left it.
+3. Poll with 2+ polls: streak badges after reveal.
+4. Telegram: set up bot, Preview, Send Now, then close the app and check auto-send.
+
+VALIDATION: 136/136 unit tests, secret scan OK, main + renderer bundle OK, screenshots of all screens
+in Chromium. Real Windows/Electron run, OBS and Telegram live send not tested here.

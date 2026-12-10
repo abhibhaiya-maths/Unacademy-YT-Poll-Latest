@@ -1,5 +1,12 @@
 /// <reference types="vite/client" />
 declare global {
+  type TgState = { hasToken: boolean; bot: string; chatId: string; chatTitle: string; auto: boolean; ready: boolean; sent: boolean; polls: number }
+  type ReportData = {
+    brand: string; logo: string | null; teacher: string; group: string; date: string
+    polls: number; students: number; answers: number; accuracy: number
+    fastest: { name: string; secs: number } | null; streak: { name: string; n: number } | null
+    board: { rank: number; name: string; correct: number; polls: number; secs: number }[]
+  }
   interface Window {
     api: {
       state(): Promise<any>
@@ -11,7 +18,7 @@ declare global {
       pollEnd(): Promise<void>
       pollAddTime(sec: number): Promise<boolean>
       pollReveal(o: string): Promise<void>
-      pollRespondents(query:string,offset:number): Promise<{rows:{key:string;name:string;avatar?:string}[];more:boolean}>
+      pollRespondents(query:string,offset:number): Promise<{rows:{key:string;name:string;avatar?:string;changes?:number}[];more:boolean}>
       pollHistory(key: string): Promise<{name:string;avatar?:string;changes:number;omitted:number;entries:{answer:string;secs:number}[]}|null>
       bubbleDown(x:number,y:number): void
       bubbleMove(x:number,y:number): void
@@ -31,6 +38,15 @@ declare global {
       lockSize(tall: boolean): void
       fitContent(view: string, height: number, measuredWidth?: number): void
       hofSelectGroup(id: string): Promise<boolean>
+      hofHideGroup(id: string): Promise<boolean>
+      tgGet(): Promise<TgState | null>
+      tgToken(token: string): Promise<{ ok: boolean; bot?: string; error?: string }>
+      tgChats(): Promise<{ ok: boolean; chats?: { id: string; title: string; type: string }[]; error?: string }>
+      tgChat(id: string, title: string): Promise<boolean>
+      tgAuto(on: boolean): Promise<boolean>
+      tgForget(): Promise<boolean>
+      tgData(): Promise<ReportData | null>
+      tgSend(png: string, kind: 'manual' | 'auto'): Promise<{ ok: boolean; skipped?: boolean; error?: string }>
       hofAddGroup(label: string): Promise<string | null>
       hofRefresh(): Promise<boolean>
       collapse(): Promise<void>

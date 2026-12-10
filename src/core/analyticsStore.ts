@@ -1,4 +1,5 @@
-import { mkdirSync, readFileSync, writeFileSync, renameSync, readdirSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync, renameSync, readdirSync, rmSync } from 'node:fs'
+const KEEP_MS = 90 * 86_400_000 // session reports older than 90 days are deleted from this computer
 import { join } from 'node:path'
 import type { Report } from './analytics.ts'
 export class AnalyticsStore {
@@ -13,6 +14,10 @@ export class AnalyticsStore {
     mkdirSync(dir,{recursive:true}); const p=join(dir,r.id+'.json');writeFileSync(p+'.tmp',JSON.stringify(r),'utf8');renameSync(p+'.tmp',p)
   }
   list(user:string,group:string):Report[] {
-    try {const dir=this.folder(user,group);return readdirSync(dir).filter(f=>/^[0-9a-f-]{36}\.json$/.test(f)).flatMap(f=>{try {const r=JSON.parse(readFileSync(join(dir,f),'utf8')) as Report;return r.group===group&&r.id+'.json'===f&&r.values?[r]:[]}catch{return []}}).sort((a,b)=>b.started-a.started)}catch{return []}
+    try {const dir=this.folder(user,group);return readdirSync(dir).filter(f=>/^[0-9a-f-]{36}\.json$/.test(f)).flatMap(f=>{try {const r=JSON.parse(readFileSync(join(dir,f),'utf8')) as Report;return r.group===group&&r.id+'.json'===f&&r.values?[r]:[]}catch{return []}}).sort((a:Report,b:Report)=>b.started-a.started)}catch{return []}
+  }
+  /** Deletes this teacher+class's session reports that are older than 90 days (called when analytics opens). */
+  prune(user:string,group:string,now:number) {
+    for(const r of this.list(user,group)) if(r.ended<now-KEEP_MS) { try { rmSync(join(this.folder(user,group),r.id+'.json'),{force:true}) } catch { /* ignore */ } }
   }
 }

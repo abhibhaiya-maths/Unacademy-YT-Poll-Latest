@@ -2,7 +2,9 @@
  * Existing Supabase SQL 005 accepts this format: prefix <=40 ASCII chars, then date.
  * No migration and no guesses about historical, unlabelled records. */
 export type Cohort = { id: string; label: string }
-export const DEFAULT_COHORTS: Cohort[] = [9, 10, 11, 12].map(n => ({ id: `class-${n}`, label: `Class ${n}` }))
+export const DEFAULT_COHORTS: Cohort[] = [...[9, 10, 11, 12].map(n => ({ id: `class-${n}`, label: `Class ${n}` })), { id: 'jee-2027', label: 'JEE 2027' }, { id: 'neet-2027', label: 'NEET 2027' }]
+/** Exam / board names shown in capitals ("jee-2027" -> "JEE 2027"). */
+const ACRONYMS = new Set(['jee', 'neet', 'iit', 'nda', 'cbse', 'icse', 'upsc', 'ssc', 'cuet', 'kvpy', 'ntse', 'nta', 'mht', 'cet', 'bitsat', 'ioqm', 'imo', 'nso', 'ug', 'pg', 'mba', 'cat', 'gate', 'jee-main', 'ias', 'pcm', 'pcb', 'xi', 'xii', 'ix', 'x'])
 export const LEGACY = 'legacy'
 export const validCohort = (id: unknown): id is string => typeof id === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id) && id.length <= 20 && id !== LEGACY
 export function customCohort(label: unknown): Cohort | null {
@@ -12,7 +14,7 @@ export function customCohort(label: unknown): Cohort | null {
   return { id, label: cohortLabel(id) }
 }
 export function cohortLabel(id: string): string {
-  return id.split('-').map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(' ')
+  return id.split('-').map(s => ACRONYMS.has(s) ? s.toUpperCase() : s.charAt(0).toUpperCase() + s.slice(1)).join(' ')
 }
 export function scopedKey(id: string, key: string): string {
   if (!validCohort(id)) throw new Error('Invalid class group')
