@@ -139,7 +139,8 @@ export default function Lock({ wait, busy, status, lastUser, update, version, br
   const line = pause > 0 ? `Too Many Attempts. Try Again In ${pause}s.` : msg?.t ?? note
 
   return (
-    <div className="app lock">
+    <div className={'app lock lk2' + (view !== 'login' ? ' lkview-' + view : '')}>
+      <div className="lk-bg" aria-hidden><i className="a1" /><i className="a2" /><i className="a3" /><i className="dots" /><i className="floor" /></div>
       <header className="title">
         <img className="logo" src={brand?.logo ?? logo} alt="" />
         <span className="name">{brand?.name ?? 'Unacademy YT Poll'}</span>
@@ -149,13 +150,9 @@ export default function Lock({ wait, busy, status, lastUser, update, version, br
 
       <UpdateBar u={update} />
       <div className={'lockbody' + (view !== 'login' ? ' ' + view : '')}>
-        <div className="lockicon">
-          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <rect x="4.5" y="10.5" width="15" height="10" rx="2.6" />
-            <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" />
-            <circle cx="12" cy="15.5" r="1.3" fill="currentColor" />
-          </svg>
-        </div>
+        {view === 'login' && (
+          <div className="lk-orb" aria-hidden><i className="r1" /><i className="r2" /><i className="sat" /><img src={brand?.logo ?? logo} alt="" /></div>
+        )}
 
         {busy ? (
           <>
@@ -164,20 +161,29 @@ export default function Lock({ wait, busy, status, lastUser, update, version, br
           </>
         ) : view === 'login' ? (
           <>
-            <div className="lockh">Welcome Back</div>
-            <div className="lockp">Sign In To Continue</div>
-            <div className={'pwcol' + (shake ? ' shake' : '')} key={shake}>
-              <input ref={first} className="pwin" type="text" placeholder="Username" value={user} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(e) => setUser(e.target.value)} onKeyDown={key(login)} />
-              <div className="pwrow">
-                <input ref={pwRef} className="pwin" type={type} placeholder="Password" value={pw} autoComplete="off" onChange={(e) => setPw(e.target.value)} onKeyDown={key(login)} />
-                <button className="eye" title={show ? 'Hide' : 'Show'} onClick={() => setShow((v) => !v)}><Eye off={show} /></button>
-              </div>
+            <h1 className="lk-h">Welcome Back</h1>
+            <div className="lk-sub">{working ? 'Checking Your Account…' : 'Sign In To Start Your Live Class'}</div>
+            <div className={'lk-form' + (shake ? ' shake' : '')} key={shake}>
+              <label className="lk-f">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></svg>
+                <span className="lk-l">USERNAME</span>
+                <input ref={first} type="text" placeholder="Your Username" value={user} autoComplete="off" autoCapitalize="none" spellCheck={false} onChange={(e) => setUser(e.target.value)} onKeyDown={key(login)} />
+              </label>
+              <label className="lk-f">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><rect x="4" y="10" width="16" height="11" rx="3" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
+                <span className="lk-l">PASSWORD</span>
+                <input ref={pwRef} type={type} placeholder="Enter Password" value={pw} autoComplete="off" onChange={(e) => setPw(e.target.value)} onKeyDown={key(login)} />
+                <button type="button" className="eye" title={show ? 'Hide' : 'Show'} onClick={() => setShow((v) => !v)}><Eye off={show} /></button>
+              </label>
             </div>
-            <div className={'lockmsg' + (msg?.ok ? ' ok' : '')}>{line}</div>
-            <button className="btn go lockgo" disabled={!user || !pw || pause > 0 || working} onClick={login}>{working ? 'Signing In…' : 'Sign In'}</button>
-            <button className="linkbtn" onClick={() => { setMsg(null); setView('change') }}>Change Password</button>
-            <div className="newuser">New To {brand?.name ?? 'Unacademy YT Poll'}? <button className="linkbtn inl" onClick={() => { setMsg(null); setView('sub') }}>Request A Subscription</button></div>
-            <VersionLine version={version} u={update} />
+            {line && <div className={'lockmsg' + (msg?.ok ? ' ok' : '')}>{line}</div>}
+            <button className={'lk-go' + (!user || !pw || pause > 0 ? ' off' : '')} disabled={!user || !pw || pause > 0 || working} onClick={login}>
+              {working ? <><i className="lk-spin" />Signing In…</> : <>Sign In <span aria-hidden>→</span></>}
+            </button>
+            <div className="lk-links">
+              <button className="linkbtn" onClick={() => { setMsg(null); setView('change') }}>Change Password</button>
+              <button className="linkbtn alt" onClick={() => { setMsg(null); setView('sub') }}>Get Access →</button>
+            </div>
           </>
         ) : view === 'sub' ? (
           <>
@@ -234,6 +240,9 @@ export default function Lock({ wait, busy, status, lastUser, update, version, br
           </>
         )}
       </div>
+      {view === 'login' && !busy && (
+        <footer className="lk-foot"><span className="sec">🔒 Secure Sign-In</span><VersionLine version={version} u={update} compact /></footer>
+      )}
       {zoom && (
         <div className="qrzoom" onClick={() => setZoom(false)}>
           <img src={qr} alt="Instagram QR code" draggable={false} />

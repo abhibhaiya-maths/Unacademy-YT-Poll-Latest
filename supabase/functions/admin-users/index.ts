@@ -6,7 +6,7 @@
 // Safety: every call must carry the caller's login token; we ask the database (is_owner()) using THAT
 // token, so only a signed-in, active owner passes. Owner accounts can never be reset/deleted here.
 
-type Env = { url: string; serviceKey: string; fallbackApiKey: string }
+type Env = { url: string; serviceKey: string; fallbackApiKey: string; botToken?: string }
 type FetchLike = (url: string, init?: any) => Promise<{ ok: boolean; status: number; json(): Promise<any> }>
 export type Res = { status: number; body: any }
 
@@ -39,6 +39,34 @@ export function validLogo(v: any): boolean {
   const dim = (o: number) => ((head.charCodeAt(o) << 24) | (head.charCodeAt(o + 1) << 16) | (head.charCodeAt(o + 2) << 8) | head.charCodeAt(o + 3)) >>> 0
   const w = dim(16), h = dim(20)
   return w >= 16 && h >= 16 && w <= 512 && h <= 512
+}
+
+// ---- Telegram target (channel / group) for a teacher ----
+/** "https://t.me/name", "t.me/name", "@name" or a numeric id -> what Telegram accepts as chat_id. Private invite links are refused. */
+export function tgTarget(v: any): string | null {
+  const t = String(v ?? '').trim()
+  if (/^-?\d{5,20}$/.test(t)) return t
+  const m = /^(?:https?:\/\/)?(?:www\.)?(?:t\.me|telegram\.me)\/(?:s\/)?@?([A-Za-z][A-Za-z0-9_]{3,31})\/?$/i.exec(t) ?? /^@?([A-Za-z][A-Za-z0-9_]{3,31})$/.exec(t)
+  if (!m || /^(joinchat|addstickers|share|proxy|c)$/i.test(m[1])) return null
+  return '@' + m[1]
+}
+/** Asks Telegram (with the central bot) whether the bot can post in that chat. */
+export async function tgProbe(token: string, chat: string, f: FetchLike) {
+  const api = 'https://api.telegram.org/bot' + token
+  const me = await f(api + '/getMe').catch(() => null)
+  const meB = me ? await j(me) : null
+  if (!meB?.ok) return { ok: false as const, error: 'bot_token_invalid' }
+  const c = await f(api + '/getChat?chat_id=' + encodeURIComponent(chat)).catch(() => null)
+  const cB = c ? await j(c) : null
+  if (!cB?.ok) return { ok: false as const, error: 'chat_not_found' }
+  const chatId = String(cB.result.id), type = String(cB.result.type), title = String(cB.result.title ?? cB.result.username ?? 'Telegram').replace(/[\u0000-\u001f]/g, '').slice(0, 128)
+  const m = await f(api + '/getChatMember?chat_id=' + encodeURIComponent(chatId) + '&user_id=' + meB.result.id).catch(() => null)
+  const mB = m ? await j(m) : null
+  const st = String(mB?.result?.status ?? '')
+  const can = type === 'channel'
+    ? st === 'creator' || (st === 'administrator' && mB.result.can_post_messages !== false)
+    : st === 'creator' || st === 'administrator' || (st === 'member') || (st === 'restricted' && mB.result.can_send_messages === true && mB.result.can_send_photos !== false)
+  return { ok: true as const, chatId, type, title, can, status: st || 'not_member', bot: String(meB.result.username ?? '') }
 }
 
 async function j(res: { json(): Promise<any> }) {
@@ -185,6 +213,48 @@ export async function handle(
       }
       return { status: 200, body: { results } }
     }
+    case 'tg_set': {
+      // save (or re-check) a teacher's Telegram channel / group; the bot is asked first
+      const u = norm(b.username)
+      if (!USERNAME_RE.test(u)) return { status: 400, body: { error: 'bad_username' } }
+      const p = await profile(u)
+      if (!p) return { status: 404, body: { error: 'no_such_user' } }
+      if (!env.botToken) return { status: 400, body: { error: 'bot_not_configured' } }
+      const chat = tgTarget(b.link)
+      if (!chat) return { status: 400, body: { error: 'bad_link' } }
+      const t = await tgProbe(env.botToken, chat, f)
+      if (!t.ok) return { status: 400, body: { error: t.error } }
+      const link = chat.startsWith('@') ? 't.me/' + chat.slice(1) : String(b.link).trim().slice(0, 80)
+      const r = await f(`${env.url}/rest/v1/profiles?id=eq.${p.id}`, {
+        method: 'PATCH',
+        headers: { ...svc, Prefer: 'return=minimal' },
+        body: JSON.stringify({ tg_chat: t.chatId, tg_title: t.title, tg_link: link, tg_ok: t.can, tg_checked_at: new Date(now()).toISOString() })
+      })
+      if (!r.ok) return { status: 502, body: { error: 'save_failed' } }
+      await audit('set_telegram', u, { chat: t.chatId, type: t.type, ok: t.can })
+      return { status: 200, body: { ok: true, title: t.title, type: t.type, can_post: t.can, bot_status: t.status, bot: t.bot, link } }
+    }
+    case 'tg_clear': {
+      const u = norm(b.username)
+      if (!USERNAME_RE.test(u)) return { status: 400, body: { error: 'bad_username' } }
+      const p = await profile(u)
+      if (!p) return { status: 404, body: { error: 'no_such_user' } }
+      const r = await f(`${env.url}/rest/v1/profiles?id=eq.${p.id}`, {
+        method: 'PATCH',
+        headers: { ...svc, Prefer: 'return=minimal' },
+        body: JSON.stringify({ tg_chat: null, tg_title: null, tg_link: null, tg_ok: false, tg_checked_at: null })
+      })
+      if (!r.ok) return { status: 502, body: { error: 'save_failed' } }
+      await audit('clear_telegram', u, {})
+      return { status: 200, body: { ok: true } }
+    }
+    case 'tg_bot': {
+      // which bot is set up (for the admin panel's help text)
+      if (!env.botToken) return { status: 200, body: { configured: false } }
+      const me = await f('https://api.telegram.org/bot' + env.botToken + '/getMe').catch(() => null)
+      const meB = me ? await j(me) : null
+      return { status: 200, body: { configured: !!meB?.ok, bot: String(meB?.result?.username ?? '') } }
+    }
     case 'create': {
       const br = await brandOf(b.brand_id)
       if (!br.ok) return { status: 400, body: { error: 'bad_brand_id' } }
@@ -240,7 +310,8 @@ if (D?.serve) {
     const env: Env = {
       url: D.env.get('SUPABASE_URL') ?? '',
       serviceKey: D.env.get('SUPABASE_' + 'SERVICE_' + 'ROLE_KEY') /* name of the variable Supabase fills in; no value here */ ?? '',
-      fallbackApiKey: D.env.get('SUPABASE_ANON_KEY') ?? ''
+      fallbackApiKey: D.env.get('SUPABASE_ANON_KEY') ?? '',
+      botToken: D.env.get('TELEGRAM_BOT_TOKEN') ?? '' // a Supabase secret you add once; never in the app or the admin page
     }
     const r = await handle(
       { method: req.method, authorization: req.headers.get('authorization') ?? '', apikey: req.headers.get('apikey') ?? '', body },

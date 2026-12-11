@@ -1,12 +1,7 @@
 /// <reference types="vite/client" />
 declare global {
-  type TgState = { hasToken: boolean; bot: string; chatId: string; chatTitle: string; auto: boolean; ready: boolean; sent: boolean; polls: number }
-  type ReportData = {
-    brand: string; logo: string | null; teacher: string; group: string; date: string
-    polls: number; students: number; answers: number; accuracy: number
-    fastest: { name: string; secs: number } | null; streak: { name: string; n: number } | null
-    board: { rank: number; name: string; correct: number; polls: number; secs: number }[]
-  }
+  type TgState = { state: 'ready' | 'none' | 'offline' | 'not_setup'; title: string; link: string; ok: boolean; polls: number; sentAt: number }
+  type CardData = import('../../core/dailyCard').CardData
   interface Window {
     api: {
       state(): Promise<any>
@@ -29,6 +24,7 @@ declare global {
       maxToggle(): Promise<void>
       resizeStart(x: number, y: number): void
       resizeMove(x: number, y: number): void
+      autoSize(): void
       resizeEnd(): void
       contactOpen(what: 'mail' | 'insta', plan?: string, name?: string): Promise<boolean>
       updateCheck(): Promise<boolean>
@@ -40,13 +36,8 @@ declare global {
       hofSelectGroup(id: string): Promise<boolean>
       hofHideGroup(id: string): Promise<boolean>
       tgGet(): Promise<TgState | null>
-      tgToken(token: string): Promise<{ ok: boolean; bot?: string; error?: string }>
-      tgChats(): Promise<{ ok: boolean; chats?: { id: string; title: string; type: string }[]; error?: string }>
-      tgChat(id: string, title: string): Promise<boolean>
-      tgAuto(on: boolean): Promise<boolean>
-      tgForget(): Promise<boolean>
-      tgData(): Promise<ReportData | null>
-      tgSend(png: string, kind: 'manual' | 'auto'): Promise<{ ok: boolean; skipped?: boolean; error?: string }>
+      tgData(): Promise<CardData | null>
+      tgSend(png: string): Promise<{ ok: boolean; error?: string; wait?: number }>
       hofAddGroup(label: string): Promise<string | null>
       hofRefresh(): Promise<boolean>
       collapse(): Promise<void>

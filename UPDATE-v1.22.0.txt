@@ -1,0 +1,42 @@
+UNACADEMY YT POLL v1.22.0 — Central Telegram Bot · Daily Leaderboard Card · New Look · Free Resize
+Base: v1.21.6.
+
+SERVER (one-time, see docs/OWNER_GUIDE.md "v1.22.0"):
+  1. @BotFather bot → Supabase secret TELEGRAM_BOT_TOKEN
+  2. Run supabase/007_telegram.sql
+  3. Redeploy smart-service (supabase/functions/admin-users/index.ts)
+  4. New function "telegram-send" (supabase/functions/telegram-send/index.ts), Verify JWT OFF
+  5. Cloudflare: new admin folder
+
+TELEGRAM
+- One central bot for all teachers. Owner saves each teacher's channel/group in the admin panel
+  (Teachers → teacher → Telegram → Set Telegram). The panel checks with Telegram that the bot can post.
+- Teacher's app: 🏆 → Telegram Card → preview + one "Send To Telegram" button. Manual only (no auto-send).
+- The bot token lives only in Supabase; the app never chooses the destination (server uses the
+  teacher's own saved channel). Limits: 1 card / 45 s, 30 / day per teacher. Arrives in ~3–5 s.
+- Removed: per-teacher BotFather token setup, auto-send on close/change class/sign out.
+
+DAILY LEADERBOARD CARD (1080 wide)
+- Header: educator's display name (+ brand logo if set) and their Telegram link; date · weekday; class.
+- "Today's Champions" + Polls · Students · Accuracy.
+- Podium 1-2-3 with crown, "🔥 N In A Row" pill (own gap, no overlap).
+- Ranks 4–10: score bar, average time, trend ▲/▼/NEW vs the previous class of the same class/batch
+  (hidden when there is no earlier class), badges ⚡ fastest / 🔥 streak / 🚀 most improved.
+- Highlights: Fastest Finger · Longest Streak · Most Improved (only those that exist).
+- Removed: question-wise accuracy, footer text.
+
+LOOK
+- New sign-in screen: aurora light, holographic logo ring, glass fields with labels, gradient Sign In
+  (calm outline when the password is empty, spinner while signing in), "Change Password · Get Access →",
+  footer "🔒 Secure Sign-In · v1.22.0 · Check Update".
+- Same design language everywhere: aurora + dot texture + grid floor, glass panels, gradient headings,
+  cyan→violet→pink main actions. While a poll runs / results show, the background goes calm (no texture,
+  no floor) so names, timer and options stay crisp. Start (green) / End (red) keep their colours.
+
+RESIZE
+- Drag the grip down to 180×140 or as big as the screen; your size stays on every screen.
+- Content adapts down to 250 px wide, then scrolls instead of squeezing. Double-tap grip = auto size.
+
+VALIDATION: 136/136 tests (incl. new server-function tests), SQL 007 tested on Postgres 16 (twice,
+teacher cannot change own channel), secret scan OK, bundles OK, admin panel + all app screens rendered.
+Not testable here: real Windows .exe, real Telegram send (needs your bot token) — test before publishing.

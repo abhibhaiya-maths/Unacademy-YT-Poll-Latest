@@ -1,263 +1,163 @@
 /**
- * End-of-class report card, drawn on a canvas (1080 × 1350, the 4:5 size Telegram shows large).
- * Everything is drawn here, so no web fonts, images or network are needed.
+ * Daily Leaderboard card, drawn on a canvas (1080 wide; height follows the content).
+ * Podium for 1–3, list for 4–10 (score bar, average time, trend), up to three highlight tiles.
+ * No web fonts, images or network needed (the teacher's brand logo is used when there is one).
  */
 const W = 1080
-const H = 1350
-const FONT = '"Segoe UI", "Inter", system-ui, -apple-system, sans-serif'
-const MEDAL = [
-  { a: '#fde68a', b: '#f59e0b', ring: '#fbbf24', glow: '#fbbf2466', tint: '#3a2a07' },
-  { a: '#f1f5f9', b: '#94a3b8', ring: '#cbd5e1', glow: '#cbd5e144', tint: '#1f2937' },
-  { a: '#fdba74', b: '#c2410c', ring: '#fb923c', glow: '#fb923c44', tint: '#3a1a08' }
-]
+const FONT = '"Segoe UI", Inter, system-ui, sans-serif'
+const GOLD = ['#fff3b0', '#fbbf24', '#d97706'], SILV = ['#f8fafc', '#cbd5e1', '#64748b'], BRON = ['#fed7aa', '#fb923c', '#9a3412']
+type G = CanvasRenderingContext2D
 
-function rr(g: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  g.beginPath()
-  g.moveTo(x + r, y)
-  g.arcTo(x + w, y, x + w, y + h, r)
-  g.arcTo(x + w, y + h, x, y + h, r)
-  g.arcTo(x, y + h, x, y, r)
-  g.arcTo(x, y, x + w, y, r)
-  g.closePath()
+function rr(g: G, x: number, y: number, w: number, h: number, r: number) {
+  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath()
 }
-const font = (g: CanvasRenderingContext2D, size: number, weight = 700) => (g.font = `${weight} ${size}px ${FONT}`)
-function fit(g: CanvasRenderingContext2D, t: string, max: number) {
+const F = (g: G, s: number, w = 700) => (g.font = `${w} ${s}px ${FONT}`)
+function fit(g: G, t: string, max: number) {
   if (g.measureText(t).width <= max) return t
   let s = t
   while (s.length > 1 && g.measureText(s + '…').width > max) s = s.slice(0, -1)
   return s.trimEnd() + '…'
 }
-/** Up to two lines, the second one shortened with … if needed. */
-function wrap2(g: CanvasRenderingContext2D, t: string, max: number): string[] {
-  if (g.measureText(t).width <= max) return [t]
-  const words = t.split(/\s+/)
-  let first = ''
-  for (const w of words) {
-    const next = first ? first + ' ' + w : w
-    if (g.measureText(next).width > max) break
-    first = next
-  }
-  if (!first) return [fit(g, t, max)]
-  return [first, fit(g, t.slice(first.length).trim(), max)]
+const ini = (n: string) => n.trim().split(/\s+/).slice(0, 2).map((w) => Array.from(w)[0] ?? '').join('').toUpperCase() || '?'
+function lin(g: G, x0: number, y0: number, x1: number, y1: number, stops: string[]) {
+  const l = g.createLinearGradient(x0, y0, x1, y1)
+  stops.forEach((c, i) => l.addColorStop(i / (stops.length - 1), c))
+  return l
+}
+function glow(g: G, x: number, y: number, r: number, c: string) {
+  const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, c); q.addColorStop(1, '#0000'); g.fillStyle = q; g.fillRect(x - r, y - r, 2 * r, 2 * r)
+}
+function avatar(g: G, x: number, y: number, r: number, name: string, ring: string[], hue: number) {
+  g.save(); g.shadowColor = ring[1]; g.shadowBlur = r > 30 ? 28 : 0
+  g.beginPath(); g.arc(x, y, r + (r > 30 ? 6 : 2), 0, 7); g.fillStyle = lin(g, x, y - r, x, y + r, ring); g.fill(); g.restore()
+  g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = lin(g, x - r, y - r, x + r, y + r, [`hsl(${hue} 70% 34%)`, `hsl(${hue + 40} 70% 22%)`]); g.fill()
+  g.fillStyle = '#fff'; F(g, r * 0.78, 800); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ini(name), x, y + 2); g.textBaseline = 'alphabetic'
+}
+function chip(g: G, x: number, y: number, text: string, bg: string, fg: string, size = 20, align: 'left' | 'right' = 'left') {
+  F(g, size, 800)
+  const w = g.measureText(text).width + size * 1.1, h = size * 1.55
+  const x0 = align === 'right' ? x - w : x
+  rr(g, x0, y - h * 0.72, w, h, h / 2); g.fillStyle = bg; g.fill()
+  g.fillStyle = fg; g.textAlign = 'center'; g.fillText(text, x0 + w / 2, y + size * 0.08)
+  return w
 }
 function img(src: string): Promise<HTMLImageElement | null> {
-  return new Promise((ok) => {
-    const i = new Image()
-    i.onload = () => ok(i)
-    i.onerror = () => ok(null)
-    i.src = src
-  })
+  return new Promise((ok) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = src })
 }
-const secs = (n: number) => (n < 10 ? n.toFixed(1) : Math.round(n).toString()) + 's'
+const hueOf = (s: string) => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h }
 
-export async function drawReportCard(d: ReportData, defaultLogo: string): Promise<string> {
-  const c = document.createElement('canvas')
-  c.width = W
-  c.height = H
+export async function drawReportCard(d: CardData): Promise<string> {
+  const rest = d.rows.slice(3, 10)
+  const tiles = [
+    d.fastest && { i: '⚡', l: 'FASTEST FINGER', v: d.fastest.name, s: `${d.fastest.secs}s correct answer` },
+    d.streak && { i: '🔥', l: 'LONGEST STREAK', v: d.streak.name, s: `${d.streak.n} correct in a row` },
+    d.improved && { i: '🚀', l: 'MOST IMPROVED', v: d.improved.name, s: `▲${d.improved.up} places since last class` }
+  ].filter(Boolean) as { i: string; l: string; v: string; s: string }[]
+  const showTrend = d.rows.some((r) => r.trend !== null)
+  const listTop = 896
+  const H = listTop + (rest.length ? 38 + rest.length * 66 : 0) + (tiles.length ? 20 + 132 : 0) + 64
+
+  const c = document.createElement('canvas'); c.width = W; c.height = H
   const g = c.getContext('2d')!
-  g.textBaseline = 'alphabetic'
+  g.fillStyle = lin(g, 0, 0, W, H, ['#050816', '#0a1029', '#140b2e']); g.fillRect(0, 0, W, H)
+  glow(g, 160, 120, 560, '#22d3ee1f'); glow(g, 940, H - 120, 640, '#a855f726'); glow(g, 540, 500, 460, '#fbbf241c')
+  g.strokeStyle = '#ffffff08'; g.lineWidth = 1
+  for (let x = 0; x <= W; x += 54) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke() }
+  for (let y = 0; y <= H; y += 54) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke() }
+  rr(g, 16, 16, W - 32, H - 32, 40); g.strokeStyle = '#ffffff22'; g.lineWidth = 2; g.stroke()
 
-  // ---- background: deep navy with soft colour glows and a faint dot grid ----
-  const bg = g.createLinearGradient(0, 0, W, H)
-  bg.addColorStop(0, '#060a18')
-  bg.addColorStop(0.55, '#0b1230')
-  bg.addColorStop(1, '#170d34')
-  g.fillStyle = bg
-  g.fillRect(0, 0, W, H)
-  const glow = (x: number, y: number, r: number, col: string) => {
-    const rg = g.createRadialGradient(x, y, 0, x, y, r)
-    rg.addColorStop(0, col)
-    rg.addColorStop(1, 'transparent')
-    g.fillStyle = rg
-    g.fillRect(0, 0, W, H)
+  // ---- header: teacher (logo or initials), Telegram link, date + class ----
+  const logo = d.logo ? await img(d.logo) : null
+  g.save(); rr(g, 56, 52, 92, 92, 24); g.clip()
+  if (logo) g.drawImage(logo, 56, 52, 92, 92)
+  else { g.fillStyle = lin(g, 56, 52, 148, 144, ['#f97316', '#db2777']); g.fillRect(56, 52, 92, 92); g.fillStyle = '#fff'; F(g, 40, 900); g.textAlign = 'center'; g.fillText(ini(d.teacher), 102, 113) }
+  g.restore()
+  g.textAlign = 'left'; g.fillStyle = '#fff'; F(g, 40, 800); g.fillText(fit(g, d.teacher, 520), 170, d.link ? 96 : 112)
+  if (d.link) {
+    rr(g, 170, 110, 28, 28, 14); g.fillStyle = '#229ed9'; g.fill()
+    g.fillStyle = '#fff'; g.beginPath(); g.moveTo(177, 124); g.lineTo(192, 117); g.lineTo(188, 132); g.lineTo(184, 127); g.closePath(); g.fill()
+    g.fillStyle = '#7dd3fc'; F(g, 22, 700); g.fillText(fit(g, d.link, 380), 208, 132)
   }
-  glow(120, 80, 520, '#22d3ee22')
-  glow(980, 1250, 620, '#8b5cf62a')
-  glow(540, 520, 420, '#fbbf2418')
-  g.fillStyle = '#ffffff0a'
-  for (let y = 30; y < H; y += 36) for (let x = 30; x < W; x += 36) g.fillRect(x, y, 2, 2)
-  // thin frame
-  g.strokeStyle = '#ffffff1a'
-  g.lineWidth = 2
-  rr(g, 18, 18, W - 36, H - 36, 36)
-  g.stroke()
+  chip(g, W - 56, 92, d.date, '#ffffff14', '#e2e8f0', 22, 'right')
+  chip(g, W - 56, 132, d.group, '#22d3ee26', '#67e8f9', 20, 'right')
 
-  // ---- header: logo + institute name, date pill ----
-  const logo = (d.logo && (await img(d.logo))) || (await img(defaultLogo))
-  if (logo) {
-    g.save()
-    rr(g, 60, 52, 88, 88, 22)
-    g.clip()
-    g.drawImage(logo, 60, 52, 88, 88)
-    g.restore()
+  // ---- title + stats ----
+  g.textAlign = 'center'; g.shadowColor = '#f59e0b99'; g.shadowBlur = 34
+  g.fillStyle = lin(g, 0, 190, 0, 262, GOLD); F(g, 78, 900); g.fillText("TODAY'S CHAMPIONS", W / 2, 258); g.shadowBlur = 0
+  F(g, 22, 700)
+  const stats = [`🧠 ${d.polls} ${d.polls === 1 ? 'Poll' : 'Polls'}`, `👥 ${d.students} ${d.students === 1 ? 'Student' : 'Students'}`, `🎯 ${d.accuracy}% Accuracy`]
+  let sx = W / 2 - stats.reduce((a, s) => a + g.measureText(s).width + 46, -14) / 2
+  for (const s of stats) {
+    const w = g.measureText(s).width + 32
+    rr(g, sx, 284, w, 40, 20); g.fillStyle = '#ffffff10'; g.fill(); g.strokeStyle = '#ffffff22'; g.lineWidth = 1; g.stroke()
+    g.fillStyle = '#cbd5e1'; g.textAlign = 'center'; g.fillText(s, sx + w / 2, 311); sx += w + 14
   }
-  g.textAlign = 'left'
-  g.fillStyle = '#ffffff'
-  font(g, 40, 800)
-  g.fillText(fit(g, d.brand, 560), 168, 94)
-  g.fillStyle = '#67e8f9'
-  font(g, 21, 700)
-  g.fillText('LIVE CLASS REPORT' + (d.teacher ? '  ·  ' + d.teacher.toUpperCase() : ''), 168, 128)
-  font(g, 24, 700)
-  const dw = g.measureText(d.date).width + 44
-  rr(g, W - 60 - dw, 70, dw, 52, 26)
-  g.fillStyle = '#ffffff12'
-  g.fill()
-  g.strokeStyle = '#ffffff30'
-  g.stroke()
-  g.fillStyle = '#e2e8f0'
-  g.textAlign = 'center'
-  g.fillText(d.date, W - 60 - dw / 2, 105)
 
-  // ---- title ----
-  const tg = g.createLinearGradient(0, 180, 0, 260)
-  tg.addColorStop(0, '#fff7c2')
-  tg.addColorStop(0.5, '#fbbf24')
-  tg.addColorStop(1, '#f59e0b')
-  g.fillStyle = tg
-  g.shadowColor = '#f59e0b88'
-  g.shadowBlur = 30
-  font(g, 74, 900)
-  g.fillText('CLASS CHAMPIONS', W / 2, 250)
-  g.shadowBlur = 0
-  g.fillStyle = '#a5b4fc'
-  font(g, 28, 600)
-  g.fillText(`${d.group}  ·  ${d.polls} ${d.polls === 1 ? 'Poll' : 'Polls'}  ·  ${d.students} ${d.students === 1 ? 'Student' : 'Students'}`, W / 2, 300)
-
-  // ---- podium: 2nd · 1st · 3rd ----
-  const top = d.board.slice(0, 3)
-  const slots = [
-    { i: 1, x: 55, y: 436, w: 300, h: 266 },
-    { i: 0, x: 375, y: 376, w: 330, h: 326 },
-    { i: 2, x: 725, y: 436, w: 300, h: 266 }
-  ]
-  for (const s of slots) {
-    const r = top[s.i]
+  // ---- podium 2 · 1 · 3 ----
+  const P = [{ i: 1, cx: 220, top: 684, ring: SILV, hue: 210 }, { i: 0, cx: 540, top: 634, ring: GOLD, hue: 35 }, { i: 2, cx: 860, top: 714, ring: BRON, hue: 15 }]
+  const base = 862
+  if (!d.rows.length) { g.fillStyle = '#94a3b8'; F(g, 32, 600); g.textAlign = 'center'; g.fillText('No Correct Answers In This Class Yet', W / 2, 600) }
+  for (const p of P) {
+    const r = d.rows[p.i]
     if (!r) continue
-    const m = MEDAL[s.i]
-    // card
-    g.save()
-    g.shadowColor = m.glow
-    g.shadowBlur = 40
-    rr(g, s.x, s.y, s.w, s.h, 30)
-    const cg = g.createLinearGradient(0, s.y, 0, s.y + s.h)
-    cg.addColorStop(0, m.tint)
-    cg.addColorStop(1, '#0b1230')
-    g.fillStyle = cg
-    g.fill()
-    g.restore()
-    g.lineWidth = s.i === 0 ? 4 : 3
-    g.strokeStyle = m.ring
-    rr(g, s.x, s.y, s.w, s.h, 30)
-    g.stroke()
-    // medal
-    const cx = s.x + s.w / 2
-    const cy = s.y + (s.i === 0 ? 78 : 66)
-    const R = s.i === 0 ? 50 : 42
-    const mg = g.createLinearGradient(cx, cy - R, cx, cy + R)
-    mg.addColorStop(0, m.a)
-    mg.addColorStop(1, m.b)
-    g.beginPath()
-    g.arc(cx, cy, R, 0, Math.PI * 2)
-    g.fillStyle = mg
-    g.fill()
-    g.lineWidth = 5
-    g.strokeStyle = '#ffffff55'
-    g.stroke()
-    g.fillStyle = '#1f1300'
-    font(g, s.i === 0 ? 50 : 42, 900)
-    g.fillText(String(s.i + 1), cx, cy + (s.i === 0 ? 18 : 15))
-    if (s.i === 0) {
-      font(g, 46, 400)
-      g.fillText('👑', cx, s.y + 6)
-    }
-    // name (2 lines max)
-    // score position first, so the name sits centred in the space between the medal and the score
-    const sy = s.y + s.h - (s.i === 0 ? 58 : 52)
-    g.fillStyle = '#ffffff'
-    let fs = s.i === 0 ? 38 : 32
-    font(g, fs, 800)
-    let lines = wrap2(g, r.name, s.w - 40)
-    if (lines.length > 1) { fs = s.i === 0 ? 32 : 28; font(g, fs, 800); lines = wrap2(g, r.name, s.w - 36) }
-    const lh = fs * 1.12
-    const mid = (cy + R + 10 + sy - fs * 0.9) / 2
-    lines.forEach((l, k) => g.fillText(l, cx, mid - ((lines.length - 1) * lh) / 2 + k * lh + fs * 0.35))
-    g.fillStyle = m.ring
-    font(g, s.i === 0 ? 30 : 26, 800)
-    g.fillText(`${r.correct}/${r.polls} Correct`, cx, sy)
-    g.fillStyle = '#94a3b8'
-    font(g, 22, 600)
-    g.fillText(`⏱ ${secs(r.secs)}`, cx, sy + 32)
-  }
-  if (!top.length) {
-    g.fillStyle = '#94a3b8'
-    font(g, 32, 600)
-    g.fillText('No correct answers in this class yet', W / 2, 540)
+    const bw = p.i === 0 ? 300 : 270
+    rr(g, p.cx - bw / 2, p.top, bw, base - p.top, 22)
+    g.fillStyle = lin(g, 0, p.top, 0, base, [p.ring[1] + '55', '#0b1230ee']); g.fill()
+    g.strokeStyle = p.ring[1]; g.lineWidth = 3; g.stroke()
+    const ns = [96, 76, 62][p.i]
+    g.fillStyle = lin(g, 0, p.top + 10, 0, p.top + ns, [p.ring[0], p.ring[2]]); F(g, ns, 900); g.textAlign = 'center'
+    g.fillText(String(p.i + 1), p.cx, p.top + ns * 0.82 + 12)
+    g.fillStyle = '#e2e8f0'; F(g, 22, 800); g.fillText(`${r.correct}/${d.polls} Correct`, p.cx, base - 52)
+    g.fillStyle = '#94a3b8'; F(g, 19, 700); g.fillText(`${r.acc}% · ⏱ ${r.avg.toFixed(1)}s`, p.cx, base - 22)
+    const streak = r.best >= 3
+    const ar = p.i === 0 ? 62 : 50, ay = p.top - ar - (streak ? 116 : 84)
+    avatar(g, p.cx, ay, ar, r.name, p.ring, p.hue)
+    if (p.i === 0) { F(g, 58, 400); g.fillText('👑', p.cx + 4, ay - ar - 6) }
+    g.fillStyle = '#fff'; F(g, p.i === 0 ? 34 : 28, 800); g.fillText(fit(g, r.name, bw + 20), p.cx, p.top - (streak ? 64 : 30))
+    if (streak) { F(g, 16, 800); const t = `🔥 ${r.best} In A Row`; const w = g.measureText(t).width + 18; chip(g, p.cx - w / 2, p.top - 28, t, '#ea580c40', '#fdba74', 16) }
   }
 
-  // ---- ranks 4-10 ----
-  const rest = d.board.slice(3, 10)
-  let y = 726
-  for (const r of rest) {
-    rr(g, 60, y, W - 120, 48, 15)
-    g.fillStyle = '#ffffff0d'
-    g.fill()
-    g.strokeStyle = '#ffffff14'
-    g.lineWidth = 2
-    g.stroke()
-    g.textAlign = 'center'
-    g.fillStyle = '#67e8f9'
-    font(g, 26, 900)
-    g.fillText(String(r.rank), 104, y + 33)
-    g.textAlign = 'left'
-    g.fillStyle = '#f1f5f9'
-    font(g, 27, 700)
-    g.fillText(fit(g, r.name, 600), 146, y + 33)
-    g.textAlign = 'right'
-    g.fillStyle = '#cbd5e1'
-    font(g, 24, 700)
-    g.fillText(`${r.correct}/${r.polls}  ·  ${secs(r.secs)}`, W - 84, y + 33)
-    y += 56
+  // ---- 4–10 ----
+  let y = listTop
+  if (rest.length) {
+    g.textAlign = 'left'; g.fillStyle = '#94a3b8'; F(g, 17, 800)
+    g.fillText('#', 74, y + 22); g.fillText('STUDENT', 160, y + 22); g.fillText('SCORE', 640, y + 22)
+    g.textAlign = 'right'; g.fillText('AVG TIME', showTrend ? 920 : 1018, y + 22); if (showTrend) g.fillText('TREND', 1018, y + 22)
+    y += 38
+    rest.forEach((r, k) => {
+      rr(g, 56, y, W - 112, 58, 16); g.fillStyle = k % 2 ? '#ffffff08' : '#ffffff0e'; g.fill(); g.strokeStyle = '#ffffff12'; g.lineWidth = 1; g.stroke()
+      g.textAlign = 'center'; g.fillStyle = '#67e8f9'; F(g, 26, 900); g.fillText(String(r.rank), 88, y + 39)
+      avatar(g, 140, y + 29, 18, r.name, ['#334155', '#475569', '#1e293b'], hueOf(r.name))
+      g.textAlign = 'left'; g.fillStyle = '#f1f5f9'; F(g, 25, 700)
+      const nm = fit(g, r.name, r.badges.length ? 280 : 440); g.fillText(nm, 172, y + 38)
+      let bx = 172 + g.measureText(nm).width + 12
+      for (const b of r.badges) { if (bx > 600) break; bx += chip(g, bx, y + 36, b, b.startsWith('🔥') ? '#ea580c33' : b.startsWith('⚡') ? '#eab30833' : '#22c55e33', '#fde68a', 15) + 6 }
+      const sx2 = 640, sw = showTrend ? 170 : 220, f = r.correct / Math.max(1, d.polls)
+      rr(g, sx2, y + 22, sw, 14, 7); g.fillStyle = '#1e293b'; g.fill()
+      rr(g, sx2, y + 22, Math.max(14, sw * f), 14, 7); g.fillStyle = lin(g, sx2, 0, sx2 + sw, 0, ['#22d3ee', '#a855f7']); g.fill()
+      g.textAlign = 'left'; g.fillStyle = '#e2e8f0'; F(g, 20, 800); g.fillText(`${r.correct}/${d.polls}`, sx2 + sw + 10, y + 37)
+      g.textAlign = 'right'; g.fillStyle = '#cbd5e1'; F(g, 21, 700); g.fillText(r.avg.toFixed(1) + 's', showTrend ? 920 : 1018, y + 38)
+      if (showTrend && r.trend !== null) {
+        const t = r.trend
+        const tt = t === 'new' ? 'NEW' : t > 0 ? `▲${t}` : t < 0 ? `▼${-t}` : '–'
+        chip(g, 1018, y + 37, tt, t === 'new' ? '#3b82f633' : t > 0 ? '#22c55e2e' : t < 0 ? '#ef44442e' : '#ffffff10', t === 'new' ? '#93c5fd' : t > 0 ? '#86efac' : t < 0 ? '#fca5a5' : '#94a3b8', 17, 'right')
+      }
+      y += 66
+    })
   }
 
   // ---- highlights ----
-  g.textAlign = 'center'
-  const tiles = [
-    { icon: '🎯', label: 'CLASS ACCURACY', value: d.answers ? d.accuracy + '%' : '—', sub: `${d.answers} answers` },
-    { icon: '⚡', label: 'FASTEST ANSWER', value: d.fastest ? secs(d.fastest.secs) : '—', sub: d.fastest?.name ?? '' },
-    { icon: '🔥', label: 'BEST STREAK', value: d.streak ? `${d.streak.n} in a row` : '—', sub: d.streak?.name ?? '' },
-    { icon: '👥', label: 'STUDENTS', value: String(d.students), sub: `${d.polls} ${d.polls === 1 ? 'poll' : 'polls'}` }
-  ]
-  const ty = Math.min(Math.max(y + 14, 1100), 1136)
-  const tw = (W - 120 - 3 * 16) / 4
-  tiles.forEach((t, k) => {
-    const x = 60 + k * (tw + 16)
-    rr(g, x, ty, tw, 128, 22)
-    const tgr = g.createLinearGradient(0, ty, 0, ty + 128)
-    tgr.addColorStop(0, '#1e293b')
-    tgr.addColorStop(1, '#0f172a')
-    g.fillStyle = tgr
-    g.fill()
-    g.strokeStyle = '#334155'
-    g.lineWidth = 2
-    g.stroke()
-    const cx = x + tw / 2
-    font(g, 30, 400)
-    g.fillText(t.icon, cx, ty + 38)
-    g.fillStyle = '#94a3b8'
-    font(g, 15, 800)
-    g.fillText(t.label, cx, ty + 62)
-    g.fillStyle = '#ffffff'
-    font(g, 30, 900)
-    g.fillText(fit(g, t.value, tw - 20), cx, ty + 96)
-    g.fillStyle = '#a5b4fc'
-    font(g, 18, 600)
-    g.fillText(fit(g, t.sub, tw - 20), cx, ty + 118)
-  })
-
-  // ---- footer ----
-  g.fillStyle = '#7dd3fc'
-  font(g, 23, 700)
-  g.fillText('Answer in the live chat · Climb the leaderboard · See you next class 🚀', W / 2, H - 40)
+  if (tiles.length) {
+    y += 20
+    const tw = (W - 112 - (tiles.length - 1) * 16) / tiles.length
+    tiles.forEach((t, k) => {
+      const x = 56 + k * (tw + 16)
+      rr(g, x, y, tw, 132, 22); g.fillStyle = lin(g, 0, y, 0, y + 132, ['#1e293b', '#0f172a']); g.fill(); g.strokeStyle = '#33415599'; g.lineWidth = 2; g.stroke()
+      g.textAlign = 'left'; F(g, 34, 400); g.fillText(t.i, x + 20, y + 52)
+      g.fillStyle = '#94a3b8'; F(g, 15, 800); g.fillText(t.l, x + 68, y + 42)
+      g.fillStyle = '#fff'; F(g, 26, 800); g.fillText(fit(g, t.v, tw - 40), x + 20, y + 92)
+      g.fillStyle = '#a5b4fc'; F(g, 17, 600); g.fillText(fit(g, t.s, tw - 40), x + 20, y + 118)
+    })
+  }
   return c.toDataURL('image/png')
 }

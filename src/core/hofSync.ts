@@ -39,6 +39,22 @@ export class HofSync {
   get groups(): Cohort[] {
     return this.allGroups().filter(id => !this.hidden.includes(id) || id === this.group).map(id => ({ id, label: cohortLabel(id) }))
   }
+  /** Ranks in the previous class of the active class/batch (for ▲/▼ on the daily card). null = no earlier class. */
+  previousRanks(): Map<string, number> | null {
+    if (!this.group) return null
+    const curKey = this.cur?.key
+    const byKey = new Map<string, ClassRecord>()
+    for (const r of [...this.server, ...Object.values(this.pending)]) {
+      if (cohortOf(r.key) !== this.group || r.key === curKey || !(r.polls > 0)) continue
+      const old = byKey.get(r.key)
+      if (!old || r.heldAt > old.heldAt) byKey.set(r.key, r)
+    }
+    let last: ClassRecord | null = null
+    for (const r of byKey.values()) if (!last || r.heldAt > last.heldAt) last = r
+    if (!last) return null
+    const rows = Object.entries(last.st).filter(([, a]) => a[1] > 0).sort((x, y) => y[1][1] - x[1][1] || x[1][3] - y[1][3])
+    return new Map(rows.map(([k], i) => [k, i + 1]))
+  }
   hasGroup(id: unknown): id is string { return validCohort(id) && this.allGroups().includes(id) }
   addGroup(label: unknown): string | null {
     if (!this.user) return null

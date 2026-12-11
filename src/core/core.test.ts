@@ -1233,38 +1233,77 @@ test('streaks: correct in a row up to the latest poll; wrong or skipped breaks i
   assert.deepEqual(sum.fastest, { name: 'A', secs: 1.2 })
 })
 
-import { validToken, validChatId, chatFromLink, chatsFromUpdates, caption as tgCaption, tgError, getMe, sendPhoto, pngBytes } from './telegram.ts'
-test('telegram: token / chat / public link checks', () => {
-  assert.ok(validToken('123456789:AAHfT0ken_abcdefghijklmnopqrstuvwxyz12'))
-  assert.ok(!validToken('hello'))
-  assert.equal(chatFromLink('https://t.me/mathsvalebhaiya'), '@mathsvalebhaiya')
-  assert.equal(chatFromLink('t.me/mathsvalebhaiya/'), '@mathsvalebhaiya')
-  assert.equal(chatFromLink('@mathsvalebhaiya'), '@mathsvalebhaiya')
-  assert.equal(chatFromLink('-1001234567890'), '-1001234567890')
-  assert.equal(chatFromLink('https://t.me/+AbCdEfGh'), null)
-  assert.equal(chatFromLink('https://t.me/joinchat/xyz'), null)
-  assert.equal(chatFromLink('https://evil.com/mathsvalebhaiya'), null)
-  assert.ok(validChatId('@mathsvalebhaiya') && validChatId('-100123') && !validChatId('@a b'))
-})
-test('telegram: groups found from updates, newest first, no private chats or duplicates', () => {
-  const chats = chatsFromUpdates({ ok: true, result: [
-    { message: { chat: { id: -100111, title: 'Old Name', type: 'supergroup' } } },
-    { message: { chat: { id: 55, type: 'private', first_name: 'X' } } },
-    { channel_post: { chat: { id: -100222, title: 'Maths Channel', type: 'channel' } } },
-    { message: { chat: { id: -100111, title: 'Batch 2027', type: 'supergroup' } } }
-  ] })
-  assert.deepEqual(chats.map((c) => c.id + ':' + c.title), ['-100111:Batch 2027', '-100222:Maths Channel'])
-})
-test('telegram: caption, friendly errors, send + png check', async () => {
-  const cap = tgCaption({ brand: 'Unacademy YT Poll', group: 'Class 11', date: '10 Dec 2026', polls: 1, students: 40, champion: 'Aarav' })
-  assert.match(cap, /1 Poll · 40 Students/); assert.match(cap, /Champion: Aarav/)
-  assert.match(tgError(401, {}), /Token Is Wrong/)
-  assert.match(tgError(400, { description: 'Bad Request: chat not found' }), /Not Found/)
-  assert.match(tgError(403, { description: 'Forbidden: bot is not a member... need administrator rights' }), /Admin/)
-  const ok = async () => ({ ok: true, status: 200, json: async () => ({ ok: true, result: { username: 'mybot' } }) })
-  assert.deepEqual(await getMe('t', ok), { ok: true, username: 'mybot' })
-  const down = async () => { throw new Error('offline') }
-  assert.equal((await sendPhoto('t', {}, down as any)).ok, false)
+import { buildCard, caption as cardCaption, pngBytes, SEND_ERRORS } from './dailyCard.ts'
+import { handle as tgSend, isPng } from '../../supabase/functions/telegram-send/index.ts'
+import { tgTarget, tgProbe } from '../../supabase/functions/admin-users/index.ts'
+
+test('daily card: trend vs previous class, NEW, most improved, streak, badges; no trend without a previous class', () => {
+  const all = [
+    { rank: 1, key: 'a', name: 'Aarav', correct: 8, answered: 8, acc: 100, avg: 2.4, best: 8 },
+    { rank: 2, key: 'b', name: 'Priya', correct: 8, answered: 8, acc: 100, avg: 4.1, best: 4 },
+    { rank: 3, key: 'c', name: 'Rohit', correct: 7, answered: 8, acc: 88, avg: 5.8, best: 6 },
+    { rank: 4, key: 'd', name: 'Ananya', correct: 7, answered: 8, acc: 88, avg: 7.5, best: 2 },
+    { rank: 5, key: 'e', name: 'Ishita', correct: 6, answered: 8, acc: 75, avg: 9, best: 1 }
+  ]
+  const base = { teacher: "Shivangi Ma'am", link: 't.me/x', logo: null, group: 'Class 11', date: '11 Dec 2026 · Thu', polls: 8, students: 40, accuracy: 68 }
+  const d = buildCard({ ...base, all, prev: new Map([['a', 2], ['b', 1], ['d', 7], ['e', 14]]), fastest: { key: 'd', name: 'Ananya', secs: 1.4 } })
+  assert.deepEqual(d.rows.map((r) => r.trend), [1, -1, 'new', 3, 9])
+  assert.deepEqual(d.improved, { name: 'Ishita', up: 9 })
+  assert.deepEqual(d.streak, { name: 'Aarav', n: 8 })
+  assert.deepEqual(d.rows[3].badges, ['⚡ 1.4s'])
+  assert.deepEqual(d.rows[4].badges, ['🚀 ▲9'])
+  const first = buildCard({ ...base, all, prev: null, fastest: null })
+  assert.ok(first.rows.every((r) => r.trend === null)); assert.equal(first.improved, null)
+  assert.match(cardCaption({ teacher: "Shivangi Ma'am", group: 'Class 11', date: 'x', polls: 1, students: 1, champion: 'Aarav' }), /1 Poll · 1 Student/)
+  assert.ok(SEND_ERRORS.no_channel)
   const png = 'data:image/png;base64,' + Buffer.from([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0, 0]).toString('base64')
-  assert.ok(pngBytes(png)); assert.equal(pngBytes('data:image/png;base64,AAAA'), null); assert.equal(pngBytes('data:text/html;base64,AAAA'), null)
+  assert.ok(pngBytes(png)); assert.equal(pngBytes('data:text/html;base64,AAAA'), null)
+})
+
+test('admin: telegram link parsing + bot check (channel needs admin; group member is fine)', async () => {
+  assert.equal(tgTarget('https://t.me/mathsvalebhaiya'), '@mathsvalebhaiya')
+  assert.equal(tgTarget('@mathsvalebhaiya'), '@mathsvalebhaiya')
+  assert.equal(tgTarget('-1001234567890'), '-1001234567890')
+  assert.equal(tgTarget('https://t.me/+AbCd'), null)
+  assert.equal(tgTarget('https://evil.com/x'), null)
+  const fake = (type: string, member: any) => async (u: string) => ({ ok: true, status: 200, json: async () => (
+    u.includes('/getMe') ? { ok: true, result: { id: 9, username: 'PollBot' } } :
+    u.includes('/getChat?') ? { ok: true, result: { id: -1001, type, title: 'Maths Wale Bhaiya' } } :
+    { ok: true, result: member }) })
+  const ch = await tgProbe('t', '@x', fake('channel', { status: 'member' }) as any)
+  assert.ok(ch.ok && ch.can === false && ch.title === 'Maths Wale Bhaiya')
+  const chA = await tgProbe('t', '@x', fake('channel', { status: 'administrator', can_post_messages: true }) as any)
+  assert.ok(chA.ok && chA.can === true)
+  const gr = await tgProbe('t', '@x', fake('supergroup', { status: 'member' }) as any)
+  assert.ok(gr.ok && gr.can === true)
+})
+
+test('telegram-send: only own channel, active account, png only, 45 s gap + daily limit', async () => {
+  const env = { url: 'https://x.supabase.co', serviceKey: 'svc', fallbackApiKey: 'pub', botToken: 'tok' }
+  const png = new Uint8Array(40); png.set([0x89, 0x50, 0x4e, 0x47])
+  const now = Date.parse('2026-12-11T10:00:00Z')
+  const calls: string[] = []
+  const mk = (o: { profile?: any; sends?: any[]; tgOk?: boolean }) => async (u: string, init?: any) => {
+    calls.push((init?.method ?? 'GET') + ' ' + u)
+    const json = u.endsWith('/auth/v1/user') ? { id: '11111111-1111-4111-8111-111111111111' }
+      : u.includes('/profiles?id=eq.') && !init?.method ? [o.profile]
+      : u.includes('/tg_sends?') ? o.sends ?? []
+      : u.includes('/sendPhoto') ? (o.tgOk === false ? { ok: false, description: 'Forbidden: bot is not a member of the channel chat' } : { ok: true })
+      : null
+    return { ok: true, status: 200, json: async () => json }
+  }
+  const form = (chat: string) => ({ chat })
+  const input = { method: 'POST', authorization: 'Bearer t', apikey: 'pub', photo: png, caption: 'hi' }
+  const active = { status: 'active', expires_at: null, tg_chat: '-1001', tg_ok: true }
+  assert.equal((await tgSend(input, env, mk({ profile: active }) as any, form, () => now)).status, 200)
+  assert.ok(calls.some((c) => c.includes('/sendPhoto')))
+  assert.equal((await tgSend(input, env, mk({ profile: { ...active, tg_chat: null } }) as any, form, () => now)).body.error, 'no_channel')
+  assert.equal((await tgSend(input, env, mk({ profile: { ...active, status: 'suspended' } }) as any, form, () => now)).body.error, 'not_active')
+  assert.equal((await tgSend({ ...input, photo: new Uint8Array(40) }, env, mk({ profile: active }) as any, form, () => now)).body.error, 'bad_picture')
+  assert.equal((await tgSend(input, env, mk({ profile: active, sends: [{ sent_at: new Date(now - 10_000).toISOString() }] }) as any, form, () => now)).body.error, 'too_soon')
+  assert.equal((await tgSend(input, env, mk({ profile: active, sends: Array(30).fill({ sent_at: new Date(now - 3_600_000).toISOString() }) }) as any, form, () => now)).body.error, 'daily_limit')
+  assert.equal((await tgSend(input, env, mk({ profile: active, tgOk: false }) as any, form, () => now)).body.error, 'bot_cannot_post')
+  assert.equal((await tgSend(input, { ...env, botToken: '' }, mk({ profile: active }) as any, form, () => now)).body.error, 'bot_not_configured')
+  assert.equal((await tgSend({ ...input, authorization: '' }, env, mk({ profile: active }) as any, form, () => now)).status, 401)
+  assert.ok(isPng(png))
 })

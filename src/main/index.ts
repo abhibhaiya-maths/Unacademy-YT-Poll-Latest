@@ -1,5 +1,5 @@
-import { app, BrowserWindow, ipcMain, dialog, nativeImage, screen, shell, clipboard, safeStorage } from 'electron'
-import { validToken, validChatId, chatFromLink, getMe, findChats, sendPhoto, caption as tgCaption, pngBytes } from '../core/telegram.ts'
+import { app, BrowserWindow, ipcMain, dialog, nativeImage, screen, shell, clipboard } from 'electron'
+import { buildCard, caption as tgCaption, pngBytes } from '../core/dailyCard.ts'
 import { cohortLabel } from '../core/cohorts.ts'
 import { join } from 'path'
 import { randomUUID } from 'node:crypto'
@@ -35,6 +35,10 @@ const LOGIN_SIZE = { w: COMPACT_WIDTH, h: 432 }
 const SUB_SIZE = { w: COMPACT_WIDTH, h: 610 }
 let fitView: FitView | null = null
 let manualFit = false // manual resize wins until a different screen is opened
+let teacherSized = false // once the teacher drags the resizer, their width AND height stay on every screen (double-tap the grip = auto size again)
+let sizeEpoch = 0
+const MIN_WIN_W = 180 // smallest window the teacher may drag to; below ~250 the content scrolls instead of squeezing
+const MIN_WIN_H = 140
 let fitWidth: number | null = null
 let updateInfo: UpdateInfo = { state: 'none' }
 let updater: ReturnType<typeof initUpdater> | null = null
@@ -260,6 +264,8 @@ function snapshot() {
     health: chatHealth(),
     update: updateInfo,
     brand,
+    sizeEpoch,
+    teacherSized,
     version: app.getVersion()
   }
   const who = cloud.current()
@@ -271,9 +277,9 @@ function fitWindow() {
   if (!win || win.isDestroyed()) return
   const want = unlocked() ? 'app' : 'login'
   if (want === sizedFor) return
-  fitView = null; manualFit = false; fitWidth = null
+  fitView = null; manualFit = false; fitWidth = null; teacherSized = false
   sizedFor = want
-  win.setMinimumSize(MIN_PANEL_WIDTH, MIN_PANEL_HEIGHT)
+  win.setMinimumSize(MIN_WIN_W, MIN_WIN_H)
   if (win.isMaximized()) win.unmaximize()
   const b = win.getBounds()
   const wa = screen.getDisplayMatching(b).workArea
@@ -319,8 +325,8 @@ function createWindow() {
   const start = bottomRight(wa, { width: LOGIN_SIZE.w, height: LOGIN_SIZE.h })
   win = new BrowserWindow({
     ...start,
-    minWidth: MIN_PANEL_WIDTH,
-    minHeight: MIN_PANEL_HEIGHT,
+    minWidth: MIN_WIN_W,
+    minHeight: MIN_WIN_H,
     frame: false,
     alwaysOnTop: true,
     backgroundColor: '#070b14',
@@ -332,7 +338,7 @@ function createWindow() {
   sizedFor = 'login'
   win.on('maximize', push)
   win.on('unmaximize', () => { fitView = null; manualFit = false; fitWidth = null; push() })
-  win.on('will-resize', () => { manualFit = true })
+  win.on('will-resize', () => { manualFit = true; teacherSized = true })
   // Ctrl + / Ctrl - / Ctrl 0 : make everything bigger or smaller
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown' || !(input.control || input.meta)) return
@@ -612,95 +618,65 @@ app.whenReady().then(() => {
     push()
     return true
   })
-  // ---- Telegram report card (the teacher's own bot; token kept encrypted on this computer only) ----
-  type TgCfg = { token: string; bot: string; chatId: string; chatTitle: string; auto: boolean }
-  const tgFile = () => join(app.getPath('userData'), `telegram-${activeUser}.json`)
-  const tgFetch = (url: string, init?: any) => fetch(url, { ...init, signal: AbortSignal.timeout(20000) }) as any
-  let tgSentFor = '' // this class's report already went out (auto-send never sends it twice)
-  const tgClassKey = () => `${activeUser}|${hof.activeGroup}|${lastVideoId}|${session.pollCount()}`
-  const tgLoad = (): TgCfg | null => {
-    if (!activeUser) return null
-    try {
-      const d = JSON.parse(readFileSync(tgFile(), 'utf8'))
-      const token = d.enc && safeStorage.isEncryptionAvailable() ? safeStorage.decryptString(Buffer.from(String(d.token), 'base64')) : String(d.token ?? '')
-      return { token: validToken(token) ? token : '', bot: String(d.bot ?? '').slice(0, 64), chatId: validChatId(d.chatId) ? d.chatId : '', chatTitle: String(d.chatTitle ?? '').slice(0, 60), auto: d.auto !== false }
-    } catch {
-      return null
-    }
-  }
-  const tgSave = (c: TgCfg) => {
-    const enc = safeStorage.isEncryptionAvailable()
-    mkdirSync(app.getPath('userData'), { recursive: true })
-    writeFileSync(tgFile(), JSON.stringify({ enc, token: enc ? safeStorage.encryptString(c.token).toString('base64') : c.token, bot: c.bot, chatId: c.chatId, chatTitle: c.chatTitle, auto: c.auto }), 'utf8')
-  }
+  // ---- Telegram Daily Leaderboard card: ONE central bot, each teacher's own channel (set by the owner in the admin panel).
+  // The app never has the bot token and never chooses where it goes: the "telegram-send" server function does.
   const tgOk = (e: Electron.IpcMainInvokeEvent) => unlocked() && !!activeUser && e.sender === win?.webContents
-  const tgPublic = (c: TgCfg | null) => ({ hasToken: !!c?.token, bot: c?.bot ?? '', chatId: c?.chatId ?? '', chatTitle: c?.chatTitle ?? '', auto: c?.auto ?? true, ready: !!(c?.token && c?.chatId), sent: tgSentFor === tgClassKey(), polls: session.pollCount() })
-  ipcMain.handle('tg:get', (e) => (tgOk(e) ? tgPublic(tgLoad()) : null))
-  ipcMain.handle('tg:token', async (e, token: unknown) => {
-    if (!tgOk(e)) return { ok: false, error: 'Please Sign In.' }
-    const t = String(token ?? '').trim()
-    if (!validToken(t)) return { ok: false, error: 'That Does Not Look Like A Bot Token (It Looks Like 123456789:AAH…).' }
-    const r = await getMe(t, tgFetch)
-    if (!r.ok) return r
-    const old = tgLoad()
-    try { tgSave({ token: t, bot: r.username, chatId: old?.chatId ?? '', chatTitle: old?.chatTitle ?? '', auto: old?.auto ?? true }) } catch { return { ok: false, error: 'Could Not Save On This Computer.' } }
-    return { ok: true, bot: r.username }
+  let tgSentAt = 0
+  let tgChannel: { title: string; link: string; ok: boolean } | null = null
+  const tgDate = () => {
+    const d = new Date()
+    return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) + ' · ' + d.toLocaleDateString('en-IN', { weekday: 'short' })
+  }
+  ipcMain.handle('tg:get', async (e) => {
+    if (!tgOk(e)) return null
+    const r = await cloud.rpc('my_telegram', {})
+    if (r === 'offline') return { state: 'offline', title: tgChannel?.title ?? '', link: tgChannel?.link ?? '', ok: tgChannel?.ok ?? false, polls: session.pollCount(), sentAt: tgSentAt }
+    if (r === 'signedout' || !r.ok) return { state: r !== 'signedout' && r.status === 404 ? 'not_setup' : 'none', title: '', link: '', ok: false, polls: session.pollCount(), sentAt: tgSentAt }
+    const row = Array.isArray(r.body) ? r.body[0] : null
+    tgChannel = row ? { title: String(row.title ?? '').slice(0, 128), link: String(row.link ?? '').slice(0, 80), ok: !!row.ok } : null
+    return { state: tgChannel ? 'ready' : 'none', title: tgChannel?.title ?? '', link: tgChannel?.link ?? '', ok: tgChannel?.ok ?? false, polls: session.pollCount(), sentAt: tgSentAt }
   })
-  ipcMain.handle('tg:chats', async (e) => {
-    const c = tgOk(e) ? tgLoad() : null
-    if (!c?.token) return { ok: false, error: 'Add The Bot Token First.' }
-    return findChats(c.token, tgFetch)
-  })
-  ipcMain.handle('tg:chat', (e, id: unknown, title: unknown) => {
-    const c = tgOk(e) ? tgLoad() : null
-    const chat = chatFromLink(id) ?? (validChatId(id) ? id : null)
-    if (!c?.token || !chat) return false
-    try { tgSave({ ...c, chatId: chat, chatTitle: String(title ?? '').slice(0, 60) || chat }) } catch { return false }
-    return true
-  })
-  ipcMain.handle('tg:auto', (e, on: unknown) => {
-    const c = tgOk(e) ? tgLoad() : null
-    if (!c) return false
-    try { tgSave({ ...c, auto: !!on }) } catch { return false }
-    return true
-  })
-  ipcMain.handle('tg:forget', (e) => {
-    if (!tgOk(e)) return false
-    try { rmSync(tgFile(), { force: true }) } catch { /* ignore */ }
-    return true
-  })
-  // Everything the page needs to draw the card (only this class's results; no channel IDs)
-  const tgDate = () => new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
-  ipcMain.handle('tg:data', (e) => {
-    if (!tgOk(e) || !hof.activeGroup) return null
+  // Everything the page needs to draw the card (this class only; no channel IDs leave the main process)
+  const cardData = () => {
     const sum = session.summary()
-    return {
-      brand: brand?.name ?? DEFAULT_NAME,
+    const all = session.cardRows(100000)
+    const fast = session.fastestCorrect()
+    return buildCard({
+      teacher: cloud.current()?.displayName || activeUser,
+      link: tgChannel?.link ?? '',
       logo: brand?.logo ?? null,
-      teacher: cloud.current()?.displayName ?? '',
-      group: cohortLabel(hof.activeGroup),
+      group: cohortLabel(hof.activeGroup!),
       date: tgDate(),
-      ...sum,
-      board: session.leaderboard(10).map((r) => ({ rank: r.rank, name: r.name, correct: r.correct, polls: session.pollCount(), secs: r.secs }))
-    }
-  })
-  ipcMain.handle('tg:send', async (e, dataUrl: unknown, kind: unknown) => {
-    const c = tgOk(e) ? tgLoad() : null
-    if (!c?.token || !c.chatId) return { ok: false, error: 'Set Up Telegram First.' }
-    if (!hof.activeGroup || session.pollCount() === 0) return { ok: false, error: 'Reveal At Least One Poll First.' }
-    const key = tgClassKey()
-    if (kind === 'auto' && (!c.auto || tgSentFor === key)) return { ok: true, skipped: true }
+      polls: sum.polls, students: sum.students, accuracy: sum.accuracy,
+      all, prev: hof.previousRanks(), fastest: fast
+    })
+  }
+  ipcMain.handle('tg:data', (e) => (tgOk(e) && hof.activeGroup ? cardData() : null))
+  ipcMain.handle('tg:send', async (e, dataUrl: unknown) => {
+    if (!tgOk(e)) return { ok: false, error: 'not_signed_in' }
+    if (!hof.activeGroup || session.pollCount() === 0) return { ok: false, error: 'no_polls' }
     const png = pngBytes(dataUrl)
-    if (!png) return { ok: false, error: 'Could Not Make The Card.' }
-    const top = session.leaderboard(1)[0]
-    const sum = session.summary()
+    if (!png) return { ok: false, error: 'bad_picture' }
+    const token = await cloud.freshToken()
+    if (token === 'offline') return { ok: false, error: 'offline' }
+    if (token === 'signedout') return { ok: false, error: 'not_signed_in' }
+    const d = cardData()
     const form = new FormData()
-    form.append('chat_id', c.chatId)
-    form.append('caption', tgCaption({ brand: brand?.name ?? DEFAULT_NAME, group: cohortLabel(hof.activeGroup), date: tgDate(), polls: sum.polls, students: sum.students, champion: top?.name ?? null }))
-    form.append('photo', new Blob([png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength) as ArrayBuffer], { type: 'image/png' }), 'class-report.png')
-    const r = await sendPhoto(c.token, form, tgFetch)
-    if (r.ok) tgSentFor = key
-    return r
+    form.append('caption', tgCaption({ teacher: d.teacher, group: d.group, date: d.date, polls: d.polls, students: d.students, champion: d.rows[0]?.name ?? null }))
+    form.append('photo', new Blob([png.buffer.slice(png.byteOffset, png.byteOffset + png.byteLength) as ArrayBuffer], { type: 'image/png' }), 'daily-leaderboard.png')
+    try {
+      const r = await fetch(SUPABASE_URL + '/functions/v1/telegram-send', {
+        method: 'POST',
+        headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + token },
+        body: form,
+        signal: AbortSignal.timeout(30000)
+      })
+      const b: any = await r.json().catch(() => null)
+      if (r.ok && b?.ok) { tgSentAt = Date.now(); return { ok: true } }
+      return { ok: false, error: String(b?.error ?? (r.status === 404 ? 'not_setup' : 'telegram_failed')), wait: Number(b?.wait) || 0 }
+    } catch {
+      return { ok: false, error: 'offline' }
+    }
   })
   ipcMain.handle('hof:hideGroup', (_e, id: string) => {
     if (!unlocked()) return false
@@ -740,9 +716,9 @@ app.whenReady().then(() => {
       // A manually chosen width survives navigation; only height is re-fitted.
       if (manualFit && fitView !== null) fitWidth = b.width
       fitView = view; manualFit = false
-      win.setMinimumSize(MIN_PANEL_WIDTH, view === 'history' ? MIN_HISTORY_HEIGHT : MIN_PANEL_HEIGHT)
+      win.setMinimumSize(MIN_WIN_W, MIN_WIN_H)
     }
-    if (manualFit) return
+    if (manualFit || teacherSized) return // the teacher's own size wins
     const size = fitSize(wa, view, height, win.webContents.getZoomFactor(), fitWidth ?? Math.round(COMPACT_WIDTH * win.webContents.getZoomFactor())) // one steady width (300) on every screen; long names shorten with …
     const next = resizeAtAnchor(wa, b, size)
     // Keep the panel steady on screen (and in OBS): inside one screen it may grow, but it only shrinks
@@ -756,13 +732,20 @@ app.whenReady().then(() => {
     const b = win.getBounds()
     resizing = { cx: sx, cy: sy, w: b.width, h: b.height, x: b.x, y: b.y }
     manualFit = true
+    teacherSized = true
   })
   ipcMain.on('win:resizeMove', (e, sx: number, sy: number) => {
     if (!win || e.sender !== win.webContents || !resizing || !Number.isFinite(sx) || !Number.isFinite(sy)) return
     const wa = screen.getDisplayMatching(win.getBounds()).workArea
-    const w = Math.min(Math.max(resizing.w + sx - resizing.cx, MIN_PANEL_WIDTH), wa.width)
-    const h = Math.min(Math.max(resizing.h + sy - resizing.cy, fitView === 'history' ? MIN_HISTORY_HEIGHT : MIN_PANEL_HEIGHT), wa.height)
+    const w = Math.min(Math.max(resizing.w + sx - resizing.cx, MIN_WIN_W), wa.width)
+    const h = Math.min(Math.max(resizing.h + sy - resizing.cy, MIN_WIN_H), wa.height)
     win.setBounds(clampRect(wa, { x: resizing.x, y: resizing.y, width: Math.round(w), height: Math.round(h) }))
+  })
+  // Double-tap the resize grip: back to automatic size (300 wide, height fits each screen)
+  ipcMain.on('win:autoSize', (e) => {
+    if (e.sender !== win?.webContents) return
+    teacherSized = false; manualFit = false; fitWidth = null; fitView = null; sizeEpoch++
+    push()
   })
   ipcMain.on('win:resizeEnd', (e) => {
     if (e.sender !== win?.webContents) return

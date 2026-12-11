@@ -176,3 +176,25 @@ Password kahin dikhta nahi (Supabase bhi nahi dekh sakta). Naya set karo:
 4. Class khatam (app close / Change Class / Sign Out) hote hi card apne aap chala jayega, ek class ka ek hi baar.
    Overall screen par **Send Report Card To Telegram** se kabhi bhi haath se bhej sakte ho.
 - Token sirf usi computer par (Windows ki encryption ke saath) rehta hai; server par kuch nahi jata. Doosre studio PC par ek baar fir se setup karna hoga.
+
+## v1.22.0: Telegram (ek central bot, har teacher ka apna channel) + naya look + free resize
+
+### A. Ek baar ka setup (sirf aap, owner)
+1. **Bot banao:** Telegram me **@BotFather** → `/newbot` → naam (jaise "Unacademy YT Poll Cards") → username (aakhir me `bot`). BotFather jo **token** de, use kahin save karo. **Ye token kisi ko mat bhejna (mujhe bhi nahi).**
+2. **Token Supabase me rakho:** Supabase → **Edge Functions → Secrets** (ya Project Settings → Edge Functions → Secrets) → **Add new secret**: Name `TELEGRAM_BOT_TOKEN`, Value = woh token → Save.
+3. **SQL:** Supabase → SQL Editor → `supabase/007_telegram.sql` ka poora text → **Run**.
+4. **smart-service update:** Edge Functions → `smart-service` → code me `supabase/functions/admin-users/index.ts` ka poora naya text → **Deploy** (Verify JWT OFF hi rahe).
+5. **Naya function:** Edge Functions → **Deploy a new function → Via Editor** → naam bilkul `telegram-send` → code me `supabase/functions/telegram-send/index.ts` ka poora text → Deploy → uski settings me **Verify JWT OFF**.
+6. **Cloudflare:** `admin` folder (index.html, _headers, robots.txt) pehle ki tarah New deployment se upload.
+
+### B. Har teacher ke liye ek baar
+1. Teacher ke Telegram **channel** me apne bot ko **Admin** banao (Administrators → Add Admin → bot ka username → sirf **Post Messages** ON). **Group** ho to bot ko normal member ki tarah add karna bhi kaafi hai.
+2. Admin panel → **Teachers** → teacher par click → neeche **Telegram** box → **Set Telegram** → `t.me/channelname` paste → **Save**. Panel turant check karta hai: ✓ Bot Can Post / ⚠ Bot is not admin there.
+3. Bas. Teacher ke app me 🏆 → **Telegram Card** → **Send To Telegram** (sirf haath se; apne aap kabhi nahi jata). 3–5 second me channel me card.
+- Limit: ek teacher 45 second me ek card, din me 30 card.
+- Private invite link (t.me/+…) nahi chalta: public link, @username ya numeric chat id do.
+
+### C. Resize
+- Neeche ke grip se window ko 180×140 tak chhota ya kitna bhi bada kar sakte ho; aapka size har screen par wahi rehta hai.
+- ~250 px se patla karne par cheezein dabti nahi, scroll ho jaati hain.
+- Grip par **double-tap** = wapas automatic size.

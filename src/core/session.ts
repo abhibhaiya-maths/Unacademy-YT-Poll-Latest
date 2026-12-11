@@ -119,4 +119,39 @@ export class Session {
     }
     return { polls: polls.length, students: people.size, answers, accuracy: answers ? Math.round((right * 100) / answers) : 0, fastest, streak: this.bestStreak() }
   }
+
+  /** Top rows for the daily card: score, answered, average time of correct answers, longest run of correct answers. */
+  cardRows(limit = 10) {
+    const polls = this.ordered()
+    const m = new Map<string, { key: string; name: string; correct: number; answered: number; secs: number; best: number; run: number }>()
+    for (const p of polls) {
+      const seen = new Set<string>()
+      for (const r of p.results) {
+        const row = m.get(r.key) ?? { key: r.key, name: r.name, correct: 0, answered: 0, secs: 0, best: 0, run: 0 }
+        row.name = r.name
+        row.answered++
+        seen.add(r.key)
+        if (r.option === p.correct) {
+          row.correct++
+          row.secs += r.secs
+          row.run++
+          row.best = Math.max(row.best, row.run)
+        } else row.run = 0
+        m.set(r.key, row)
+      }
+      for (const row of m.values()) if (!seen.has(row.key)) row.run = 0
+    }
+    return [...m.values()]
+      .filter((r) => r.correct > 0)
+      .sort((a, b) => b.correct - a.correct || a.secs - b.secs || a.name.localeCompare(b.name))
+      .slice(0, limit)
+      .map((r, i) => ({ rank: i + 1, key: r.key, name: r.name, correct: r.correct, answered: r.answered, acc: Math.round((r.correct * 100) / Math.max(1, r.answered)), avg: Math.round((r.secs / r.correct) * 10) / 10, best: r.best }))
+  }
+
+  /** Fastest correct answer of the whole class (who + seconds). */
+  fastestCorrect(): { key: string; name: string; secs: number } | null {
+    let best: { key: string; name: string; secs: number } | null = null
+    for (const p of this.polls.values()) for (const r of p.results) if (r.option === p.correct && (!best || r.secs < best.secs)) best = { key: r.key, name: r.name, secs: Math.round(r.secs * 10) / 10 }
+    return best
+  }
 }

@@ -1157,3 +1157,138 @@ html.bubble .bubble{cursor:grab;}html.bubble .bubble:active{cursor:grabbing;}htm
 .app.compact-auto .panel.overall .obody { max-height: 330px; }
 .an-metric:nth-child(6) { margin-top: 20px; }
 .an-select { text-align: center; }
+
+/* ================= v1.22.0: free resize — adapt down to 250 px, then scroll (crop) ================= */
+#root { overflow: auto; }
+.app:not(.lock) { min-width: 250px; }
+.grip.manual { opacity: 1; color: #fde68a; }
+
+/* ===================================================================================
+   v1.22.0 · "Mission Control" look — same design language on every screen
+   aurora light + dot texture + grid floor · glass panels · cyan→violet→pink accents
+   During a running poll the background calms down so names, timer and options stay crisp.
+   =================================================================================== */
+:root { --g1: #22d3ee; --g2: #818cf8; --g3: #e879f9; --glass: linear-gradient(160deg, #13234acc, #0a1430d9); --gline: #2b4675; }
+html:not(.bubble) body {
+  background:
+    radial-gradient(60% 38% at 0% 8%, #0891b247, transparent 70%),
+    radial-gradient(58% 36% at 100% 0%, #7c3aed40, transparent 70%),
+    radial-gradient(50% 30% at 100% 100%, #db277726, transparent 70%),
+    linear-gradient(180deg, #071029, #050915 70%);
+}
+html:not(.bubble) body::before { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background-image: radial-gradient(#ffffff1f 1px, transparent 1.2px); background-size: 18px 18px;
+  -webkit-mask-image: linear-gradient(#000, transparent 45%); mask-image: linear-gradient(#000, transparent 45%); }
+html:not(.bubble) body::after { content: ''; position: fixed; left: -50%; right: -50%; bottom: -30px; height: 140px; pointer-events: none; z-index: 0;
+  transform: perspective(220px) rotateX(62deg);
+  background-image: linear-gradient(#22d3ee26 1px, transparent 1px), linear-gradient(90deg, #22d3ee26 1px, transparent 1px); background-size: 26px 26px;
+  -webkit-mask-image: linear-gradient(transparent, #000 75%); mask-image: linear-gradient(transparent, #000 75%); }
+#root { position: relative; z-index: 1; }
+/* calm while a poll runs or results are on screen: no texture, no floor, softer light */
+body:has(.app[data-ph="running"]), body:has(.app[data-ph="closed"]), body:has(.app.rev) { background: radial-gradient(70% 40% at 50% 0%, #0c2346, transparent 70%), linear-gradient(180deg, #071029, #050915); }
+body:has(.app[data-ph="running"])::before, body:has(.app[data-ph="running"])::after,
+body:has(.app[data-ph="closed"])::before, body:has(.app[data-ph="closed"])::after,
+body:has(.app.rev)::before, body:has(.app.rev)::after { display: none; }
+
+/* glass panels */
+.app .card, .app .board, .app .panel.overall, .app .link, .app .class-tile, .app .hof-champ, .app .hof-aw, .app .hof-tool,
+.app .cdialog, .app .ahdialog, .app .tgpanel, .app .analytics-panel, .app .homehead + .cards .card {
+  background: var(--glass); border-color: var(--gline); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+.app .class-tile:hover:not(:disabled), .app .card:hover { border-color: var(--g1); box-shadow: 0 0 0 1px #22d3ee55, 0 0 18px #22d3ee33; }
+/* window buttons: glass squares */
+.title .wbtn, .title .dotbtn { background: #ffffff0d; border-color: #ffffff22; box-shadow: none; backdrop-filter: blur(6px); }
+/* headings: white → cyan → violet */
+.class-picker h1, .homehead, .lk-h, .tghead strong, .an-head h2 { background: linear-gradient(90deg, #fff, #a5f3fc 55%, #c4b5fd); -webkit-background-clip: text; background-clip: text; color: transparent; }
+/* signature gradient for the main "go" actions (semantic Start/End Poll colours stay as they are) */
+.btn.primary, .cp-continue, .hof-go, .tgsendbtn, .lk-go:not(.off) {
+  position: relative; overflow: hidden; color: #04111f !important; border: 0 !important;
+  background: linear-gradient(90deg, var(--g1), var(--g2) 60%, var(--g3)) !important;
+  box-shadow: 0 6px 20px #6366f155, inset 0 1px 0 #fff6 !important;
+}
+.btn.primary::after, .cp-continue::after, .hof-go::after, .tgsendbtn::after, .lk-go:not(.off)::after {
+  content: ''; position: absolute; top: 0; bottom: 0; width: 46px; left: -60px; transform: skewX(-20deg);
+  background: linear-gradient(90deg, transparent, #ffffff70, transparent); animation: shimmer 3.2s ease-in-out infinite;
+}
+@keyframes shimmer { 0%, 55% { left: -60px; } 100% { left: 110%; } }
+.btn.primary:disabled, .tgsendbtn:disabled { filter: grayscale(.7) brightness(.6); }
+.btn.primary:disabled::after, .tgsendbtn:disabled::after { display: none; }
+@media (prefers-reduced-motion: reduce) { .btn.primary::after, .cp-continue::after, .hof-go::after, .tgsendbtn::after, .lk-go::after { animation: none; display: none; } }
+
+/* ---------------- Sign-in screen ---------------- */
+.lk2 { position: relative; overflow: hidden; padding-bottom: 0 !important; }
+.lk2 > * { position: relative; z-index: 1; }
+.lk2 .lk-bg { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.lk-bg i { position: absolute; display: block; }
+.lk-bg .a1, .lk-bg .a2, .lk-bg .a3 { border-radius: 50%; filter: blur(38px); opacity: .7; }
+.lk-bg .a1 { width: 220px; height: 220px; left: -70px; top: 40px; background: #06b6d4; animation: drift1 14s ease-in-out infinite alternate; }
+.lk-bg .a2 { width: 240px; height: 240px; right: -110px; top: -60px; background: #7c3aed; animation: drift2 17s ease-in-out infinite alternate; }
+.lk-bg .a3 { width: 200px; height: 120px; right: -40px; bottom: -50px; background: #db2777; opacity: .4; animation: drift1 19s ease-in-out infinite alternate-reverse; }
+@keyframes drift1 { to { transform: translate(30px, 24px) scale(1.12); } }
+@keyframes drift2 { to { transform: translate(-26px, 30px) scale(.92); } }
+.lk-bg .dots { inset: 0; background-image: radial-gradient(#ffffff22 1px, transparent 1.2px); background-size: 18px 18px; -webkit-mask-image: linear-gradient(#000, transparent 60%); mask-image: linear-gradient(#000, transparent 60%); }
+.lk-bg .floor { left: -50%; right: -50%; bottom: -40px; height: 170px; transform: perspective(220px) rotateX(62deg);
+  background-image: linear-gradient(#22d3ee33 1px, transparent 1px), linear-gradient(90deg, #22d3ee33 1px, transparent 1px); background-size: 26px 26px;
+  -webkit-mask-image: linear-gradient(transparent, #000 70%); mask-image: linear-gradient(transparent, #000 70%); animation: floor 6s linear infinite; }
+@keyframes floor { to { background-position: 0 26px, 0 0; } }
+html:has(.lk2) body::before, html:has(.lk2) body::after { display: none; }
+.lk2 .lockbody { gap: 7px; padding: 0 16px 44px; justify-content: safe center; }
+.lk-orb { position: relative; width: 70px; height: 70px; display: grid; place-items: center; flex: none; }
+.lk-orb img { width: 42px; height: 42px; border-radius: 12px; box-shadow: 0 0 22px #22d3ee88; position: relative; z-index: 2; }
+.lk-orb .r1 { position: absolute; inset: 0; border-radius: 50%; border: 2px dashed #67e8f988; animation: spin 18s linear infinite; }
+.lk-orb .r2 { position: absolute; inset: 7px; border-radius: 50%; border: 1.5px solid #a78bfa66; border-top-color: #f0abfc; border-right-color: transparent; animation: spin 5s linear infinite reverse; }
+.lk-orb .sat { position: absolute; inset: 0; animation: spin 7s linear infinite; }
+.lk-orb .sat::before { content: ''; position: absolute; width: 8px; height: 8px; border-radius: 50%; background: #facc15; box-shadow: 0 0 10px #facc15; top: 2px; left: 50%; margin-left: -4px; }
+.lk-h { margin: 0; font-size: 23px; font-weight: 900; letter-spacing: -.3px; line-height: 1.15; }
+.lk-sub { font-size: 11.5px; color: #9fb6d8; margin-top: -4px; }
+.lk-form { width: 100%; display: flex; flex-direction: column; gap: 9px; margin-top: 4px; }
+.lk-f { position: relative; height: 46px; border-radius: 13px; background: #0b1630b8; border: 1px solid #2a4370; backdrop-filter: blur(8px);
+  display: flex; align-items: center; gap: 9px; padding: 0 8px 0 12px; cursor: text; transition: border-color .15s, box-shadow .15s; }
+.lk-f:focus-within { border-color: #22d3ee; box-shadow: 0 0 0 3px #22d3ee22, 0 0 18px #22d3ee44; }
+.lk-f > svg { flex: none; color: #67e8f9; }
+.lk-l { position: absolute; left: 38px; top: 6px; font-size: 9px; letter-spacing: .09em; font-weight: 800; color: #7dd3fc99; pointer-events: none; }
+.lk-f input { flex: 1; min-width: 0; height: 100%; padding: 13px 0 0; border: 0; outline: 0; background: transparent; color: #fff; font: inherit; font-size: 14px; font-weight: 600; user-select: text; }
+.lk-f input::placeholder { color: #6b7fa3; font-weight: 500; }
+.lk-f .eye { position: static; flex: none; width: 34px; height: 34px; border: 0; background: none; color: #93a8cf; display: grid; place-items: center; cursor: pointer; }
+.lk2 .lockmsg { min-height: 0; margin: -2px 0; }
+.lk-go { position: relative; overflow: hidden; width: 100%; height: 46px; border-radius: 13px; border: 0; cursor: pointer; font: inherit; font-size: 15px; font-weight: 900; letter-spacing: .2px; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 2px; }
+.lk-go.off { background: #0b1630; color: #7f95bb; border: 1px solid #2a4370; cursor: default; }
+.lk-go.off::before { content: ''; position: absolute; inset: -1px; border-radius: 13px; padding: 1px; pointer-events: none;
+  background: linear-gradient(90deg, #22d3ee66, #818cf866, #e879f966); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; }
+.lk-go:not(.off):active { transform: translateY(1px); }
+.lk-spin { width: 15px; height: 15px; border-radius: 50%; border: 2.5px solid #04111f55; border-top-color: #04111f; animation: spin .8s linear infinite; }
+.lk-links { width: 100%; display: flex; justify-content: space-between; }
+.lk2 .lk-links .linkbtn { padding: 4px 2px; font-size: 12px; font-weight: 700; color: #7dd3fc; }
+.lk2 .lk-links .linkbtn.alt { color: #f0abfc; }
+.lk-foot { position: absolute !important; left: 0; right: 0; bottom: 0; height: 34px; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 12px; background: linear-gradient(transparent, #03060fcc); font-size: 10.5px; color: #8aa0c4; }
+.lk-foot .sec { font-weight: 700; white-space: nowrap; }
+.lk-foot .verline { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 10.5px; }
+.lk-foot .verline .linkbtn { padding: 2px 4px; font-size: 10.5px; text-decoration: none; color: #c4b5fd; }
+.lk-foot .vmsg { font-size: 10.5px; }
+/* the other sign-in pages (Change Password / Get Access) share the same background and glass fields */
+.lk2 .pwin { background: #0b1630b8; border-color: #2a4370; backdrop-filter: blur(8px); }
+.lk2 .pwin:focus { border-color: #22d3ee; box-shadow: 0 0 0 3px #22d3ee22; }
+.lk2 .lockgo { background: linear-gradient(90deg, var(--g1), var(--g2) 60%, var(--g3)); color: #04111f; border: 0; }
+.lk2 .lockh { background: linear-gradient(90deg, #fff, #a5f3fc 55%, #c4b5fd); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lk2 .subbox { background: var(--glass); border-color: var(--gline); }
+
+/* Telegram panel v1.22 */
+.tgwhere { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: #0b1630b8; border: 1px solid var(--gline); font-size: 12px; }
+.tgwhere > div { display: flex; flex-direction: column; min-width: 0; }
+.tgwhere b { font-size: 14px; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tgwhere small { color: #9fb6d8; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tgdot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #64748b; }
+.tgwhere.ok .tgdot { background: #22c55e; box-shadow: 0 0 0 3px #22c55e33, 0 0 8px #22c55e; }
+.tgwhere.warn .tgdot { background: #f59e0b; box-shadow: 0 0 0 3px #f59e0b33; }
+.tgwhere.none .tgdot { background: #ef4444; box-shadow: 0 0 0 3px #ef444433; }
+.tgempty { padding: 22px 10px; text-align: center; color: var(--mut); font-size: 12px; border: 1px dashed var(--gline); border-radius: 12px; }
+.tgsendbtn { width: 100%; height: 46px; font-size: 15px; font-weight: 900; display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 13px; }
+.tgspin { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent; animation: spin .8s linear infinite; }
+.tgbig { position: fixed; inset: 0; z-index: 80; border: 0; padding: 8px; background: #000d; display: grid; place-items: center; cursor: zoom-out; }
+.tgbig img { max-width: 100%; max-height: 100%; border-radius: 10px; }
+.tgnote { text-align: center; }
+/* shimmer hosts must contain their light streak */
+.app.compact-auto .hof-go, .app .btn.primary, .app .cp-continue, .app .tgsendbtn { position: relative; }
+.app:not(.compact-auto) .hof-go { position: sticky; }
+.lk-foot .verline span:first-child { white-space: nowrap; }
+.app .class-tiles { max-height: calc(4 * 60px + 3 * 8px + 6px); }

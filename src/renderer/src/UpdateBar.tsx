@@ -21,17 +21,17 @@ const MSG: Record<string, string> = {
 }
 
 /** Small line at the bottom: current version + a "Check For Updates" button. */
-export function VersionLine({ version, u }: { version?: string; u?: UpdateInfo }) {
+export function VersionLine({ version, u, compact }: { version?: string; u?: UpdateInfo; compact?: boolean }) {
   const st = u?.state ?? 'none'
   const busy = st === 'checking' || st === 'downloading' || st === 'ready'
   const text = st === 'downloading' ? `Downloading Update${u?.pct ? ' · ' + u.pct + '%' : '…'}` : st === 'ready' ? 'Update Ready — Tap Restart & Update' : MSG[st]
   return (
     <div className="verline">
-      <span>{version ? 'Version ' + version : ''}</span>
+      <span>{version ? (compact ? 'v' : 'Version ') + version : ''}</span>
       {text ? (
         <span className={'vmsg ' + st}>{text}</span>
       ) : (
-        <button className="linkbtn vchk" disabled={busy} onClick={() => window.api.updateCheck()}>Check For Updates</button>
+        <button className="linkbtn vchk" disabled={busy} onClick={() => window.api.updateCheck()}>{compact ? 'Check Update' : 'Check For Updates'}</button>
       )}
     </div>
   )

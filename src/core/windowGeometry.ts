@@ -6,6 +6,8 @@ export const MIN_PANEL_HEIGHT = 200
 export const MIN_HISTORY_HEIGHT = 150
 export const COMPACT_WIDTH = 300
 export const MIN_PANEL_WIDTH = 280
+/** A width the teacher chose by hand is kept down to this (the content scrolls below ~250). */
+export const MIN_FIT_WIDTH = 180
 // Compact default; leaderboard width is based on measured text, not the tab name.
 export const FIT_WIDTH = { picker: COMPACT_WIDTH, hof: COMPACT_WIDTH, home: COMPACT_WIDTH, ready: COMPACT_WIDTH, running: COMPACT_WIDTH, closed: COMPACT_WIDTH, revealed: COMPACT_WIDTH, overall: COMPACT_WIDTH, analytics: COMPACT_WIDTH, history: COMPACT_WIDTH, close: COMPACT_WIDTH } as const
 export type FitView = keyof typeof FIT_WIDTH
@@ -28,7 +30,7 @@ export function fitSize(area: Rect, view: FitView, contentHeight: number, zoom =
   const maxH = Math.max(1, area.height - EDGE_GAP * 2)
   const minimum = view === 'history' ? MIN_HISTORY_HEIGHT : MIN_PANEL_HEIGHT
   const compactCap = Math.min(maxH, Math.max(minimum, Math.min(660, Math.floor(area.height * .78))))
-  return { width: clamp(Math.round(width), Math.min(MIN_PANEL_WIDTH, maxW), maxW), height: clamp(Math.ceil(contentHeight * zoom), Math.min(minimum, compactCap), compactCap) }
+  return { width: clamp(Math.round(width), Math.min(MIN_FIT_WIDTH, maxW), maxW), height: clamp(Math.ceil(contentHeight * zoom), Math.min(minimum, compactCap), compactCap) }
 }
 export function resizeAtAnchor(area: Rect, current: Rect, size: Size): Rect {
   const width = clamp(Math.round(size.width), 1, area.width)

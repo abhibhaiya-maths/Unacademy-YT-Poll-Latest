@@ -11,12 +11,14 @@ import ClassPicker from './ClassPicker'
 import Analytics from './Analytics'
 import ParticipantGlobe, { type Participant } from './ParticipantGlobe'
 import AnswerHistory, { RespondentLookup, type History } from './AnswerHistory'
-import TelegramPanel, { autoReport } from './Telegram'
+import TelegramPanel from './Telegram'
 import { fadeRef } from './scrollFade'
 
 type Mode = 'single' | 'multi' | 'tf' | 'int'
 type Bar = { key: string; label: string; count: number; pct: number; right: boolean }
 type S = {
+  sizeEpoch?: number
+  teacherSized?: boolean
   status: { state: string; message?: string; reason?: string }
   health?: 'ok' | 'unreadable' | 'quiet'
   locked?: boolean
@@ -107,20 +109,9 @@ export default function App() {
   const [lookup,setLookup] = useState(false)
   const [tgOpen, setTgOpen] = useState(false)
   const [switchAsk, setSwitchAsk] = useState(false)
-  const [ending, setEnding] = useState('') // 'Sending Report…' while the class-end card goes out
-  const closing = useRef(false)
-  /** Class is over: send the Telegram card (if switched on), then do the action. */
-  const endClassThen = async (label: string, then: () => void) => {
-    setEnding(label)
-    await autoReport()
-    setEnding('')
-    then()
-  }
-  const closeApp = () => {
-    if (closing.current) return
-    closing.current = true
-    void endClassThen('Sending Class Report…', () => window.api.close())
-  }
+  const ending = '' // (no automatic sending: the teacher taps Send in the Telegram panel)
+  const closeApp = () => window.api.close()
+  const endClassThen = (_label: string, then: () => void) => then()
   const historyRequest = useRef(0)
   useEffect(() => { historyRequest.current++; setAnswerHistory(null); setLookup(false) }, [s?.phase,s?.pollNo,s?.locked,s?.hof?.activeGroup])
   const openHistory = async (key: string) => {
@@ -300,7 +291,7 @@ export default function App() {
     window.addEventListener('resize', measure)
     measure()
     return () => { observer.disconnect(); mutations.disconnect(); window.removeEventListener('resize', measure); cancelAnimationFrame(frame) }
-  }, [fitPage, s?.locked, s?.maximized])
+  }, [fitPage, s?.locked, s?.maximized, s?.sizeEpoch])
 
   if (!s) return null
   if (s.locked) return <Lock wait={s.lockWait ?? 0} busy={!!s.lockBusy} status={s.lockStatus ?? ''} lastUser={s.lockUser ?? ''} update={s.update} version={s.version} brand={s.brand} />
@@ -622,8 +613,9 @@ export default function App() {
       </>)}
       {!s.maximized && (
         <div
-          className="grip"
-          title="Drag To Resize"
+          className={'grip' + (s.teacherSized ? ' manual' : '')}
+          title={s.teacherSized ? 'Drag To Resize · Double-Tap For Auto Size' : 'Drag To Resize'}
+          onDoubleClick={() => window.api.autoSize()}
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId)
             gripOn.current = true

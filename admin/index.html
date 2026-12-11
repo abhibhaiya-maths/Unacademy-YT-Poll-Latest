@@ -640,6 +640,7 @@ async function openTeacher(username) {
       brandsOn ? btn('🎨 Set Brand' + (x.brand_name ? ' · ' + x.brand_name : ''), () => setBrand(x), 'pri') : null,
       x.in_use ? btn('Force Sign-out', () => act('Force sign-out', () => rpc('admin_clear_session', { p_username: username }), username + ' freed. The other device locks at its next check.')) : btn('Copy Login ID', () => { navigator.clipboard?.writeText(username); toast('Copied ' + username, 'ok') }),
       btn('Delete', () => del(username), 'dng')),
+    owner ? null : tgCard(x),
     h('div', { class: 'ch', style: 'margin-top:8px' }, h('h3', {}, 'History'), h('span', { class: 'hud' }, 'audit log')), hist)
   $('drawer').classList.add('show'); $('scrim').classList.add('show')
   if (!audit) await loadAudit()
@@ -813,6 +814,45 @@ function editBrand(b) {
 function delBrand(b) {
   dialog(h('b', { class: 'err' }, 'Delete brand “' + b.name + '”?'), h('div', { class: 'mut' }, 'Teachers using it go back to the default look. Their accounts are not touched.'),
     h('div', { class: 'row-acts' }, h('button', { class: 'btn dng', onclick: () => { closeDlg(); guard('Delete failed', async () => { await fn({ action: 'brand_delete', id: b.id }); toast('Brand deleted.', 'ok'); await loadAll(); await loadBrands() }) } }, 'Delete Brand'), h('button', { class: 'btn', onclick: closeDlg }, 'Cancel')))
+}
+/* ---------- Telegram (central bot posts the Daily Leaderboard card to the teacher's own channel / group) ---------- */
+const TG_ERR = { bad_link: 'That is not a public Telegram link. Use t.me/name, @name or the numeric chat id (private invite links t.me/+… do not work).', chat_not_found: 'Telegram cannot find that channel / group. Add the bot to it first, then try again.', bot_not_configured: 'The bot token is not added in Supabase yet (Edge Functions → Secrets → TELEGRAM_BOT_TOKEN).', bot_token_invalid: 'The TELEGRAM_BOT_TOKEN secret in Supabase is wrong. Copy it again from @BotFather.', unknown_action: 'Deploy the new admin function (v1.22.0) first.', save_failed: 'Could not save. Run supabase/007_telegram.sql in Supabase first.' }
+const tgWhy = (e) => TG_ERR[e] || e
+let tgBot = null
+async function botName() {
+  if (tgBot !== null) return tgBot
+  try { const r = await fn({ action: 'tg_bot' }); tgBot = r.configured ? r.bot : '' } catch { tgBot = '' }
+  return tgBot
+}
+function tgCard(x) {
+  const has = !!x.tg_link
+  const st = !has ? pill('none', 'Not set') : x.tg_ok ? pill('on', '✓ Bot can post') : pill('soon', '⚠ Bot is not admin there')
+  return h('div', { class: 'card', style: 'padding:14px;margin-top:10px' },
+    h('div', { class: 'ch', style: 'margin-bottom:8px' }, h('span', { class: 'hud' }, 'Telegram · daily leaderboard card'), st),
+    has ? h('div', { style: 'margin-bottom:10px' }, h('b', { style: 'display:block' }, x.tg_title || x.tg_link), h('small', { class: 'mut' }, x.tg_link + (x.tg_checked_at ? ' · checked ' + fmtDate(x.tg_checked_at) : ''))) : h('div', { class: 'mut', style: 'margin-bottom:10px' }, 'No channel / group yet. The teacher sees “Ask your admin” in the app.'),
+    h('div', { class: 'row-acts', style: 'justify-content:flex-start' },
+      h('button', { class: 'btn pri', onclick: () => setTelegram(x) }, has ? 'Change' : 'Set Telegram'),
+      has ? h('button', { class: 'btn', onclick: () => after('Check Telegram', async () => { const r = await fn({ action: 'tg_set', username: x.username, link: x.tg_link }).catch((e) => { throw new Error(tgWhy(e.message)) }); if (!r.can_post) toast('Saved, but the bot cannot post yet: make it an admin (Post Messages).', 'bad') }, 'Checked ' + x.username + '.') }, 'Check Again') : null,
+      has ? h('button', { class: 'btn dng', onclick: () => after('Remove Telegram', () => fn({ action: 'tg_clear', username: x.username }), 'Telegram removed for ' + x.username + '.') }, 'Remove') : null))
+}
+async function setTelegram(x) {
+  const bot = await botName()
+  const inp = h('input', { placeholder: 't.me/channelname  or  @channelname', value: x.tg_link || '', autocomplete: 'off', spellcheck: 'false' })
+  const note = h('div', { class: 'mut' })
+  const steps = h('div', { class: 'note' }, bot
+    ? h('span', {}, '1) In Telegram, open the channel / group → Administrators → Add Admin → ', h('b', {}, '@' + bot), ' → keep only “Post Messages” ON.  2) Paste its link here and Save.  A group also works with the bot as a normal member.')
+    : 'The central bot is not set up yet. Add TELEGRAM_BOT_TOKEN in Supabase → Edge Functions → Secrets (see the owner guide), then come back.')
+  const save = h('button', { class: 'btn pri', onclick: async () => {
+    save.disabled = true; note.textContent = 'Checking with Telegram…'
+    try {
+      const r = await fn({ action: 'tg_set', username: x.username, link: inp.value })
+      closeDlg()
+      toast(r.can_post ? '✓ ' + (r.title || 'Telegram') + ' saved. The bot can post there.' : 'Saved “' + (r.title || 'Telegram') + '”, but the bot cannot post yet: make it an admin with Post Messages, then tap Check Again.', r.can_post ? 'ok' : 'bad')
+      await loadAll(); openTeacher(x.username)
+    } catch (e) { note.textContent = tgWhy(e.message); save.disabled = false }
+  } }, 'Save')
+  dialog(h('b', {}, 'Telegram for ' + nameOf(x)), steps, inp, note, h('div', { class: 'row-acts' }, save, h('button', { class: 'btn', onclick: closeDlg }, 'Cancel')))
+  setTimeout(() => inp.focus(), 30)
 }
 async function setBrand(x) {
   if (!brands.length) await loadBrands()
