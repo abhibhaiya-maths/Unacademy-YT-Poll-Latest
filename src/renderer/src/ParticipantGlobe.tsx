@@ -8,16 +8,33 @@ export function Portrait({ name, avatar }: { name: string; avatar?: string }) {
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => Array.from(w)[0] ?? '').join('').toUpperCase() || '?'
 const firstName = (name: string) => (name.trim().split(/\s+/)[0] ?? '').slice(0, 14)
 
-/** Fibonacci points: an even spread of "data points" on a unit sphere. */
+/** Fibonacci points on a unit sphere; "land" points are brighter so the globe reads like a data planet. */
 const DOTS = (() => {
-  const n = 220, out: [number, number, number][] = []
+  const n = 760, out: [number, number, number, number][] = []
   const g = Math.PI * (3 - Math.sqrt(5))
   for (let i = 0; i < n; i++) {
     const y = 1 - (i / (n - 1)) * 2, r = Math.sqrt(1 - y * y), a = g * i
-    out.push([Math.cos(a) * r, y, Math.sin(a) * r])
+    const x = Math.cos(a) * r, z = Math.sin(a) * r
+    const lat = Math.asin(y), lon = Math.atan2(z, x)
+    const v = Math.sin(lon * 2 + 0.5) * Math.cos(lat * 3) + 0.6 * Math.sin(lon * 5 + lat * 4) + 0.4 * Math.cos(lon * 3 - lat * 6)
+    out.push([x, y, z, v > 0.35 ? 1 : 0])
   }
   return out
 })()
+/** faint maths symbols floating with the globe */
+const SYMBOLS = ['Δ', '∞', 'θ', 'dy/dx', 'Σ', 'π', '∫', '√x', '⊥', 'λ'].map((t, i) => {
+  const y = 0.75 - (i / 9) * 1.5, r = Math.sqrt(1 - y * y), a = i * 2.39996
+  return { t, x: Math.cos(a) * r, y, z: Math.sin(a) * r }
+})
+/** the dial labels around the globe (clockwise from top-left); one lights up at a time */
+const STEPS = ['Read', 'Think', 'Solve', 'Check', 'Answer', 'Learn']
+/** three tilted orbits, like satellites around a planet */
+const ORBITS = [
+  { rx: 1.58, ry: 0.32, rot: -0.04, col: [244, 114, 182], speed: 0.00022 },
+  { rx: 1.42, ry: 0.55, rot: -0.30, col: [147, 165, 255], speed: -0.00017 },
+  { rx: 1.3, ry: 0.85, rot: 0.6, col: [110, 231, 183], speed: 0.00013 },
+]
+const rgba = (c: number[], a: number) => `rgba(${c[0]},${c[1]},${c[2]},${a})`
 
 type Node = { p: Participant; img: HTMLImageElement | null; born: number }
 
@@ -74,201 +91,217 @@ export default function ParticipantGlobe({ people, total }: { people: Participan
     resize()
 
     const draw = (now: number) => {
-      const S = size, cx = S / 2, cy = S * 0.46, R = S * 0.25
+      const S = size, cx = S / 2, cy = S / 2, R = S * 0.215
       const s = spin.current
       if (!s.drag) {
         s.vel *= 0.95
-        s.angle += 0.0045 + s.vel
+        s.angle += 0.004 + s.vel
       }
-      const rot = s.angle, tilt = 0.38, ct = Math.cos(tilt), st = Math.sin(tilt)
+      const rot = s.angle, tilt = 0.32, ct = Math.cos(tilt), st = Math.sin(tilt)
+      const cr = Math.cos(rot), sr = Math.sin(rot)
+      const proj = (x0: number, y0: number, z0: number) => {
+        const x = x0 * cr + z0 * sr, z1 = -x0 * sr + z0 * cr
+        return { x, y: y0 * ct - z1 * st, z: y0 * st + z1 * ct }
+      }
       g.setTransform(dpr, 0, 0, dpr, 0, 0)
       g.clearRect(0, 0, S, S)
-      g.globalCompositeOperation = 'lighter'
-      const flicker = 0.92 + 0.08 * Math.sin(now * 0.031) * Math.sin(now * 0.017)
-
-      // emitter + light cone
-      const by = S * 0.9
-      const cone = g.createLinearGradient(0, by, 0, cy - R)
-      cone.addColorStop(0, `rgba(56,220,255,${0.34 * flicker})`)
-      cone.addColorStop(1, 'rgba(56,220,255,0)')
-      g.fillStyle = cone
-      g.beginPath()
-      g.moveTo(cx - S * 0.1, by)
-      g.lineTo(cx - R * 1.12, cy)
-      g.lineTo(cx + R * 1.12, cy)
-      g.lineTo(cx + S * 0.1, by)
-      g.closePath()
-      g.fill()
-      const eg = g.createRadialGradient(cx, by, 0, cx, by, S * 0.2)
-      eg.addColorStop(0, 'rgba(165,243,252,0.95)')
-      eg.addColorStop(0.35, 'rgba(34,211,238,0.45)')
-      eg.addColorStop(1, 'rgba(34,211,238,0)')
-      g.fillStyle = eg
-      g.beginPath()
-      g.ellipse(cx, by, S * 0.2, S * 0.045, 0, 0, Math.PI * 2)
-      g.fill()
-      g.strokeStyle = 'rgba(125,240,255,0.7)'
-      g.lineWidth = 1
-      for (let k = 0; k < 2; k++) {
-        g.beginPath()
-        g.ellipse(cx, by, S * (0.12 + k * 0.06), S * (0.024 + k * 0.012), 0, 0, Math.PI * 2)
-        g.stroke()
-      }
-
-      // sphere glow
-      const sg = g.createRadialGradient(cx, cy, R * 0.2, cx, cy, R * 1.25)
-      sg.addColorStop(0, 'rgba(14,116,144,0.30)')
-      sg.addColorStop(1, 'rgba(14,116,144,0)')
-      g.fillStyle = sg
-      g.beginPath()
-      g.arc(cx, cy, R * 1.25, 0, Math.PI * 2)
-      g.fill()
-
-      // point-cloud sphere
-      const cr = Math.cos(rot), sr = Math.sin(rot)
-      for (const [x0, y0, z0] of DOTS) {
-        const x = x0 * cr + z0 * sr, z1 = -x0 * sr + z0 * cr
-        const y = y0 * ct - z1 * st, z = y0 * st + z1 * ct
-        const a = z > 0 ? 0.35 + 0.65 * z : 0.12 + 0.12 * (1 + z)
-        g.fillStyle = `rgba(103,232,249,${a * flicker})`
-        const d = z > 0 ? 1.1 + z * 0.9 : 0.8
-        g.fillRect(cx + x * R - d / 2, cy - y * R - d / 2, d, d)
-      }
-      // equator + meridian rings
-      g.lineWidth = 1
-      g.strokeStyle = 'rgba(103,232,249,0.35)'
-      g.beginPath()
-      g.ellipse(cx, cy, R, R * st, 0, 0, Math.PI * 2)
-      g.stroke()
-      g.beginPath()
-      g.ellipse(cx, cy, R * Math.abs(Math.sin(rot)), R, 0, 0, Math.PI * 2)
-      g.stroke()
-      // scanning band
-      const sy = cy - R + ((now * 0.05) % (2 * R))
-      g.save()
-      g.beginPath()
-      g.arc(cx, cy, R, 0, Math.PI * 2)
-      g.clip()
-      const band = g.createLinearGradient(0, sy - 8, 0, sy + 8)
-      band.addColorStop(0, 'rgba(165,243,252,0)')
-      band.addColorStop(0.5, 'rgba(165,243,252,0.45)')
-      band.addColorStop(1, 'rgba(165,243,252,0)')
-      g.fillStyle = band
-      g.fillRect(cx - R, sy - 8, 2 * R, 16)
-      g.restore()
-
-      // HUD rings: ticks + turning arcs
-      const hr = R * 1.5
-      g.strokeStyle = 'rgba(103,232,249,0.55)'
-      g.lineWidth = 1
-      for (let i = 0; i < 60; i++) {
-        const a = (i / 60) * Math.PI * 2 - now * 0.00012
-        const l = i % 5 === 0 ? 5 : 2.5
-        g.beginPath()
-        g.moveTo(cx + Math.cos(a) * hr, cy + Math.sin(a) * hr)
-        g.lineTo(cx + Math.cos(a) * (hr - l), cy + Math.sin(a) * (hr - l))
-        g.stroke()
-      }
-      g.lineWidth = 2
-      for (let i = 0; i < 3; i++) {
-        const a = now * 0.0007 + (i * Math.PI * 2) / 3
-        g.strokeStyle = i === 0 ? 'rgba(250,204,21,0.8)' : 'rgba(103,232,249,0.7)'
-        g.beginPath()
-        g.arc(cx, cy, hr + 5, a, a + 0.6)
-        g.stroke()
-      }
-      g.lineWidth = 1
-      g.strokeStyle = 'rgba(168,85,247,0.5)'
-      g.setLineDash([2, 4])
-      g.beginPath()
-      g.arc(cx, cy, R * 1.18, -now * 0.0009, -now * 0.0009 + Math.PI * 1.4)
-      g.stroke()
-      g.setLineDash([])
-
-      // orbiting students (3D tilted ring: behind ones small + dim, front ones big + bright)
-      const order = live.current.order
-      const n = order.length
-      const orx = R * 1.42, ory = R * 0.5
-      const placed = order.map((id, i) => {
-        const a = (i / Math.max(1, n)) * Math.PI * 2 + now * 0.00035 + rot * 0.3
-        return { node: nodes.current.get(id)!, x: cx + Math.cos(a) * orx, y: cy + R * 0.12 + Math.sin(a) * ory, z: Math.sin(a) }
-      }).filter((q) => q.node).sort((a, b) => a.z - b.z)
-      const drawCount = () => {
-        g.globalAlpha = 1
-        g.globalCompositeOperation = 'source-over'
-        g.textAlign = 'center'
-        g.textBaseline = 'middle'
-        g.shadowColor = '#22d3ee'
-        g.shadowBlur = 12
-        g.fillStyle = '#ecfeff'
-        const t = live.current.total
-        g.font = `800 ${Math.round(R * (t > 999 ? 0.52 : 0.66))}px "Segoe UI", system-ui, sans-serif`
-        g.fillText(String(t), cx, cy - R * 0.06)
-        g.shadowBlur = 0
-
-      }
       g.globalCompositeOperation = 'source-over'
       g.textAlign = 'center'
       g.textBaseline = 'middle'
-      let counted = false
-      for (const q of placed) {
-        if (!counted && q.z >= 0) { drawCount(); counted = true }
+      const ui = '"Segoe UI", system-ui, sans-serif'
+
+      // ---- outer HUD: segmented arcs + labels in the gaps, a fine dial of ticks inside
+      const active = Math.floor(now / 2600) % STEPS.length
+      const stepBoxes: { x: number; y: number; w: number; h: number }[] = []
+      const ar = S * 0.405
+      g.lineCap = 'round'
+      for (let i = 0; i < 6; i++) {
+        const c = (-120 + i * 60) * Math.PI / 180, half = 25 * Math.PI / 180
+        const on = i === active
+        g.lineWidth = on ? 3 : 2.4
+        g.strokeStyle = on ? 'rgba(103,232,249,0.85)' : 'rgba(71,104,140,0.55)'
+        if (on) { g.shadowColor = '#22d3ee'; g.shadowBlur = 10 }
+        g.beginPath(); g.arc(cx, cy, ar, c - half, c + half); g.stroke()
+        g.shadowBlur = 0
+        const fs = Math.max(9, Math.round(S * 0.044))
+        g.font = `${on ? 800 : 600} ${fs}px ${ui}`
+        const lr = S * 0.462
+        const w = g.measureText(STEPS[i]).width
+        const lx = Math.min(Math.max(cx + Math.cos(c) * lr, w / 2 + 3), S - w / 2 - 3)
+        g.fillStyle = on ? '#a5f3fc' : 'rgba(148,170,200,0.75)'
+        if (on) { g.shadowColor = '#22d3ee'; g.shadowBlur = 8 }
+        g.fillText(STEPS[i], lx, cy + Math.sin(c) * lr)
+        stepBoxes.push({ x: lx - w / 2 - 2, y: cy + Math.sin(c) * lr - fs / 2 - 1, w: w + 4, h: fs + 2 })
+        g.shadowBlur = 0
+      }
+      const dr = S * 0.355, spinDial = now * 0.00003
+      g.lineWidth = 1
+      g.strokeStyle = 'rgba(71,104,140,0.45)'
+      g.beginPath(); g.arc(cx, cy, dr, 0, Math.PI * 2); g.stroke()
+      g.beginPath()
+      for (let i = 0; i < 120; i++) {
+        const a = (i / 120) * Math.PI * 2 + spinDial
+        const l = i % 10 === 0 ? S * 0.03 : S * 0.012
+        g.moveTo(cx + Math.cos(a) * dr, cy + Math.sin(a) * dr)
+        g.lineTo(cx + Math.cos(a) * (dr - l), cy + Math.sin(a) * (dr - l))
+      }
+      g.stroke()
+      g.strokeStyle = 'rgba(103,232,249,0.7)'
+      g.lineWidth = 1.5
+      g.beginPath()
+      for (let i = 0; i < 12; i++) {
+        const a = (i / 12) * Math.PI * 2 + spinDial
+        g.moveTo(cx + Math.cos(a) * dr, cy + Math.sin(a) * dr)
+        g.lineTo(cx + Math.cos(a) * (dr - S * 0.03), cy + Math.sin(a) * (dr - S * 0.03))
+      }
+      g.stroke()
+      // a soft light pool under the globe
+      const pool = g.createRadialGradient(cx, S * 0.99, 0, cx, S * 0.99, S * 0.22)
+      pool.addColorStop(0, 'rgba(34,211,238,0.16)'); pool.addColorStop(1, 'rgba(34,211,238,0)')
+      g.fillStyle = pool; g.fillRect(0, S * 0.75, S, S * 0.25)
+
+      // ---- orbits + students (back half is drawn before the globe, front half after it)
+      const order = live.current.order
+      const pts: { node: Node; o: typeof ORBITS[number]; x: number; y: number; z: number }[] = []
+      ORBITS.forEach((o, k) => {
+        const mine = order.filter((_, i) => i % 3 === k)
+        mine.forEach((id, j) => {
+          const node = nodes.current.get(id)
+          if (!node) return
+          const t = j / mine.length * Math.PI * 2 + now * o.speed + rot * 0.25 + k
+          const lx = Math.cos(t) * o.rx * R, ly = Math.sin(t) * o.ry * R
+          pts.push({ node, o, x: cx + lx * Math.cos(o.rot) - ly * Math.sin(o.rot), y: cy + lx * Math.sin(o.rot) + ly * Math.cos(o.rot), z: Math.sin(t) })
+        })
+      })
+      const orbitHalf = (front: boolean) => {
+        for (const o of ORBITS) {
+          g.lineWidth = 1.2
+          g.strokeStyle = rgba(o.col, front ? 0.55 : 0.2)
+          g.beginPath()
+          g.ellipse(cx, cy, o.rx * R, o.ry * R, o.rot, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2)
+          g.stroke()
+        }
+      }
+      const dot = (q: typeof pts[number]) => {
         const age = now - q.node.born
-        const pop = Math.min(1, age / 450)
-        const k = (0.72 + 0.28 * (q.z + 1) / 2) * (0.6 + 0.4 * pop)
-        const r = Math.max(6, S * 0.055) * k
-        const alpha = q.z < 0 ? 0.22 + 0.3 * (q.z + 1) : 0.75 + 0.25 * q.z
-        // arrival beam from the emitter
-        if (age < 900) {
-          g.globalCompositeOperation = 'lighter'
-          const f = 1 - age / 900
-          const bg2 = g.createLinearGradient(cx, by, q.x, q.y)
-          bg2.addColorStop(0, `rgba(165,243,252,${0.8 * f})`)
-          bg2.addColorStop(1, `rgba(250,204,21,${0.9 * f})`)
-          g.strokeStyle = bg2
-          g.lineWidth = 2
-          g.beginPath()
-          g.moveTo(cx, by)
-          g.lineTo(q.x, q.y)
-          g.stroke()
-          g.strokeStyle = `rgba(250,204,21,${f})`
-          g.beginPath()
-          g.arc(q.x, q.y, r + 3 + (1 - f) * 10, 0, Math.PI * 2)
-          g.stroke()
-          g.globalCompositeOperation = 'source-over'
+        const back = q.z < 0
+        const r = Math.max(2.5, S * 0.017) * (0.75 + 0.35 * (q.z + 1) / 2) * (age < 1800 ? 1.25 : 1)
+        const col = age < 1800 ? [250, 204, 21] : q.o.col
+        g.globalAlpha = back ? 0.35 + 0.25 * (q.z + 1) : 1
+        const glow = g.createRadialGradient(q.x, q.y, 0, q.x, q.y, r * 3.2)
+        glow.addColorStop(0, rgba(col, 0.55)); glow.addColorStop(1, rgba(col, 0))
+        g.fillStyle = glow
+        g.beginPath(); g.arc(q.x, q.y, r * 3.2, 0, Math.PI * 2); g.fill()
+        g.fillStyle = rgba(col, 1)
+        g.beginPath(); g.arc(q.x, q.y, r, 0, Math.PI * 2); g.fill()
+        g.fillStyle = 'rgba(255,255,255,0.85)'
+        g.beginPath(); g.arc(q.x - r * 0.3, q.y - r * 0.3, r * 0.35, 0, Math.PI * 2); g.fill()
+        if (age < 1200) { // beam-in ring
+          const f = age / 1200
+          g.strokeStyle = `rgba(250,204,21,${1 - f})`; g.lineWidth = 1.5
+          g.beginPath(); g.arc(q.x, q.y, r + 2 + f * S * 0.06, 0, Math.PI * 2); g.stroke()
         }
-        g.globalAlpha = alpha
-        g.save()
-        g.beginPath()
-        g.arc(q.x, q.y, r, 0, Math.PI * 2)
-        g.closePath()
-        g.fillStyle = '#0c4a6e'
-        g.fill()
-        g.clip()
-        const im = q.node.img
-        if (im && im.complete && im.naturalWidth) g.drawImage(im, q.x - r, q.y - r, r * 2, r * 2)
-        else {
-          g.fillStyle = '#e0f2fe'
-          g.font = `800 ${Math.round(r * 0.85)}px "Segoe UI", system-ui, sans-serif`
-          g.fillText(initials(q.node.p.name), q.x, q.y + 0.5)
-        }
-        g.restore()
-        g.lineWidth = 1.5
-        g.strokeStyle = age < 900 ? '#facc15' : 'rgba(125,240,255,0.95)'
-        g.shadowColor = '#22d3ee'
-        g.shadowBlur = 6
-        g.beginPath()
-        g.arc(q.x, q.y, r, 0, Math.PI * 2)
-        g.stroke()
+        g.globalAlpha = 1
+      }
+      orbitHalf(false)
+      for (const q of pts) if (q.z < 0) dot(q)
+
+      // ---- the globe: faint body, dotted continents, maths symbols floating with it
+      const body = g.createRadialGradient(cx - R * 0.3, cy - R * 0.3, R * 0.1, cx, cy, R)
+      body.addColorStop(0, 'rgba(30,64,90,0.55)'); body.addColorStop(1, 'rgba(8,22,38,0.65)')
+      g.fillStyle = body
+      g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.fill()
+      g.font = `italic 500 ${Math.max(8, Math.round(S * 0.05))}px "Cambria Math", "Times New Roman", serif`
+      for (const m of SYMBOLS) {
+        const p = proj(m.x * 1.02, m.y * 1.02, m.z * 1.02)
+        g.fillStyle = `rgba(148,175,205,${p.z > 0 ? 0.18 + 0.3 * p.z : 0.08})`
+        g.fillText(m.t, cx + p.x * R * 1.08, cy - p.y * R * 1.08)
+      }
+      g.globalCompositeOperation = 'lighter'
+      for (const [x0, y0, z0, land] of DOTS) {
+        const p = proj(x0, y0, z0)
+        const front = p.z > 0
+        const a = land ? (front ? 0.45 + 0.55 * p.z : 0.14) : (front ? 0.12 + 0.18 * p.z : 0.05)
+        const d = land ? (front ? 0.9 + p.z * 0.9 : 0.7) : 0.7
+        g.fillStyle = `rgba(103,232,249,${a})`
+        g.fillRect(cx + p.x * R - d / 2, cy - p.y * R - d / 2, d, d)
+      }
+      g.globalCompositeOperation = 'source-over'
+      g.lineWidth = 1.2
+      g.strokeStyle = 'rgba(103,232,249,0.45)'
+      g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke()
+      // sweeping scan across the globe
+      g.save()
+      g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.clip()
+      const sy = cy - R + ((now * 0.04) % (2.6 * R)) - 0.3 * R
+      const band = g.createLinearGradient(0, sy - 10, 0, sy + 10)
+      band.addColorStop(0, 'rgba(165,243,252,0)'); band.addColorStop(0.5, 'rgba(165,243,252,0.22)'); band.addColorStop(1, 'rgba(165,243,252,0)')
+      g.fillStyle = band; g.fillRect(cx - R, sy - 10, 2 * R, 20)
+      g.restore()
+
+      // live count in the middle of the globe
+      const t = live.current.total
+      g.font = `800 ${Math.round(R * (t > 999 ? 0.5 : 0.62))}px ${ui}`
+      g.fillStyle = 'rgba(2,10,20,0.55)'
+      g.fillText(String(t), cx + 1, cy - R * 0.07 + 1.5)
+      g.shadowColor = '#22d3ee'; g.shadowBlur = 14
+      g.fillStyle = '#ecfeff'
+      g.fillText(String(t), cx, cy - R * 0.07)
+      g.shadowBlur = 0
+      g.font = `700 ${Math.max(7, Math.round(R * 0.13))}px ${ui}`
+      g.fillStyle = 'rgba(165,243,252,0.8)'
+      g.fillText(t === 1 ? 'STUDENT' : 'STUDENTS', cx, cy + R * 0.33)
+
+      orbitHalf(true)
+      for (const q of pts) if (q.z >= 0) dot(q)
+
+      // ---- name labels beside the dots (newest first, never overlapping), in the orbit's colour
+      const fs = Math.max(9, Math.round(S * 0.045))
+      // the live count in the middle stays clear of names
+      const cw = R * 1.15, ch = R * 0.95
+      const boxes: { x: number; y: number; w: number; h: number }[] = [{ x: cx - cw / 2, y: cy - R * 0.5, w: cw, h: ch }, ...stepBoxes]
+      const cand = pts.filter((q) => q.z > -0.2).sort((a, b) => b.node.born - a.node.born).slice(0, 8)
+      let shownTags = 0
+      for (const q of cand) {
+        const age = now - q.node.born
+        const fresh = age < 1800
+        const name = fresh ? q.node.p.name.trim().slice(0, 18) : firstName(q.node.p.name)
+        g.font = `${fresh ? 800 : 700} ${fs}px ${ui}`
+        const w = g.measureText(name).width, h = fs + 2
+        const gap = S * 0.03
+        // try: outward beside the dot, then above it, then below it, then inward
+        const out = q.x < cx ? q.x - gap - w : q.x + gap
+        const inn = q.x < cx ? q.x + gap : q.x - gap - w
+        const mid = q.x - w / 2
+        const yy = q.y - h / 2 - S * 0.012
+        const tries = [[out, yy], [mid, q.y - h - S * 0.03], [mid, q.y + S * 0.03], [inn, yy]]
+        const hit = (x: number, y: number) => x < 2 || x + w > S - 2 || y < 2 || y + h > S - 2 || boxes.some((b) => x < b.x + b.w + 4 && x + w + 4 > b.x && y < b.y + b.h + 2 && y + h + 2 > b.y)
+        const spot = tries.find(([tx, ty]) => !hit(tx, ty))
+        if (shownTags >= 5 || !spot) continue
+        const [x, y] = spot
+        const align: CanvasTextAlign = 'left'
+        boxes.push({ x, y, w, h })
+        shownTags++
+        g.textAlign = align
+        g.globalAlpha = fresh ? 1 : q.z < 0 ? 0.55 : 0.95
+        g.fillStyle = 'rgba(2,10,24,0.7)'
+        g.fillText(name, x + 1, y + h / 2 + 1)
+        g.fillStyle = fresh ? '#fde68a' : rgba(q.o.col, 1)
+        g.shadowColor = fresh ? '#facc15' : rgba(q.o.col, 0.8); g.shadowBlur = 6
+        g.fillText(name, x, y + h / 2)
         g.shadowBlur = 0
         g.globalAlpha = 1
       }
+      g.textAlign = 'center'
 
-      if (!counted) drawCount()
-      g.globalAlpha = 1
-      // hologram scanlines
-      g.fillStyle = 'rgba(0,10,20,0.16)'
-      for (let y = 0; y < S; y += 3) g.fillRect(0, y, S, 1)
+      // rare hologram flicker: a thin band slips sideways for a moment
+      if (now % 4100 < 60) {
+        const bandY = Math.round((Math.sin(now) * 0.5 + 0.5) * (S - 10))
+        const hgt = 3 + Math.round(S * 0.02)
+        g.setTransform(1, 0, 0, 1, 0, 0)
+        g.drawImage(canvas, 0, bandY * dpr, canvas.width, hgt * dpr, (now % 2 ? 3 : -3) * dpr, bandY * dpr, canvas.width, hgt * dpr)
+        g.setTransform(dpr, 0, 0, dpr, 0, 0)
+      }
     }
     const loop = (now: number) => {
       frame = requestAnimationFrame(loop)

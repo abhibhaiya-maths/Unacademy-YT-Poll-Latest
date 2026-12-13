@@ -29,3 +29,5 @@ test('invalid text measurement defaults to compact',()=>assert.equal(contentWidt
 test('single-answer history can shrink below the regular panel minimum',()=>assert.equal(fitSize(area,'history',178).height,178))
 test('long history still respects compact height cap',()=>assert.equal(fitSize(area,'history',2400).height,660))
 test('history compact minimum does not change regular poll minimum',()=>{assert.equal(fitSize(area,'history',90).height,150);assert.equal(fitSize(area,'home',90).height,200)})
+
+test('results screens may grow taller (more names visible) but stay on screen',()=>{assert.equal(fitSize({x:0,y:0,width:1920,height:1040},'revealed',3000).height,760);assert.equal(fitSize({x:0,y:0,width:1366,height:728},'overall',3000).height,626)})

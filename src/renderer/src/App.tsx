@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import logo from './logo.png'
 import Lock from './Lock'
 import UpdateBar from './UpdateBar'
@@ -12,11 +12,13 @@ import Analytics from './Analytics'
 import ParticipantGlobe, { type Participant } from './ParticipantGlobe'
 import AnswerHistory, { RespondentLookup, type History } from './AnswerHistory'
 import TelegramPanel from './Telegram'
+import Family, { FAMILY } from './Family'
 import { fadeRef } from './scrollFade'
 
 type Mode = 'single' | 'multi' | 'tf' | 'int'
 type Bar = { key: string; label: string; count: number; pct: number; right: boolean }
 type S = {
+  username?: string
   sizeEpoch?: number
   teacherSized?: boolean
   status: { state: string; message?: string; reason?: string }
@@ -52,7 +54,46 @@ type S = {
 }
 type Group = { key: string; label: string; right: boolean; count: number; rows: { rank: number; channelId: string; name: string; secs: number; ans?: string }[] }
 const OPTS = ['A', 'B', 'C', 'D']
-const PAGE = 25 // names in the scroll list; the arrow below shows the next 25 (up to 50)
+const PAGE = 25 // names in the scroll list; the pager below switches to ranks 26-50
+const VISIBLE = 10 // rows in view at once; the rest of the 25 scroll
+/** height that shows exactly the first 10 rows of a results list (the list is position:relative) */
+const want10 = (el: HTMLElement) => {
+  const lis = Array.from(el.children) as HTMLElement[]
+  if (!lis.length) return 0
+  const last = lis[Math.min(VISIBLE, lis.length) - 1]
+  const c = getComputedStyle(el)
+  return Math.ceil(last.offsetTop + last.offsetHeight + (parseFloat(c.paddingBottom) || 0) + (parseFloat(c.borderTopWidth) || 0) + (parseFloat(c.borderBottomWidth) || 0))
+}
+/** a results list with a floating "▼ 15 More · Scroll" hint while names are hidden below */
+function ScrollList({ className, children }: { className: string; children: ReactNode }) {
+  const ref = useRef<HTMLOListElement>(null)
+  const [below, setBelow] = useState(0)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    let raf = 0
+    const calc = () => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(() => {
+        const edge = el.scrollTop + el.clientHeight - 6
+        let n = 0
+        for (const li of Array.from(el.children) as HTMLElement[]) if (li.offsetTop + li.offsetHeight / 2 > edge) n++
+        setBelow(n)
+      })
+    }
+    calc()
+    el.addEventListener('scroll', calc, { passive: true })
+    const ro = new ResizeObserver(calc)
+    ro.observe(el)
+    const mo = new MutationObserver(calc)
+    mo.observe(el, { childList: true })
+    return () => { cancelAnimationFrame(raf); el.removeEventListener('scroll', calc); ro.disconnect(); mo.disconnect() }
+  }, [])
+  return (<>
+    <ol ref={ref} className={className}>{children}</ol>
+    <div className={'lhint' + (below > 0 ? '' : ' gone')} aria-hidden><span>▼ {below} More · Scroll</span></div>
+  </>)
+}
 const DURS = [15, 30, 45, 60, 90]
 
 const MODES: { id: Mode; title: string; sub: string; hint: string }[] = [
@@ -108,11 +149,37 @@ export default function App() {
   const [answerHistory,setAnswerHistory] = useState<History|null>(null)
   const [lookup,setLookup] = useState(false)
   const [tgOpen, setTgOpen] = useState(false)
+  const [famOpen, setFamOpen] = useState(false)
   const [switchAsk, setSwitchAsk] = useState(false)
   const ending = '' // (no automatic sending: the teacher taps Send in the Telegram panel)
   const closeApp = () => window.api.close()
   const endClassThen = (_label: string, then: () => void) => then()
   const historyRequest = useRef(0)
+  // Results lists take exactly the room the window has left (no blank band, no hidden action buttons)
+  useEffect(() => {
+    let raf = 0
+    const fitLists = () => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(() => {
+        // grow / shrink the list by the free space left under the action buttons (the last thing on screen)
+        const act = document.querySelector<HTMLElement>('.app .actions')
+        if (!act) return
+        const slack = window.innerHeight - act.getBoundingClientRect().bottom - 8
+        for (const el of Array.from(document.querySelectorAll<HTMLElement>('.blist, .panel.overall .obody'))) {
+          const room = Math.round(Math.min(want10(el), Math.max(120, el.clientHeight + slack)))
+          if (Math.abs(parseFloat(el.style.maxHeight || '0') - room) > 1) el.style.maxHeight = room + 'px'
+        }
+      })
+    }
+    fitLists()
+    window.addEventListener('resize', fitLists)
+    const mo = new MutationObserver(fitLists)
+    const root = document.getElementById('root')
+    if (root) mo.observe(root, { childList: true, subtree: true })
+    return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', fitLists); mo.disconnect() }
+  }, [])
+  // the page background reads this (cheaper than CSS :has() on every timer tick)
+  useEffect(() => { document.documentElement.dataset.ph = s?.locked ? 'login' : s?.phase === 'revealed' ? 'revealed' : s?.phase ?? 'idle' }, [s?.phase, s?.locked])
   useEffect(() => { historyRequest.current++; setAnswerHistory(null); setLookup(false) }, [s?.phase,s?.pollNo,s?.locked,s?.hof?.activeGroup])
   const openHistory = async (key: string) => {
     const request = ++historyRequest.current
@@ -250,6 +317,13 @@ export default function App() {
         // Add back its hidden content to measure the natural size, not the current viewport.
         const hiddenContent = (el: HTMLElement | null) => el ? Math.max(0, el.scrollHeight - el.clientHeight) : 0
         if (fitPage === 'hof') height += hiddenContent(root.querySelector<HTMLElement>('.hof-body'))
+        // results lists: ask for the room the whole list needs (the window cap then decides; the list scrolls inside it)
+        const grow10 = (el: HTMLElement | null) => el ? Math.max(0, want10(el) - el.clientHeight) : 0
+        if (fitPage === 'revealed') height += grow10(root.querySelector<HTMLElement>('.blist'))
+        if (fitPage === 'overall') height += grow10(root.querySelector<HTMLElement>('.obody'))
+        // full-panel overlays (Telegram, Join Family QR): the window grows to show them whole
+        const ov = document.querySelector<HTMLElement>('.fam, .tgpanel')
+        if (ov) height = Math.max(height, ov.scrollHeight + 18)
         if (fitPage === 'history') {
           const dialog = root.querySelector<HTMLElement>('.ahdialog')
           height = dialog ? dialog.offsetHeight + hiddenContent(dialog.querySelector<HTMLElement>('.ahbody')) + 12 : 200
@@ -291,7 +365,7 @@ export default function App() {
     window.addEventListener('resize', measure)
     measure()
     return () => { observer.disconnect(); mutations.disconnect(); window.removeEventListener('resize', measure); cancelAnimationFrame(frame) }
-  }, [fitPage, s?.locked, s?.maximized, s?.sizeEpoch])
+  }, [fitPage, s?.locked, s?.maximized, s?.sizeEpoch, famOpen, tgOpen])
 
   if (!s) return null
   if (s.locked) return <Lock wait={s.lockWait ?? 0} busy={!!s.lockBusy} status={s.lockStatus ?? ''} lastUser={s.lockUser ?? ''} update={s.update} version={s.version} brand={s.brand} />
@@ -356,6 +430,7 @@ export default function App() {
           <div className="hof-tools">
             <button className="hof-tool" onClick={() => setAnalyticsOpen(true)}><span aria-hidden>📊</span> Session Report</button>
             <button className="hof-tool tg" onClick={() => setTgOpen(true)}><span aria-hidden>📤</span> Telegram Card</button>
+            {s.username && FAMILY[s.username] && <button className="hof-tool fam" onClick={() => setFamOpen(true)}><span aria-hidden>💙</span> Join {FAMILY[s.username].who}'s Unstoppables · QR</button>}
           </div>
         } />
       ) : (<>
@@ -421,7 +496,7 @@ export default function App() {
               <div className="emptyp">Scores Appear Here Once You Reveal The Answer Of A Poll.</div>
             </div>
           ) : null}
-          <ol className="obody" ref={fadeRef}>
+          <ScrollList className="obody">
             {s.overall.board.map((r) => (
               <li key={r.rank} className={'r' + r.rank + (r.rank === 1 ? ' tap' : '')} title={r.rank === 1 ? 'Tap To Celebrate' : undefined} onClick={r.rank === 1 ? () => setCeleb({ name: r.name, correct: r.correct, secs: r.secs }) : undefined}>
                 <b className="mcell">{r.rank <= 3 ? <Medal rank={r.rank as 1 | 2 | 3} size={r.rank === 1 ? 38 : 34} /> : r.rank}{r.rank === 1 && <span className="mcrown"><Crown size={15} /></span>}</b>
@@ -429,8 +504,9 @@ export default function App() {
                 <em>{r.correct}/{s.overall.polls} · {r.secs.toFixed(1)}s</em>
               </li>
             ))}
-          </ol>
+          </ScrollList>
           {s.overall.polls > 0 && <button className="btn tgsend" onClick={() => setTgOpen(true)}><span aria-hidden>📤</span> Send Report Card To Telegram</button>}
+          {s.username && FAMILY[s.username] && <button className="btn famopen" onClick={() => setFamOpen(true)}><span aria-hidden>💙</span> Join {FAMILY[s.username].who}'s Unstoppables</button>}
           <button className="btn resetbtn" onClick={() => { if (confirmReset) { window.api.sessionReset(); setView('poll'); setConfirmReset(false) } else setConfirmReset(true) }}>
             {confirmReset ? 'Tap Again To Clear All Scores' : 'Reset Class Scores'}
           </button>
@@ -445,6 +521,7 @@ export default function App() {
             </button>
           )}
         </div>
+        {s.username && FAMILY[s.username] && <button className="famchip" onClick={() => setFamOpen(true)}><span aria-hidden>💙</span> Join {FAMILY[s.username].who}'s Unstoppables <span className="famchip-q" aria-hidden>QR</span></button>}
         <div className="cards">
           {MODES.map((m) => (
             <button key={m.id} className={'card a-' + m.id} onClick={() => window.api.setMode(m.id)}>
@@ -457,7 +534,7 @@ export default function App() {
         <div className="homenote">{connected && s.health === 'unreadable' ? 'Chat Cannot Be Read Right Now, So Poll Results May Stay Empty.' : connected ? 'Live Chat Is Connected. Pick A Poll Type To Begin.' : 'Paste The Live Link Above And Press Connect, Then Pick A Poll Type.'}</div>
       </section>
       ) : (
-      <section className="panel">
+      <section className={'panel' + (s.mode === 'int' ? ' m-int' : '')}>
         {timesUp && s.phase === 'closed' && (
           <div className="timesup" onClick={() => setTimesUp(false)} title="Tap To Skip">
             <div className="tubanner">Correct Answer Checking…</div>
@@ -533,9 +610,11 @@ export default function App() {
           <div className="board">
             <div className="bh">
               <span className="bt"><Trophy size={18} /> Correct Answer <span className="bans">{s.correctLabel}</span></span>
-              <button className="arrow" title="Shrink / Expand" onClick={() => setBig((v) => !v)}>{big ? '▴' : '▾'}</button>
+              <span className="bh-acts">
+                <button className="arrow ahsearch" title="Who Changed Their Answer?" aria-label="Who Changed Their Answer?" onClick={()=>setLookup(true)}>🔍</button>
+                <button className="arrow" title="Shrink / Expand" onClick={() => setBig((v) => !v)}>{big ? '▴' : '▾'}</button>
+              </span>
             </div>
-            <button className="chip ahsearch" onClick={()=>setLookup(true)}>🔍 Who Changed Their Answer?</button>
             {groups.length > 1 && (
               <div className="gtabs" role="tablist">
                 {groups.map((g) => (
@@ -576,7 +655,7 @@ export default function App() {
                 </div>
               )
             })()}
-            <ol ref={fadeRef} className={'blist' + (wrongTab ? ' wrong' : '')} key={(grp?.key ?? '') + (more ? '+' : '')}>
+            <ScrollList className={'blist' + (wrongTab ? ' wrong' : '')} key={(grp?.key ?? '') + (more ? '+' : '')}>
               {shown.map((r) =>
                 wrongTab ? (
                   <li key={r.rank}>
@@ -592,11 +671,14 @@ export default function App() {
                   </li>
                 )
               )}
-            </ol>
+            </ScrollList>
             {grp && grp.rows.length > PAGE && (
-              <button className="morebtn" onClick={() => setMore((v) => !v)} title={more ? 'Back To Ranks 1–25' : 'Show Ranks ' + (PAGE + 1) + '–' + grp.rows.length}>
-                {more ? `▴ Back To 1–${PAGE}` : `▾ Show ${grp.rows.length - PAGE} More (${PAGE + 1}–${grp.rows.length})`}
-              </button>
+              <div className="lpager">
+                <div className="lseg" role="tablist">
+                  <button role="tab" aria-selected={!more} className={more ? '' : 'on'} onClick={() => setMore(false)}>Top {PAGE}<small>{wrongTab ? '#' : 'Ranks'} 1–{PAGE}</small></button>
+                  <button role="tab" aria-selected={more} className={more ? 'on' : ''} onClick={() => setMore(true)}>Next {grp.rows.length - PAGE}<small>{wrongTab ? '#' : 'Ranks'} {PAGE + 1}–{grp.rows.length}</small></button>
+                </div>
+              </div>
             )}
             {grp && grp.count > grp.rows.length && <div className="morenote">+{grp.count - grp.rows.length} More In Save Results</div>}
           </div>
@@ -671,6 +753,7 @@ export default function App() {
       )}
       {analyticsOpen && !needsClass && <div className="analytics-overlay"><Analytics groupLabel={s.hof?.groups.find(g => g.id === activeGroup)?.label} onClose={() => setAnalyticsOpen(false)} /></div>}
       {tgOpen && !needsClass && <TelegramPanel onClose={() => setTgOpen(false)} />}
+      {famOpen && s.username && <Family user={s.username} onClose={() => setFamOpen(false)} />}
       {switchAsk && (
         <div className="confirm" onClick={() => setSwitchAsk(false)}>
           <div className="cdialog" role="alertdialog" onClick={(e) => e.stopPropagation()}>

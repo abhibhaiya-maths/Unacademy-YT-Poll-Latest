@@ -29,7 +29,9 @@ export function fitSize(area: Rect, view: FitView, contentHeight: number, zoom =
   const maxW = Math.max(1, area.width - EDGE_GAP * 2)
   const maxH = Math.max(1, area.height - EDGE_GAP * 2)
   const minimum = view === 'history' ? MIN_HISTORY_HEIGHT : MIN_PANEL_HEIGHT
-  const compactCap = Math.min(maxH, Math.max(minimum, Math.min(660, Math.floor(area.height * .78))))
+  // results lists may use more of the screen (more students visible at once); other screens stay compact
+  const tall = view === 'revealed' || view === 'overall'
+  const compactCap = Math.min(maxH, Math.max(minimum, tall ? Math.min(760, Math.floor(area.height * .86)) : Math.min(660, Math.floor(area.height * .78))))
   return { width: clamp(Math.round(width), Math.min(MIN_FIT_WIDTH, maxW), maxW), height: clamp(Math.ceil(contentHeight * zoom), Math.min(minimum, compactCap), compactCap) }
 }
 export function resizeAtAnchor(area: Rect, current: Rect, size: Size): Rect {

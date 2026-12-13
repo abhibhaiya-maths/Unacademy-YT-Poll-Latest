@@ -1,0 +1,39 @@
+UNACADEMY YT POLL v1.22.1 — Smoothness pass + Telegram send states + Join Abhi Bhaiya's Unstoppables
+Base: v1.22.0. No Supabase / Cloudflare change (if v1.22.0 server steps are done).
+
+SMOOTHER
+- Dragging the panel: auto-size now waits while the window is being moved (it used to re-set the size on
+  every chat update, which made dragging sticky), and a 1-2 px rounding difference on 125 %/150 % displays
+  no longer triggers a resize at all.
+- Floating icon: while held, the main process follows the real pointer ~120 times a second (pen, touch,
+  mouse) instead of waiting for each renderer event; fixed-size moves, no size drift.
+- Scrolling: no live blur behind panels, no scroll masks, no scroll-snap; lists are their own GPU layer.
+  Button shimmer moves with transform (not layout) and is off while a poll / results are on screen.
+  Background decoration switches by a data attribute instead of CSS :has() on every timer tick.
+
+RESULTS SCREEN
+- The four option scores sit in one slim row (A 21% · B 51% · C 17% · D 11%).
+- "Who Changed Their Answer?" is now a 🔍 button next to ▲ (one row less).
+- Exactly 10 names in view; scroll for the rest of the Top 25. A "▼ 15 More · Scroll" chip shows what is
+  still below. Under it a two-part switch: [Top 25 · Ranks 1–25] [Next 22 · Ranks 26–47] (up to 50).
+  Overall board also shows 10 at a time. The window no longer stretches tall (max 760).
+
+HOLOGRAM (new HUD design)
+- Dotted data-planet with floating maths symbols (Δ ∞ θ dy/dx Σ π ∫ √x), live count in the middle.
+- Three tilted coloured orbits (pink / blue / green); students are glowing dots with their name beside
+  them in the orbit's colour; a new student turns gold with a beam-in ring.
+- Dial ring with ticks + six segments: Read · Think · Solve · Check · Answer · Learn (one lights up at a time).
+- Names never cover the count or the dial words.
+
+TELEGRAM
+- Send button: 📤 Send To Telegram → blue "Sending To Telegram…" with a moving progress line →
+  green "✓ Sent To Telegram" (+ "Delivered 2 Min Ago"). Stays green for this class; if more polls were
+  revealed after sending it says "Send Updated Card · N New Polls Since Then".
+
+JOIN ABHI BHAIYA'S UNSTOPPABLES (only for the abhiytpoll account)
+- Button on the Poll Types screen, Hall of Fame and Overall screen. Opens Telegram + Instagram QR codes
+  (softly glowing frame, no line across the code); tap a QR for a full-screen white version that phones scan easily.
+- Other teachers never see it. To change handles / QR images: src/renderer/src/Family.tsx + social/*.png.
+
+VALIDATION: 137/137 tests, secret scan OK, bundles OK, screens checked with real window sizing.
+Real Windows drag feel must be checked on the smart board (cannot be measured here).

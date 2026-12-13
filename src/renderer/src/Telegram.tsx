@@ -28,6 +28,7 @@ export default function TelegramPanel({ onClose }: { onClose: () => void }) {
   const [big, setBig] = useState(false)
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [justSent, setJustSent] = useState(false)
   const load = async () => {
     const s = await window.api.tgGet()
     setT(s)
@@ -49,7 +50,7 @@ export default function TelegramPanel({ onClose }: { onClose: () => void }) {
       const png = await drawReportCard(d)
       setPreview(png)
       const r = await window.api.tgSend(png)
-      if (r.ok) setMsg({ ok: true, text: 'Sent To Telegram ✓' })
+      if (r.ok) { setMsg(null); setJustSent(true); setTimeout(() => setJustSent(false), 1600) }
       else setMsg({ ok: false, text: (r.error === 'too_soon' && r.wait ? `Just Sent. Try Again In ${r.wait}s.` : ERR[r.error ?? ''] ?? 'Could Not Send. Please Try Again.') })
       const s = await window.api.tgGet()
       setT(s)
@@ -88,10 +89,26 @@ export default function TelegramPanel({ onClose }: { onClose: () => void }) {
           ) : (
             <div className="tgempty">{t?.polls ? 'Preparing Card…' : 'Reveal At Least One Poll To Make Today’s Card.'}</div>
           )}
-          <button className="btn tgsendbtn" disabled={!ready || !t?.polls || busy} onClick={send}>
-            {busy ? <><i className="tgspin" /> Sending…</> : <><span aria-hidden>📤</span> Send To Telegram</>}
-          </button>
-          {msg ? <p role="status" className={'tgmsg ' + (msg.ok ? 'ok' : 'bad')}>{msg.text}</p> : t?.sentAt ? <small className="tgnote">Last Sent {ago(t.sentAt)}</small> : <small className="tgnote">Arrives In About 3–5 Seconds.</small>}
+          {(() => {
+            const sent = !!t?.sentAt && !busy
+            const fresh = sent && (t?.polls ?? 0) === (t?.sentPolls ?? 0)
+            const state = busy ? 'sending' : fresh ? 'sent' : 'idle'
+            const label = busy ? 'Sending To Telegram…' : fresh ? 'Sent To Telegram' : sent ? 'Send Updated Card' : 'Send To Telegram'
+            return (
+              <>
+                <button className={'tgsendbtn s-' + state + (justSent ? ' pop' : '')} disabled={!ready || !t?.polls || busy} onClick={send} aria-live="polite">
+                  {state === 'sending' ? <i className="tgspin" /> : state === 'sent' ? <span className="tgtick" aria-hidden>✓</span> : <span aria-hidden>📤</span>}
+                  <span>{label}</span>
+                  {state === 'sending' && <i className="tgprog" />}
+                </button>
+                {msg ? <p role="status" className={'tgmsg ' + (msg.ok ? 'ok' : 'bad')}>{msg.text}</p>
+                  : fresh ? <small className="tgnote ok">✓ Delivered {ago(t!.sentAt)} · Tap Again To Re-Send</small>
+                  : sent ? <small className="tgnote warn">Sent {ago(t!.sentAt)} · {(t!.polls - t!.sentPolls)} New {t!.polls - t!.sentPolls === 1 ? 'Poll' : 'Polls'} Since Then</small>
+                  : busy ? <small className="tgnote">Uploading The Card… Usually 3–5 Seconds</small>
+                  : <small className="tgnote">Arrives In About 3–5 Seconds.</small>}
+              </>
+            )
+          })()}
         </div>
       </section>
       {big && preview && <button className="tgbig" onClick={(e) => { e.stopPropagation(); setBig(false) }} aria-label="Close preview"><img src={preview} alt="" /></button>}

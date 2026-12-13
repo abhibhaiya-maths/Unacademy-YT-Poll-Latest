@@ -37,6 +37,8 @@ let fitView: FitView | null = null
 let manualFit = false // manual resize wins until a different screen is opened
 let teacherSized = false // once the teacher drags the resizer, their width AND height stay on every screen (double-tap the grip = auto size again)
 let sizeEpoch = 0
+let windowMoving = false // true while the teacher drags the panel: auto-size waits, so the drag never stutters
+let windowMovingTimer: ReturnType<typeof setTimeout> | null = null
 const MIN_WIN_W = 180 // smallest window the teacher may drag to; below ~250 the content scrolls instead of squeezing
 const MIN_WIN_H = 140
 let fitWidth: number | null = null
@@ -264,6 +266,7 @@ function snapshot() {
     health: chatHealth(),
     update: updateInfo,
     brand,
+    username: activeUser, // used only for account-specific extras (e.g. the owner's own QR codes)
     sizeEpoch,
     teacherSized,
     version: app.getVersion()
@@ -339,6 +342,14 @@ function createWindow() {
   win.on('maximize', push)
   win.on('unmaximize', () => { fitView = null; manualFit = false; fitWidth = null; push() })
   win.on('will-resize', () => { manualFit = true; teacherSized = true })
+  // Native drag of the title bar: hold every programmatic resize until the window has been still for 350 ms.
+  const movingNow = () => {
+    windowMoving = true
+    if (windowMovingTimer) clearTimeout(windowMovingTimer)
+    windowMovingTimer = setTimeout(() => { windowMoving = false }, 350)
+  }
+  win.on('will-move', movingNow)
+  win.on('move', movingNow)
   // Ctrl + / Ctrl - / Ctrl 0 : make everything bigger or smaller
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown' || !(input.control || input.meta)) return
@@ -621,7 +632,10 @@ app.whenReady().then(() => {
   // ---- Telegram Daily Leaderboard card: ONE central bot, each teacher's own channel (set by the owner in the admin panel).
   // The app never has the bot token and never chooses where it goes: the "telegram-send" server function does.
   const tgOk = (e: Electron.IpcMainInvokeEvent) => unlocked() && !!activeUser && e.sender === win?.webContents
-  let tgSentAt = 0
+  // what was sent for THIS class (same teacher + class + live link): drives the green "Sent" state
+  let tgSent: { key: string; at: number; polls: number } | null = null
+  const tgKey = () => `${activeUser}|${hof.activeGroup}|${lastVideoId}`
+  const sentInfo = () => (tgSent && tgSent.key === tgKey() ? { sentAt: tgSent.at, sentPolls: tgSent.polls } : { sentAt: 0, sentPolls: 0 })
   let tgChannel: { title: string; link: string; ok: boolean } | null = null
   const tgDate = () => {
     const d = new Date()
@@ -630,11 +644,11 @@ app.whenReady().then(() => {
   ipcMain.handle('tg:get', async (e) => {
     if (!tgOk(e)) return null
     const r = await cloud.rpc('my_telegram', {})
-    if (r === 'offline') return { state: 'offline', title: tgChannel?.title ?? '', link: tgChannel?.link ?? '', ok: tgChannel?.ok ?? false, polls: session.pollCount(), sentAt: tgSentAt }
-    if (r === 'signedout' || !r.ok) return { state: r !== 'signedout' && r.status === 404 ? 'not_setup' : 'none', title: '', link: '', ok: false, polls: session.pollCount(), sentAt: tgSentAt }
+    if (r === 'offline') return { state: 'offline', title: tgChannel?.title ?? '', link: tgChannel?.link ?? '', ok: tgChannel?.ok ?? false, polls: session.pollCount(), ...sentInfo() }
+    if (r === 'signedout' || !r.ok) return { state: r !== 'signedout' && r.status === 404 ? 'not_setup' : 'none', title: '', link: '', ok: false, polls: session.pollCount(), ...sentInfo() }
     const row = Array.isArray(r.body) ? r.body[0] : null
     tgChannel = row ? { title: String(row.title ?? '').slice(0, 128), link: String(row.link ?? '').slice(0, 80), ok: !!row.ok } : null
-    return { state: tgChannel ? 'ready' : 'none', title: tgChannel?.title ?? '', link: tgChannel?.link ?? '', ok: tgChannel?.ok ?? false, polls: session.pollCount(), sentAt: tgSentAt }
+    return { state: tgChannel ? 'ready' : 'none', title: tgChannel?.title ?? '', link: tgChannel?.link ?? '', ok: tgChannel?.ok ?? false, polls: session.pollCount(), ...sentInfo() }
   })
   // Everything the page needs to draw the card (this class only; no channel IDs leave the main process)
   const cardData = () => {
@@ -672,7 +686,7 @@ app.whenReady().then(() => {
         signal: AbortSignal.timeout(30000)
       })
       const b: any = await r.json().catch(() => null)
-      if (r.ok && b?.ok) { tgSentAt = Date.now(); return { ok: true } }
+      if (r.ok && b?.ok) { tgSent = { key: tgKey(), at: Date.now(), polls: session.pollCount() }; return { ok: true, sentAt: tgSent.at } }
       return { ok: false, error: String(b?.error ?? (r.status === 404 ? 'not_setup' : 'telegram_failed')), wait: Number(b?.wait) || 0 }
     } catch {
       return { ok: false, error: 'offline' }
@@ -708,7 +722,7 @@ app.whenReady().then(() => {
   })
   // Measure the actual content; never call maximize for an automatic fit.
   ipcMain.on('win:fit', (e, view: FitView, height: number, measuredWidth = 0) => {
-    if (!win || win.isDestroyed() || e.sender !== win.webContents || !unlocked() || win.isMaximized() || resizing) return
+    if (!win || win.isDestroyed() || e.sender !== win.webContents || !unlocked() || win.isMaximized() || resizing || windowMoving) return
     if (!Object.hasOwn(FIT_WIDTH, view) || !Number.isFinite(height) || height < 1 || height > 100000) return
     const b = win.getBounds(), wa = screen.getDisplayMatching(b).workArea
     const changedView = fitView !== view
@@ -725,7 +739,9 @@ app.whenReady().then(() => {
     // for a real change (>= 48 DIP) and never while a poll is running.
     const shrink = b.height - next.height
     if (!changedView && shrink > 0 && (shrink < 48 || view === 'running')) return
-    if (Math.abs(b.height - next.height) > 2 || b.width !== next.width) win.setBounds(next)
+    // tolerance on both sides: Windows display scaling (125 % / 150 %) rounds a 300-wide window to 299/301,
+    // and re-setting it on every chat update is what made dragging feel sticky
+    if (Math.abs(b.height - next.height) > 2 || Math.abs(b.width - next.width) > 2) win.setBounds(next)
   })
   ipcMain.on('win:resizeStart', (e, sx: number, sy: number) => {
     if (!win || e.sender !== win.webContents || win.isMaximized() || !Number.isFinite(sx) || !Number.isFinite(sy)) return
@@ -756,26 +772,48 @@ app.whenReady().then(() => {
     if (bubbleDragTimeout) clearTimeout(bubbleDragTimeout)
     bubbleDragTimeout = setTimeout(() => { bubbleDrag = null; bubbleMoving = false; push() }, 5000)
   }
+  // Smooth bubble drag: while held, the main process follows the system pointer itself (~120 Hz) instead of
+  // waiting for each renderer event to cross IPC. Pen and touch move the system pointer on Windows too;
+  // if they ever do not, the renderer's own points (bubble:move) still drive it.
+  let follow: ReturnType<typeof setInterval> | null = null
+  let lastCursor = { x: NaN, y: NaN }, cursorStart = { x: 0, y: 0 }, cursorMovedAt = 0
+  const stopFollow = () => { if (follow) clearInterval(follow); follow = null }
+  const startFollow = () => {
+    stopFollow()
+    cursorStart = lastCursor = screen.getCursorScreenPoint()
+    follow = setInterval(() => {
+      if (!bubbleDrag || !bubble || bubble.isDestroyed()) return stopFollow()
+      const c = screen.getCursorScreenPoint()
+      if (c.x === lastCursor.x && c.y === lastCursor.y) return
+      lastCursor = c
+      cursorMovedAt = Date.now()
+      moveBubble(bubbleDrag.sx + c.x - cursorStart.x, bubbleDrag.sy + c.y - cursorStart.y)
+    }, 8)
+  }
   const moveBubble = (sx: number, sy: number) => {
     if (!bubble || !bubbleDrag || !Number.isFinite(sx) || !Number.isFinite(sy)) return
     const dx = sx - bubbleDrag.sx, dy = sy - bubbleDrag.sy
     if (!bubbleDrag.moved && Math.hypot(dx, dy) < 6) return
     bubbleDrag.moved = true
     const at = clampToScreen(Math.round(bubbleDrag.x + dx), Math.round(bubbleDrag.y + dy))
-    bubble.setPosition(at.x, at.y)
+    const [cx, cy] = bubble.getPosition()
+    if (cx !== at.x || cy !== at.y) bubble.setBounds({ x: at.x, y: at.y, width: BUBBLE, height: BUBBLE }) // fixed size: no DPI drift while moving
   }
   ipcMain.on('bubble:down', (e, sx: number, sy: number) => {
     if (!collapsed || !bubble || e.sender !== bubble.webContents || !Number.isFinite(sx) || !Number.isFinite(sy)) return
     const [x, y] = bubble.getPosition()
     bubbleDrag = { sx, sy, x, y, moved: false }; bubbleMoving = true; resetDragWatchdog()
+    startFollow()
   })
   ipcMain.on('bubble:move', (e, sx: number, sy: number) => {
     if (!collapsed || e.sender !== bubble?.webContents || !bubbleDrag) return
-    moveBubble(sx, sy); resetDragWatchdog()
+    if (Date.now() - cursorMovedAt > 60) moveBubble(sx, sy) // the system pointer is not moving: use the pen/touch points
+    resetDragWatchdog()
   })
   ipcMain.on('bubble:up', (e, sx: number, sy: number, cancel: boolean) => {
     if (!collapsed || e.sender !== bubble?.webContents || !bubbleDrag) return
-    if (!cancel) moveBubble(sx, sy)
+    stopFollow()
+    if (!cancel && Date.now() - cursorMovedAt > 60) moveBubble(sx, sy)
     const tap = !cancel && !bubbleDrag.moved
     if (bubbleDrag.moved && bubble && !bubble.isDestroyed()) { const [x, y] = bubble.getPosition(); bubblePos = { x, y } }
     bubbleDrag = null; bubbleMoving = false

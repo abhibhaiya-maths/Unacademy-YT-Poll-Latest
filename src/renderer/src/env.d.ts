@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 declare global {
-  type TgState = { state: 'ready' | 'none' | 'offline' | 'not_setup'; title: string; link: string; ok: boolean; polls: number; sentAt: number }
+  type TgState = { state: 'ready' | 'none' | 'offline' | 'not_setup'; title: string; link: string; ok: boolean; polls: number; sentAt: number; sentPolls: number }
   type CardData = import('../../core/dailyCard').CardData
   interface Window {
     api: {
@@ -37,7 +37,7 @@ declare global {
       hofHideGroup(id: string): Promise<boolean>
       tgGet(): Promise<TgState | null>
       tgData(): Promise<CardData | null>
-      tgSend(png: string): Promise<{ ok: boolean; error?: string; wait?: number }>
+      tgSend(png: string): Promise<{ ok: boolean; error?: string; wait?: number; sentAt?: number }>
       hofAddGroup(label: string): Promise<string | null>
       hofRefresh(): Promise<boolean>
       collapse(): Promise<void>
