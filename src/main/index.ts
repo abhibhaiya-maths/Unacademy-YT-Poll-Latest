@@ -21,6 +21,7 @@ import { cleanBrand, lookupBrand, brandLookupGate, olderThan, type Brand } from 
 import { buildMailto, CONTACT_EMAIL, INSTAGRAM_URL } from '../core/contact.ts'
 import { initUpdater, type UpdateInfo } from './updater.ts'
 import { guardIpc, lockDownWebContents, singleInstance } from './security.ts'
+import { setupNotes } from './notes.ts'
 import { bottomRight, fitSize, resizeAtAnchor, clampRect, FIT_WIDTH, COMPACT_WIDTH, MIN_PANEL_WIDTH, MIN_PANEL_HEIGHT, MIN_HISTORY_HEIGHT, type FitView } from '../core/windowGeometry.ts'
 
 const ICON = join(__dirname, '../../build/icon.png')
@@ -39,6 +40,47 @@ let teacherSized = false // once the teacher drags the resizer, their width AND 
 let sizeEpoch = 0
 let windowMoving = false // true while the teacher drags the panel: auto-size waits, so the drag never stutters
 let windowMovingTimer: ReturnType<typeof setTimeout> | null = null
+let selfMoveUntil = 0 // our own setBounds also fires 'move'; that must not count as the teacher dragging
+let pendingFit: { view: FitView; height: number; width: number } | null = null // a fit that arrived mid-drag, applied when the drag ends
+let teacherH = 0 // the height the teacher chose with the resizer (results screens may grow past it, never below)
+let userResizing = false
+const TALL_VIEWS = new Set<string>(['revealed', 'overall'])
+function setBoundsSelf(next: Electron.Rectangle) {
+  if (!win || win.isDestroyed()) return
+  selfMoveUntil = Date.now() + 400
+  win.setBounds(next)
+}
+function applyFit(view: FitView, height: number, measuredWidth: number) {
+  if (!win || win.isDestroyed() || !unlocked() || win.isMaximized() || resizing) return
+  const b = win.getBounds(), wa = screen.getDisplayMatching(b).workArea
+  const changedView = fitView !== view
+  if (changedView) {
+    // A manually chosen width survives navigation; only height is re-fitted.
+    if (manualFit && fitView !== null) fitWidth = b.width
+    fitView = view; manualFit = false
+    win.setMinimumSize(MIN_WIN_W, MIN_WIN_H)
+  }
+  const zoom = win.webContents.getZoomFactor()
+  if (teacherSized) {
+    // The teacher's size wins, with one exception: the results / Overall screens always get room for
+    // 10 names. They grow (keeping the teacher's width) and go back to the teacher's height afterwards.
+    const base = teacherH || b.height
+    let h = base
+    if (TALL_VIEWS.has(view)) h = Math.max(base, fitSize(wa, view, height, zoom, b.width).height)
+    if (Math.abs(b.height - h) > 2) setBoundsSelf(resizeAtAnchor(wa, b, { width: b.width, height: h }))
+    return
+  }
+  if (manualFit) return
+  void measuredWidth
+  const size = fitSize(wa, view, height, zoom, fitWidth ?? Math.round(COMPACT_WIDTH * zoom)) // one steady width (300) on every screen; long names shorten with …
+  const next = resizeAtAnchor(wa, b, size)
+  // Keep the panel steady on screen (and in OBS): inside one screen it may grow, but it only shrinks
+  // for a real change (>= 48 DIP) and never while a poll is running.
+  const shrink = b.height - next.height
+  if (!changedView && shrink > 0 && (shrink < 48 || view === 'running')) return
+  // tolerance on both sides: Windows display scaling (125 % / 150 %) rounds a 300-wide window to 299/301
+  if (Math.abs(b.height - next.height) > 2 || Math.abs(b.width - next.width) > 2) setBoundsSelf(next)
+}
 const MIN_WIN_W = 180 // smallest window the teacher may drag to; below ~250 the content scrolls instead of squeezing
 const MIN_WIN_H = 140
 let fitWidth: number | null = null
@@ -341,12 +383,18 @@ function createWindow() {
   sizedFor = 'login'
   win.on('maximize', push)
   win.on('unmaximize', () => { fitView = null; manualFit = false; fitWidth = null; push() })
-  win.on('will-resize', () => { manualFit = true; teacherSized = true })
+  win.on('will-resize', () => { manualFit = true; teacherSized = true; userResizing = true })
+  win.on('resized', () => { if (userResizing && win && !win.isDestroyed()) teacherH = win.getBounds().height; userResizing = false })
   // Native drag of the title bar: hold every programmatic resize until the window has been still for 350 ms.
   const movingNow = () => {
+    if (Date.now() < selfMoveUntil) return // our own resize, not the teacher
     windowMoving = true
     if (windowMovingTimer) clearTimeout(windowMovingTimer)
-    windowMovingTimer = setTimeout(() => { windowMoving = false }, 350)
+    windowMovingTimer = setTimeout(() => {
+      windowMoving = false
+      const p = pendingFit; pendingFit = null
+      if (p) applyFit(p.view, p.height, p.width) // nothing measured during the drag is lost
+    }, 350)
   }
   win.on('will-move', movingNow)
   win.on('move', movingNow)
@@ -666,6 +714,41 @@ app.whenReady().then(() => {
     })
   }
   ipcMain.handle('tg:data', (e) => (tgOk(e) && hof.activeGroup ? cardData() : null))
+  // Class Notes / Giveaway PDFs: compressed in hidden windows, sent through the same server function
+  setupNotes({
+    owner: () => win,
+    allowed: tgOk,
+    preload: join(__dirname, '../preload/compress.js'),
+    load: (w) => {
+      const dev = process.env['ELECTRON_RENDERER_URL']
+      if (dev) void w.loadURL(dev + '/compressor.html')
+      else void w.loadFile(join(__dirname, '../renderer/compressor.html'))
+    },
+    assetDirs: () => [join(__dirname, '../renderer/pdfjs'), join(app.getAppPath(), 'node_modules/pdfjs-dist')],
+    info: () => ({ group: hof.activeGroup ? cohortLabel(hof.activeGroup) : null, date: tgDate(), username: activeUser || null }),
+    send: async ({ bytes, filename, caption }) => {
+      const token = await cloud.freshToken()
+      if (token === 'offline') return { ok: false, error: 'offline' }
+      if (token === 'signedout') return { ok: false, error: 'not_signed_in' }
+      const form = new FormData()
+      form.append('caption', caption)
+      form.append('filename', filename)
+      form.append('document', new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], { type: 'application/pdf' }), filename)
+      try {
+        const r = await fetch(SUPABASE_URL + '/functions/v1/telegram-send', {
+          method: 'POST',
+          headers: { apikey: SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + token, 'x-pv-kind': 'doc' },
+          body: form,
+          signal: AbortSignal.timeout(180_000) // a 19 MB piece on slow internet
+        })
+        const b: any = await r.json().catch(() => null)
+        if (r.ok && b?.ok) return { ok: true }
+        return { ok: false, error: String(b?.error ?? (r.status === 404 ? 'not_setup' : r.status === 413 ? 'too_big' : 'telegram_failed')), wait: Number(b?.wait) || 0 }
+      } catch (err: any) {
+        return { ok: false, error: err?.name === 'TimeoutError' ? 'slow_upload' : 'offline' }
+      }
+    }
+  })
   ipcMain.handle('tg:send', async (e, dataUrl: unknown) => {
     if (!tgOk(e)) return { ok: false, error: 'not_signed_in' }
     if (!hof.activeGroup || session.pollCount() === 0) return { ok: false, error: 'no_polls' }
@@ -722,26 +805,10 @@ app.whenReady().then(() => {
   })
   // Measure the actual content; never call maximize for an automatic fit.
   ipcMain.on('win:fit', (e, view: FitView, height: number, measuredWidth = 0) => {
-    if (!win || win.isDestroyed() || e.sender !== win.webContents || !unlocked() || win.isMaximized() || resizing || windowMoving) return
+    if (!win || win.isDestroyed() || e.sender !== win.webContents) return
     if (!Object.hasOwn(FIT_WIDTH, view) || !Number.isFinite(height) || height < 1 || height > 100000) return
-    const b = win.getBounds(), wa = screen.getDisplayMatching(b).workArea
-    const changedView = fitView !== view
-    if (fitView !== view) {
-      // A manually chosen width survives navigation; only height is re-fitted.
-      if (manualFit && fitView !== null) fitWidth = b.width
-      fitView = view; manualFit = false
-      win.setMinimumSize(MIN_WIN_W, MIN_WIN_H)
-    }
-    if (manualFit || teacherSized) return // the teacher's own size wins
-    const size = fitSize(wa, view, height, win.webContents.getZoomFactor(), fitWidth ?? Math.round(COMPACT_WIDTH * win.webContents.getZoomFactor())) // one steady width (300) on every screen; long names shorten with …
-    const next = resizeAtAnchor(wa, b, size)
-    // Keep the panel steady on screen (and in OBS): inside one screen it may grow, but it only shrinks
-    // for a real change (>= 48 DIP) and never while a poll is running.
-    const shrink = b.height - next.height
-    if (!changedView && shrink > 0 && (shrink < 48 || view === 'running')) return
-    // tolerance on both sides: Windows display scaling (125 % / 150 %) rounds a 300-wide window to 299/301,
-    // and re-setting it on every chat update is what made dragging feel sticky
-    if (Math.abs(b.height - next.height) > 2 || Math.abs(b.width - next.width) > 2) win.setBounds(next)
+    if (windowMoving || resizing) { pendingFit = { view, height, width: Number(measuredWidth) || 0 }; return }
+    applyFit(view, height, Number(measuredWidth) || 0)
   })
   ipcMain.on('win:resizeStart', (e, sx: number, sy: number) => {
     if (!win || e.sender !== win.webContents || win.isMaximized() || !Number.isFinite(sx) || !Number.isFinite(sy)) return
@@ -760,12 +827,14 @@ app.whenReady().then(() => {
   // Double-tap the resize grip: back to automatic size (300 wide, height fits each screen)
   ipcMain.on('win:autoSize', (e) => {
     if (e.sender !== win?.webContents) return
-    teacherSized = false; manualFit = false; fitWidth = null; fitView = null; sizeEpoch++
+    teacherSized = false; manualFit = false; fitWidth = null; fitView = null; teacherH = 0; sizeEpoch++
     push()
   })
   ipcMain.on('win:resizeEnd', (e) => {
     if (e.sender !== win?.webContents) return
     resizing = null
+    if (win && !win.isDestroyed()) teacherH = win.getBounds().height
+    pendingFit = null
   })
   // Pointer input supports pen/touch/mouse across the entire bubble. Only bubble IPC is accepted.
   const resetDragWatchdog = () => {

@@ -15,6 +15,6 @@ export function isTrustedUrl(url: string | undefined | null, devUrl?: string | n
       /* ignore bad dev url */
     }
   }
-  if (u.protocol === 'file:') return /\/renderer\/index\.html$/.test(decodeURIComponent(u.pathname))
+  if (u.protocol === 'file:') return /\/renderer\/(index|compressor)\.html$/.test(decodeURIComponent(u.pathname))
   return false
 }

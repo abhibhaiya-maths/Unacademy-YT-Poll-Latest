@@ -1,5 +1,13 @@
 /// <reference types="vite/client" />
 declare global {
+  type NotesTab = 'notes' | 'gift'
+  type NoteItem = {
+    id: string; tab: NotesTab; name: string; size: number
+    state: 'added' | 'queued' | 'compressing' | 'ready' | 'sending' | 'sent' | 'error'
+    done: number; total: number; out: number; nParts: number; sentParts: number
+    choice?: 'original' | 'lossless' | 'image'; err?: string
+  }
+  type NotesState = { items: NoteItem[]; sending: NotesTab[] }
   type TgState = { state: 'ready' | 'none' | 'offline' | 'not_setup'; title: string; link: string; ok: boolean; polls: number; sentAt: number; sentPolls: number }
   type CardData = import('../../core/dailyCard').CardData
   interface Window {
@@ -36,6 +44,15 @@ declare global {
       hofSelectGroup(id: string): Promise<boolean>
       hofHideGroup(id: string): Promise<boolean>
       tgGet(): Promise<TgState | null>
+      notesGet(): Promise<NotesState | null>
+      onNotes(cb: (s: NotesState) => void): () => void
+      notesPick(tab: NotesTab): Promise<{ added: number; skipped: number }>
+      notesAdd(tab: NotesTab, paths: string[]): Promise<{ added: number; skipped: number }>
+      notesRemove(id: string): Promise<boolean>
+      notesCompress(tab: NotesTab): Promise<number>
+      notesSend(tab: NotesTab, title: string): Promise<{ ok: boolean; error?: string }>
+      notesClearSent(tab: NotesTab): Promise<boolean>
+      filePath(f: File): string
       tgData(): Promise<CardData | null>
       tgSend(png: string): Promise<{ ok: boolean; error?: string; wait?: number; sentAt?: number }>
       hofAddGroup(label: string): Promise<string | null>

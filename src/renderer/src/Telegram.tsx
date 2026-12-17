@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { drawReportCard } from './reportCard'
+import NotesTab from './Notes'
 
 const ERR: Record<string, string> = {
   no_channel: 'No Telegram Channel Is Set For You Yet. Ask Your Admin To Add It.',
@@ -29,6 +30,7 @@ export default function TelegramPanel({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [justSent, setJustSent] = useState(false)
+  const [tab, setTab] = useState<'board' | NotesTab>('board')
   const load = async () => {
     const s = await window.api.tgGet()
     setT(s)
@@ -69,7 +71,7 @@ export default function TelegramPanel({ onClose }: { onClose: () => void }) {
           <span className="tglogo" aria-hidden>
             <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M21.9 4.6 18.7 19.7c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.4 1.4 11.9c-1-.3-1-1 .2-1.5l18.9-7.3c.9-.3 1.6.2 1.4 1.5z" /></svg>
           </span>
-          <div><strong>Telegram</strong><small>Daily Leaderboard Card</small></div>
+          <div><strong>Telegram</strong><small>Leaderboard · Class Notes · Giveaway</small></div>
           <button className="wbtn" onClick={onClose} aria-label="Close">✕</button>
         </header>
         <div className="tgbody">
@@ -84,6 +86,12 @@ export default function TelegramPanel({ onClose }: { onClose: () => void }) {
               <div><b>{t.state === 'not_setup' ? 'Telegram Not Set Up Yet' : t.state === 'offline' ? 'No Internet' : 'No Channel Set For You'}</b><small>{t.state === 'offline' ? 'Connect To The Internet And Try Again.' : 'Ask Your Admin To Add Your Telegram Channel / Group.'}</small></div>
             </div>
           )}
+          <div className="tgtabs" role="tablist">
+            <button role="tab" aria-selected={tab === 'board'} className={tab === 'board' ? 'on' : ''} onClick={() => setTab('board')}>🏆<span>Leaderboard</span></button>
+            <button role="tab" aria-selected={tab === 'notes'} className={tab === 'notes' ? 'on' : ''} onClick={() => setTab('notes')}>📘<span>Class Notes</span></button>
+            <button role="tab" aria-selected={tab === 'gift'} className={'gift' + (tab === 'gift' ? ' on' : '')} onClick={() => setTab('gift')}>🎁<span>Giveaway</span></button>
+          </div>
+          {tab !== 'board' ? <NotesTab tab={tab} canSend={ready && !!t?.ok} /> : <>
           {preview ? (
             <button className="tgpreview" title="Tap To Enlarge" onClick={() => setBig(true)}><img src={preview} alt="Daily leaderboard card" /></button>
           ) : (
@@ -109,6 +117,7 @@ export default function TelegramPanel({ onClose }: { onClose: () => void }) {
               </>
             )
           })()}
+          </>}
         </div>
       </section>
       {big && preview && <button className="tgbig" onClick={(e) => { e.stopPropagation(); setBig(false) }} aria-label="Close preview"><img src={preview} alt="" /></button>}

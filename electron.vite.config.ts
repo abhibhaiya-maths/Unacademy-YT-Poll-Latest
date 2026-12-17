@@ -1,5 +1,25 @@
 import { defineConfig, externalizeDepsPlugin, bytecodePlugin } from 'electron-vite'
 import react from '@vitejs/plugin-react'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
+import { readdirSync, readFileSync } from 'node:fs'
+
+// pdf.js needs its fonts, character maps and image decoders at run time (class-notes PDF compressor).
+// They are copied next to the renderer as plain files; the main process hands them to the hidden
+// compressor window, so nothing is ever fetched from the internet.
+const pdfjsDir = dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'))
+const pdfjsAssets = () => ({
+  name: 'pdfjs-assets',
+  apply: 'build' as const,
+  generateBundle(this: any) {
+    for (const dir of ['cmaps', 'standard_fonts', 'wasm']) {
+      for (const f of readdirSync(join(pdfjsDir, dir))) {
+        if (/^quickjs/i.test(f)) continue // JavaScript-in-PDF engine: never needed for printing pages
+        this.emitFile({ type: 'asset', fileName: `pdfjs/${dir}/${f}`, source: readFileSync(join(pdfjsDir, dir, f)) })
+      }
+    }
+  }
+})
 
 // Anti-copying hardening (all free):
 //  - no source maps anywhere (nobody can map the shipped code back to our source)
@@ -16,11 +36,11 @@ export default defineConfig({
   preload: {
     // the preload runs in a sandbox, where bytecode cannot be loaded, so it is only minified
     plugins: [externalizeDepsPlugin()],
-    build: { sourcemap: false, minify: 'esbuild', rollupOptions: { input: { index: 'src/preload/index.ts' } } }
+    build: { sourcemap: false, minify: 'esbuild', rollupOptions: { input: { index: 'src/preload/index.ts', compress: 'src/preload/compress.ts' } } }
   },
   renderer: {
     root: 'src/renderer',
-    build: { sourcemap: false, minify: 'esbuild', rollupOptions: { input: 'src/renderer/index.html' } },
-    plugins: [react()]
+    build: { sourcemap: false, minify: 'esbuild', rollupOptions: { input: { index: 'src/renderer/index.html', compressor: 'src/renderer/compressor.html' } } },
+    plugins: [react(), pdfjsAssets()]
   }
 })

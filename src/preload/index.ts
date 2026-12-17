@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 
 // Only these safe actions are exposed to the UI.
 contextBridge.exposeInMainWorld('api', {
@@ -33,6 +33,19 @@ contextBridge.exposeInMainWorld('api', {
   tgGet: () => ipcRenderer.invoke('tg:get'),
   tgData: () => ipcRenderer.invoke('tg:data'),
   tgSend: (png: string) => ipcRenderer.invoke('tg:send', png),
+  notesGet: () => ipcRenderer.invoke('notes:get'),
+  onNotes: (cb: (s: any) => void) => {
+    const h = (_e: unknown, s: any) => cb(s)
+    ipcRenderer.on('notes:state', h)
+    return () => ipcRenderer.removeListener('notes:state', h)
+  },
+  notesPick: (tab: string) => ipcRenderer.invoke('notes:pick', tab),
+  notesAdd: (tab: string, paths: string[]) => ipcRenderer.invoke('notes:add', tab, paths),
+  notesRemove: (id: string) => ipcRenderer.invoke('notes:remove', id),
+  notesCompress: (tab: string) => ipcRenderer.invoke('notes:compress', tab),
+  notesSend: (tab: string, title: string) => ipcRenderer.invoke('notes:send', tab, title),
+  notesClearSent: (tab: string) => ipcRenderer.invoke('notes:clearSent', tab),
+  filePath: (f: File) => { try { return webUtils.getPathForFile(f) } catch { return '' } },
   hofHideGroup: (id: string) => ipcRenderer.invoke('hof:hideGroup', id) as Promise<boolean>,
   hofAddGroup: (label: string) => ipcRenderer.invoke('hof:addGroup', label) as Promise<string | null>,
   hofRefresh: () => ipcRenderer.invoke('hof:refresh') as Promise<boolean>,

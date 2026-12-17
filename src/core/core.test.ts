@@ -1234,7 +1234,7 @@ test('streaks: correct in a row up to the latest poll; wrong or skipped breaks i
 })
 
 import { buildCard, caption as cardCaption, pngBytes, SEND_ERRORS } from './dailyCard.ts'
-import { handle as tgSend, isPng } from '../../supabase/functions/telegram-send/index.ts'
+import { handle as tgSend, isPng, isPdf, cleanName as tgCleanName } from '../../supabase/functions/telegram-send/index.ts'
 import { tgTarget, tgProbe } from '../../supabase/functions/admin-users/index.ts'
 
 test('daily card: trend vs previous class, NEW, most improved, streak, badges; no trend without a previous class', () => {
@@ -1306,4 +1306,40 @@ test('telegram-send: only own channel, active account, png only, 45 s gap + dail
   assert.equal((await tgSend(input, { ...env, botToken: '' }, mk({ profile: active }) as any, form, () => now)).body.error, 'bot_not_configured')
   assert.equal((await tgSend({ ...input, authorization: '' }, env, mk({ profile: active }) as any, form, () => now)).status, 401)
   assert.ok(isPng(png))
+})
+
+test('telegram-send: PDFs go with sendDocument, PDF only, own limits, nothing else changes', async () => {
+  const env = { url: 'https://x.supabase.co', serviceKey: 'svc', fallbackApiKey: 'pub', botToken: 'tok' }
+  const pdf = new Uint8Array(200); pdf.set([0x25, 0x50, 0x44, 0x46, 0x2d])
+  const now = Date.parse('2026-12-17T10:00:00Z')
+  const calls: string[] = []
+  const bodies: any[] = []
+  const mk = (o: { sends?: any[] }) => async (u: string, init?: any) => {
+    calls.push((init?.method ?? 'GET') + ' ' + u)
+    if (init?.body && u.includes('/tg_sends')) bodies.push(JSON.parse(init.body))
+    const json = u.endsWith('/auth/v1/user') ? { id: '11111111-1111-4111-8111-111111111111' }
+      : u.includes('/profiles?id=eq.') && !init?.method ? [{ status: 'active', expires_at: null, tg_chat: '-1001', tg_ok: true }]
+      : u.includes('/tg_sends?') ? o.sends ?? []
+      : u.includes('/sendDocument') || u.includes('/sendPhoto') ? { ok: true }
+      : null
+    return { ok: true, status: 200, json: async () => json }
+  }
+  const forms: any[] = []
+  const form = (chat: string, cap: string, _p: Uint8Array, d?: { bytes: Uint8Array; name: string }) => { forms.push({ chat, cap, d }); return {} }
+  const input = { method: 'POST', authorization: 'Bearer t', apikey: 'pub', photo: null, caption: '📘 Class Notes', kind: 'doc' as const, doc: pdf, filename: 'Limits/L4?.pdf' }
+  const r = await tgSend(input, env, mk({}) as any, form, () => now)
+  assert.equal(r.status, 200)
+  assert.ok(calls.some((c) => c.includes('/sendDocument')) && !calls.some((c) => c.includes('/sendPhoto')))
+  assert.ok(calls.some((c) => c.includes('kind=eq.doc')))
+  assert.equal(forms[0].d.name, 'LimitsL4.pdf')
+  assert.equal(bodies.at(-1).kind, 'doc')
+  assert.equal(bodies.at(-1).bytes, 200)
+  assert.equal((await tgSend({ ...input, doc: new Uint8Array(200) }, env, mk({}) as any, form, () => now)).body.error, 'bad_pdf')
+  assert.equal((await tgSend(input, env, mk({ sends: Array(80).fill({ sent_at: new Date(now - 3_600_000).toISOString(), bytes: 1 }) }) as any, form, () => now)).body.error, 'doc_daily_limit')
+  assert.equal((await tgSend(input, env, mk({ sends: [{ sent_at: new Date(now - 3_600_000).toISOString(), bytes: 800 * 1024 * 1024 }] }) as any, form, () => now)).body.error, 'doc_daily_limit')
+  // a card sent right after PDFs is not blocked by them (cards count only cards)
+  const png = new Uint8Array(40); png.set([0x89, 0x50, 0x4e, 0x47])
+  assert.equal((await tgSend({ method: 'POST', authorization: 'Bearer t', apikey: 'pub', photo: png, caption: '' }, env, mk({}) as any, form, () => now)).status, 200)
+  assert.ok(isPdf(pdf) && !isPdf(new Uint8Array(21 * 1024 * 1024)))
+  assert.equal(tgCleanName(''), 'notes.pdf')
 })
