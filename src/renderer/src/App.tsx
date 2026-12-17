@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import logo from './logo.png'
 import Lock from './Lock'
-import UpdateBar from './UpdateBar'
+import UpdateBar, { UpdateChip } from './UpdateBar'
 import { TimerRing, AddTime } from './TimerRing'
 import type { UpdateInfo } from './UpdateBar'
 import { ModeIcon, Trophy, Medal, Crown } from './Icons'
@@ -406,6 +406,7 @@ export default function App() {
             <svg width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round"><rect x="1.8" y="1.8" width="10.4" height="10.4" rx="2" /></svg>
           )}
         </button>
+        <UpdateChip u={s.update} />
         <button className="wbtn" title="Close" onClick={() => { setAnalyticsOpen(false); closeAt.current = Date.now() + CLOSE_SECS * 1000; setCloseLeft(CLOSE_SECS) }}>✕</button>
       </header>
 

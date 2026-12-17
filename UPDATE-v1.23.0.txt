@@ -48,3 +48,10 @@ SERVER STEPS (in this order)
 GITHUB
 - Delete package-lock.json from the repo (new libraries pdf.js + pdf-lib; the build then installs fresh).
 - Upload all files, run the build with publish OFF, test on the smart board, then publish ON.
+
+v1.23.1 (same release line)
+- Update bar has ✕ ("Not Now"): hidden for that version. A small green ⬆ in the title bar shows it again.
+  Nothing forces the teacher mid-class; if they never tap it, the update installs quietly at the next close.
+- The app keeps looking for newer versions even while one is waiting, and "Restart & Update" checks once
+  more (max 8 s), so a late update always installs the newest version.
+- Admin "minimum version" lock is unchanged (owner-forced).

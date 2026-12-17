@@ -1497,3 +1497,10 @@ html[data-ph="running"] .btn.primary::after, html[data-ph="revealed"] .btn.prima
 div.bubble.native { -webkit-app-region: drag; cursor: grab; }
 div.bubble.native > :not(.bxp) { pointer-events: none; -webkit-app-region: drag; }
 div.bubble.native > button.bxp { -webkit-app-region: no-drag; pointer-events: auto; position: absolute; inset: auto auto 4px 4px; margin: 0; transform: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #0b1222; background: linear-gradient(135deg, #22d3ee, #6366f1); color: #fff; font-size: 13px; font-weight: 900; display: grid; place-items: center; padding: 0; cursor: pointer; box-shadow: 0 2px 8px #000a; touch-action: manipulation; z-index: 3; }
+
+/* update bar: ✕ = not now (for this version); a small ⬆ in the title bar brings it back */
+.updbar .updx { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 1px solid #10b98166; background: #052e1f; color: #a7f3d0; font-size: 13px; font-weight: 900; display: grid; place-items: center; padding: 0; cursor: pointer; touch-action: manipulation; }
+.updbar .updx:hover { background: #064e3b; }
+.wbtn.updchip { color: #052e1f; background: linear-gradient(135deg, #34d399, #10b981); font-weight: 900; box-shadow: 0 0 10px #10b98188; animation: updpulse 2.6s ease-in-out infinite; }
+@keyframes updpulse { 0%, 100% { box-shadow: 0 0 4px #10b98155; } 50% { box-shadow: 0 0 14px #10b981cc; } }
+@media (prefers-reduced-motion: reduce) { .wbtn.updchip { animation: none; } }
