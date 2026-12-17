@@ -2,6 +2,8 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 // The hidden PDF compressor window gets only these few calls (no app data, no network).
 contextBridge.exposeInMainWorld('cmp', {
+  hello: () => ipcRenderer.send('cmp:hello'),
+  stage: (id: string, stage: string) => ipcRenderer.send('cmp:stage', id, stage),
   onJob: (cb: (j: unknown) => void) => ipcRenderer.on('cmp:job', (_e, j) => cb(j)),
   onCancel: (cb: (id: string) => void) => ipcRenderer.on('cmp:cancel', (_e, id) => cb(id)),
   readChunk: (id: string, offset: number, length: number) => ipcRenderer.invoke('cmp:readChunk', id, offset, length),

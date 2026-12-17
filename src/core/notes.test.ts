@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { choose, partFileName, notesCaption, notesFooter, mb, pageScale, looksLikePdf, PART_MAX } from './notesPlan.ts'
+import { choose, partFileName, notesCaption, notesFooter, mb, pageScale, looksLikePdf, sizeHint, PART_MAX } from './notesPlan.ts'
 
 const M = 1024 * 1024
 test('notes: keeps real text when it is not much bigger, otherwise the compressed images', () => {
@@ -32,8 +32,13 @@ test('notes: sizes, render scale and PDF check', () => {
   assert.equal(mb(6.2 * M), '6.2 MB')
   assert.equal(mb(300 * 1024), '300 KB')
   assert.equal(Math.round(pageScale(595, 842) * 595), 1240) // A4 at 150 DPI
-  assert.ok(Math.max(1920, 1080) * pageScale(1920, 1080) <= 2400 + 0.01) // huge board page capped
+  assert.ok(Math.max(1920, 1080) * pageScale(1920, 1080) <= 2000 + 0.01) // huge board page capped
   assert.ok(looksLikePdf('a.pdf', new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d])))
   assert.ok(!looksLikePdf('a.png'))
   assert.ok(!looksLikePdf('a.pdf', new Uint8Array([1, 2, 3, 4, 5])))
+})
+test('notes: size hint helps choosing what to compress', () => {
+  assert.equal(sizeHint(25 * 1024), 'small')
+  assert.equal(sizeHint(6 * M), 'medium')
+  assert.equal(sizeHint(40 * M), 'must')
 })

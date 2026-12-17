@@ -4,15 +4,18 @@
 export const PART_MAX = 19 * 1024 * 1024
 /** Bigger files than this are refused before reading (they would not fit the compressor's memory). */
 export const INPUT_MAX = 700 * 1024 * 1024
-/** Above this the text-keeping clean-up is skipped (it holds the whole file in memory twice). */
-export const LOSSLESS_MAX = 60 * 1024 * 1024
+/** Above this the text-keeping clean-up is skipped (slow on big files; they are scans / board pages anyway). */
+export const LOSSLESS_MAX = 20 * 1024 * 1024
+/** Files between these sizes are done by two windows at once (first half / second half of the pages). */
+export const SPLIT_MIN = 3 * 1024 * 1024
+export const SPLIT_MAX = 120 * 1024 * 1024
 /** Files above this are compressed alone, never two at once. */
 export const BIG_FILE = 80 * 1024 * 1024
 /** A file this small is already fine for Telegram: sent as it is. */
 export const SMALL_ENOUGH = 1.5 * 1024 * 1024
 
 export type NotesTab = 'notes' | 'gift'
-export const QUALITY = { dpi: 150, jpeg: 0.74, maxPx: 2400 } as const
+export const QUALITY = { dpi: 150, jpeg: 0.74, maxPx: 2000 } as const
 
 export type Choice = 'original' | 'lossless' | 'image'
 /**
@@ -73,6 +76,11 @@ export function pageScale(widthPt: number, heightPt: number, dpi: number = QUALI
   const s = dpi / 72
   const long = Math.max(widthPt, heightPt) * s
   return long > maxPx ? s * (maxPx / long) : s
+}
+
+/** Size hint shown next to each file so the teacher can decide what to compress. */
+export function sizeHint(bytes: number): 'small' | 'medium' | 'must' {
+  return bytes <= SMALL_ENOUGH ? 'small' : bytes > PART_MAX ? 'must' : 'medium'
 }
 
 /** Only real PDF files (by name and by the first bytes). */

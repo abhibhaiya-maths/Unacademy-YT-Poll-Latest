@@ -5,14 +5,19 @@ Base: v1.22.1
 - Telegram panel now has 3 tabs: 🏆 Leaderboard · 📘 Class Notes · 🎁 Giveaway.
 - Add PDFs: drag-drop onto the tab, or "Choose PDFs" (many at once). "+ Add More PDFs" stays visible.
   ✕ on every file removes it (also stops its compression).
-- Step 1 "🗜️ Compress": runs on the teacher's computer in a hidden, separate window:
-    · every page becomes a sharp 150-DPI picture (long side max 2400 px, JPEG 74 %)
+- Every file shows its size (green = small, amber, red = over 19 MB). Tick only the files worth compressing
+  (big tick boxes; "Select All"), then "🗜️ Compress Selected". Unticked files up to 19 MB are sent as they are.
+  Files up to 1.5 MB are never compressed (ready at once). ✕ floats on each card's corner.
+- The Telegram panel closes only with ✕ / Esc (a stray tap outside no longer closes it).
+- Compress runs on the teacher's computer in hidden, separate windows (started when the tab opens;
+  15 s "hello" check, so it can never hang); a 3–120 MB file is split across two windows (~2x faster):
+    · every page becomes a sharp 150-DPI picture (long side max 2000 px, JPEG 74 %)
     · text PDFs that are already small, or whose clean-up is about as small, are kept as real text
     · anything above 19 MB is split automatically: "Name (Part 1 of 3).pdf"
     · input up to 700 MB; files > 80 MB are compressed alone, smaller ones two at a time
     · if the compressor window ever crashes, the panel keeps working; the file is retried once at
       110 DPI, then (if it fits) sent uncompressed
-  Tested: 12 MB/24 pages → 5.6 MB in 2 s; 238 MB/170 pages → 63 MB in 4 parts in 16 s (fast PC).
+  Tested: 12.5 MB/24 pages → 4.0 MB in 1.5 s; 238 MB/170 pages → 43 MB in 3 parts in 10 s (fast PC).
 - Step 2 "📤 Send": files go one by one (same order) through the telegram-send function → bot →
   the teacher's own channel. Nothing is stored in Supabase (only a log row: who, when, how big).
   Caption: "📘 Class Notes · <title or file name>" / "🎁 Free Giveaway · …", class + date, part.

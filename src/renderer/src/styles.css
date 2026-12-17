@@ -1462,3 +1462,33 @@ html[data-ph="running"] .btn.primary::after, html[data-ph="revealed"] .btn.prima
 .app .tgpanel .tgsendbtn.nsend.s-idle:not(:disabled) { background: linear-gradient(135deg, var(--nc), var(--nc2)) !important; color: #fff !important; box-shadow: 0 4px 16px color-mix(in srgb, var(--nc2) 45%, transparent); }
 .app .tgpanel .tgsendbtn.nsend { font-size: 14px; }
 .app .tgpanel .ncompress:disabled:not(.busy):not(.done) { opacity: .4; filter: grayscale(.4); }
+
+/* v1.23.0b — tick boxes, size next to every file, floating ✕, Select All + Compress Selected */
+.app .nlist { padding: 8px 8px 2px 2px; gap: 9px; max-height: 250px; }
+.app .nrow { position: relative; overflow: visible; contain: none; gap: 9px; padding: 8px 10px 8px 8px; }
+.app .nrow.picked { border-color: #f59e0b; background: #2a1f0d; }
+.ncheck { flex: none; width: 34px; height: 34px; border-radius: 9px; border: 2px solid #5b7ab0; background: #081226; color: #fff; font-size: 19px; font-weight: 900; display: grid; place-items: center; padding: 0; cursor: pointer; touch-action: manipulation; }
+.ncheck.on { border-color: #f59e0b; background: linear-gradient(135deg, #f59e0b, #ea580c); box-shadow: 0 0 10px #f59e0b66; }
+.ncheck.sm { width: 24px; height: 24px; border-radius: 7px; font-size: 14px; }
+.nstat { flex: none; width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; font-size: 11px; font-weight: 900; color: #fff; background: #1d2c4a; }
+.nstat.s-ready, .nstat.s-sent { background: linear-gradient(180deg, #22c55e, #15803d); font-size: 16px; }
+.nstat.s-compressing { background: linear-gradient(135deg, #f59e0b, #ea580c); }
+.nstat.s-sending { background: linear-gradient(135deg, var(--nc), var(--nc2)); font-size: 16px; }
+.nstat.s-error { background: #b91c1c; font-size: 16px; }
+.app .ntext { cursor: default; }
+.nline { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.nline b { flex: 1; min-width: 0; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nsize { flex: none; font-size: 11px; font-weight: 900; padding: 2px 7px; border-radius: 999px; letter-spacing: .01em; }
+.nsize.small { color: #bbf7d0; background: #14532d; border: 1px solid #22c55e66; }
+.nsize.medium { color: #fde68a; background: #422006; border: 1px solid #f59e0b66; }
+.nsize.must { color: #fecaca; background: #450a0a; border: 1px solid #ef444488; }
+/* ✕ floats on the card's corner and gently glows, so it is easy to hit on a board */
+.app .nx { position: absolute; top: -9px; right: -9px; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #0b1222; background: #dc2626; color: #fff; font-size: 12px; display: grid; place-items: center; padding: 0; z-index: 2; box-shadow: 0 0 0 0 #ef4444aa; animation: nxglow 2.2s ease-in-out infinite; }
+.app .nx:hover, .app .nx:active { background: #ef4444; transform: scale(1.08); }
+@keyframes nxglow { 0%, 100% { box-shadow: 0 0 0 0 #ef444466; } 50% { box-shadow: 0 0 0 5px #ef444400, 0 0 10px #ef4444aa; } }
+@media (prefers-reduced-motion: reduce) { .app .nx { animation: none; } }
+.nbar2 { display: flex; gap: 6px; align-items: stretch; }
+.nall { font: inherit; flex: none; display: flex; align-items: center; gap: 7px; padding: 0 10px; border-radius: 11px; border: 1px solid #2f4774; background: #081226; color: #dbeafe; font-size: 12px; font-weight: 800; cursor: pointer; touch-action: manipulation; }
+.nall.on .ncheck { border-color: #f59e0b; background: linear-gradient(135deg, #f59e0b, #ea580c); }
+.nall:disabled { opacity: .45; cursor: default; }
+.app .nbar2 .ncompress { flex: 1; min-width: 0; }

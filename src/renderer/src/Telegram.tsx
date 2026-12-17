@@ -65,7 +65,7 @@ export default function TelegramPanel({ onClose }: { onClose: () => void }) {
   const ready = t?.state === 'ready' || (t?.state === 'offline' && !!t.title)
   const where = t?.title || t?.link
   return (
-    <div className="tgshade" onClick={onClose}>
+    <div className="tgshade">
       <section className="tgpanel" role="dialog" aria-label="Telegram" onClick={(e) => e.stopPropagation()}>
         <header className="tghead">
           <span className="tglogo" aria-hidden>

@@ -1,23 +1,30 @@
 // Runs in a hidden, separate window: if a huge PDF ever exhausts memory, only this window dies,
 // never the poll panel. One page at a time, everything released after each page.
-import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
-import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
-import { PDFDocument } from 'pdf-lib'
-import { choose, pageScale, PART_MAX, LOSSLESS_MAX, SMALL_ENOUGH, QUALITY } from '../../core/notesPlan'
+// The PDF engines load only when the first job needs them, so this window is ready instantly
+// and says "hello" to the main process; if an engine cannot load, the job fails at once (never hangs).
+import { pageScale, PART_MAX, LOSSLESS_MAX, SMALL_ENOUGH, QUALITY } from '../../core/notesPlan'
 
-type Job = { id: string; size: number; dpi?: number }
+type Job = { id: string; size: number; dpi?: number; half?: 0 | 1; lossless?: boolean }
 type Cmp = {
+  hello(): void
   onJob(cb: (j: Job) => void): void
   onCancel(cb: (id: string) => void): void
   readChunk(id: string, offset: number, length: number): Promise<Uint8Array | null>
   asset(kind: string, name: string): Promise<Uint8Array | null>
+  stage(id: string, stage: string): void
   progress(id: string, done: number, total: number): void
   part(id: string, set: 'image' | 'lossless', index: number, bytes: Uint8Array): Promise<boolean>
-  done(id: string, r: { choice: 'original' | 'lossless' | 'image'; pages: number; parts: number; out: number }): void
+  done(id: string, r: { pages: number; imageOut: number | null; imageParts: number; lossless: number | null }): void
   fail(id: string, code: string): void
 }
 const cmp = (window as any).cmp as Cmp
-pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
+
+let engines: Promise<{ pdfjs: any; PDFDocument: any }> | null = null
+const loadEngines = () => (engines ??= (async () => {
+  const [pdfjs, lib, worker] = await Promise.all([import('pdfjs-dist/legacy/build/pdf.mjs'), import('pdf-lib'), import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url')])
+  pdfjs.GlobalWorkerOptions.workerSrc = worker.default
+  return { pdfjs, PDFDocument: lib.PDFDocument }
+})())
 
 /** cMaps, fonts and image decoders come from the app itself through the main process (no file:// fetch) */
 class IpcData {
@@ -36,7 +43,7 @@ class Cancelled extends Error {}
 const check = (id: string) => { if (cancelled.has(id)) throw new Cancelled() }
 
 const canvas = document.createElement('canvas')
-const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: false })!
+const ctx = canvas.getContext('2d', { alpha: false })!
 const toJpeg = (q: number) => new Promise<Uint8Array>((res, rej) => canvas.toBlob((b) => (b ? b.arrayBuffer().then((a) => res(new Uint8Array(a)), rej) : rej(new Error('jpeg'))), 'image/jpeg', q))
 
 async function renderPage(page: any, scale: number): Promise<Uint8Array> {
@@ -51,11 +58,15 @@ async function renderPage(page: any, scale: number): Promise<Uint8Array> {
 
 let busy = Promise.resolve()
 cmp.onJob((job) => { busy = busy.then(() => run(job)).catch(() => {}) })
+cmp.hello()
+// warm the engines in the background so the first real job starts at once
+setTimeout(() => { void loadEngines().catch(() => {}) }, 50)
 
 async function run(job: Job) {
   const { id } = job
   let doc: any = null
   try {
+    cmp.stage(id, 'reading')
     // the file comes in 16 MB pieces straight into this window: the main app never holds it whole
     const data = new Uint8Array(job.size)
     for (let off = 0; off < job.size; off += CHUNK) {
@@ -64,47 +75,54 @@ async function run(job: Job) {
       if (!c || !c.length) return cmp.fail(id, 'unreadable')
       data.set(c.length > job.size - off ? c.subarray(0, job.size - off) : c, off)
     }
+    let E: { pdfjs: any; PDFDocument: any }
+    try { E = await loadEngines() } catch { return cmp.fail(id, 'engine') }
     check(id)
     const original = data.length
 
-    // 1) already small: send as it is
-    if (original <= SMALL_ENOUGH) {
-      const pages = await countPages(data.slice())
-      return cmp.done(id, { choice: 'original', pages, parts: 1, out: original })
-    }
-
-    // 2) text-keeping clean-up (only for files that fit comfortably in memory)
+    // 1) the text-keeping clean-up (whole file or first half only; small files only)
     let lossless: number | null = null
-    let losslessBytes: Uint8Array | null = null
-    if (original <= LOSSLESS_MAX) {
+    if (job.lossless && original <= LOSSLESS_MAX && original > SMALL_ENOUGH) {
+      cmp.stage(id, 'cleaning')
       try {
-        const d = await PDFDocument.load(data.slice(), { ignoreEncryption: false, updateMetadata: false, throwOnInvalidObject: false })
-        losslessBytes = await d.save({ useObjectStreams: true, addDefaultPage: false })
-        lossless = losslessBytes.length
-      } catch { /* encrypted or unusual file: the image route still works */ }
+        const d = await E.PDFDocument.load(data.slice(), { ignoreEncryption: false, updateMetadata: false, throwOnInvalidObject: false })
+        const bytes: Uint8Array = await d.save({ useObjectStreams: true, addDefaultPage: false })
+        if (bytes.length <= PART_MAX) {
+          await cmp.part(id, 'lossless', 0, bytes)
+          lossless = bytes.length
+          // much smaller already, text stays real: no need to turn pages into pictures
+          if (bytes.length <= original * 0.45) return cmp.done(id, { pages: d.getPageCount(), imageOut: null, imageParts: 0, lossless })
+        }
+      } catch { /* encrypted or unusual file: the picture route still works */ }
     }
     check(id)
 
-    // 3) every page as a sharp 150-DPI picture, in pieces of at most PART_MAX
-    doc = await pdfjs.getDocument({
+    // 2) pages as sharp 150-DPI pictures, in pieces of at most PART_MAX
+    cmp.stage(id, 'opening')
+    doc = await E.pdfjs.getDocument({
       data,
       BinaryDataFactory: IpcData as any,
       cMapUrl: 'app/', standardFontDataUrl: 'app/', wasmUrl: 'app/', useWorkerFetch: false,
-      isEvalSupported: false, enableXfa: false, disableFontFace: false, stopAtErrors: false
+      isEvalSupported: false, enableXfa: false, stopAtErrors: false
     } as any).promise
     const total: number = doc.numPages
+    // two windows can share one file: the first takes the first half of the pages, the second the rest
+    const mid = Math.ceil(total / 2)
+    const from = job.half === 1 ? mid + 1 : 1
+    const to = job.half === 0 ? mid : total
     const dpi = job.dpi ?? QUALITY.dpi
-    let out = await PDFDocument.create()
+    let out = await E.PDFDocument.create()
     let partBytes = 0, partIdx = 0, imageTotal = 0, pagesInPart = 0
     const flush = async () => {
       if (!pagesInPart) return
-      const bytes = await out.save({ useObjectStreams: true })
+      const bytes: Uint8Array = await out.save({ useObjectStreams: true })
       imageTotal += bytes.length
       check(id)
       await cmp.part(id, 'image', partIdx++, bytes)
-      out = await PDFDocument.create(); partBytes = 0; pagesInPart = 0
+      out = await E.PDFDocument.create(); partBytes = 0; pagesInPart = 0
     }
-    for (let i = 1; i <= total; i++) {
+    cmp.progress(id, 0, Math.max(0, to - from + 1))
+    for (let i = from; i <= to; i++) {
       check(id)
       const page = await doc.getPage(i)
       const base = page.getViewport({ scale: 1 })
@@ -121,20 +139,11 @@ async function run(job: Job) {
       const p = out.addPage([base.width, base.height])
       p.drawImage(img, { x: 0, y: 0, width: base.width, height: base.height })
       partBytes += jpg.length; pagesInPart++
-      cmp.progress(id, i, total)
-      if (i % 25 === 0) await doc.cleanup() // drop cached fonts / images of finished pages
-      await new Promise((r) => setTimeout(r, 0)) // let cancel messages in
+      cmp.progress(id, i - from + 1, to - from + 1)
+      if ((i - from + 1) % 25 === 0) await doc.cleanup() // drop cached fonts / images of finished pages
     }
     await flush()
-    canvas.width = canvas.height = 1
-
-    const pick = choose({ original, lossless, image: imageTotal })
-    if (pick === 'lossless' && losslessBytes) {
-      await cmp.part(id, 'lossless', 0, losslessBytes)
-      return cmp.done(id, { choice: 'lossless', pages: total, parts: 1, out: losslessBytes.length })
-    }
-    if (pick === 'original') return cmp.done(id, { choice: 'original', pages: total, parts: 1, out: original })
-    cmp.done(id, { choice: 'image', pages: total, parts: partIdx, out: imageTotal })
+    cmp.done(id, { pages: total, imageOut: imageTotal, imageParts: partIdx, lossless })
   } catch (e: any) {
     if (e instanceof Cancelled) return cmp.fail(id, 'cancelled')
     const n = String(e?.name ?? '')
@@ -144,8 +153,4 @@ async function run(job: Job) {
     cancelled.delete(id)
     try { await doc?.destroy() } catch { /* already gone */ }
   }
-}
-
-async function countPages(data: Uint8Array): Promise<number> {
-  try { return (await PDFDocument.load(data, { ignoreEncryption: true, updateMetadata: false })).getPageCount() } catch { return 0 }
 }

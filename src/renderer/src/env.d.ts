@@ -5,7 +5,7 @@ declare global {
     id: string; tab: NotesTab; name: string; size: number
     state: 'added' | 'queued' | 'compressing' | 'ready' | 'sending' | 'sent' | 'error'
     done: number; total: number; out: number; nParts: number; sentParts: number
-    choice?: 'original' | 'lossless' | 'image'; err?: string
+    choice?: 'original' | 'lossless' | 'image'; err?: string; stage?: string
   }
   type NotesState = { items: NoteItem[]; sending: NotesTab[] }
   type TgState = { state: 'ready' | 'none' | 'offline' | 'not_setup'; title: string; link: string; ok: boolean; polls: number; sentAt: number; sentPolls: number }
@@ -49,7 +49,8 @@ declare global {
       notesPick(tab: NotesTab): Promise<{ added: number; skipped: number }>
       notesAdd(tab: NotesTab, paths: string[]): Promise<{ added: number; skipped: number }>
       notesRemove(id: string): Promise<boolean>
-      notesCompress(tab: NotesTab): Promise<number>
+      notesCompress(tab: NotesTab, ids: string[]): Promise<number>
+      notesWarm(): Promise<boolean>
       notesSend(tab: NotesTab, title: string): Promise<{ ok: boolean; error?: string }>
       notesClearSent(tab: NotesTab): Promise<boolean>
       filePath(f: File): string
