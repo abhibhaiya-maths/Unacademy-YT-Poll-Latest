@@ -331,10 +331,18 @@ function fitWindow() {
   // grow / shrink from the panel's own bottom-right corner: it stays where the teacher put it
   win.setBounds(resizeAtAnchor(wa, b, want === 'login' ? { width: LOGIN_SIZE.w, height: LOGIN_SIZE.h } : { width: COMPACT_WIDTH, height: 450 }))
 }
+let lastHiddenPush = 0
 function push() {
   fitWindow()
-  const snap = snapshot()
-  for (const w of [win, bubble]) if (w && !w.isDestroyed() && !(w === bubble && bubbleMoving)) w.webContents.send('state', snap)
+  const snap: any = snapshot()
+  if (win && !win.isDestroyed() && (!collapsed || Date.now() - lastHiddenPush > 1000)) {
+    // while only the icon is visible, the hidden panel is updated at most once a second (less work = smoother drag)
+    lastHiddenPush = Date.now()
+    win.webContents.send('state', snap)
+  }
+  if (bubble && !bubble.isDestroyed() && collapsed && !bubbleMoving) {
+    bubble.webContents.send('state', { phase: snap.phase, endsAt: snap.endsAt, status: snap.status, brand: snap.brand, native: process.platform === 'win32' })
+  }
 }
 // batch UI updates (max ~4/sec) so heavy chat never freezes the panel
 setInterval(() => {
@@ -435,6 +443,9 @@ function createBubble() {
     backgroundColor: '#00000000',
     hasShadow: false,
     resizable: false,
+    maximizable: false, // a double-tap or a drag to the screen edge must never maximize / snap the icon
+    minimizable: false,
+    fullscreenable: false,
     skipTaskbar: true,
     ...(process.platform === 'darwin' ? { type: 'panel' as const } : {}),
     focusable: false, // tapping the icon never pulls focus away from the app underneath
@@ -444,7 +455,45 @@ function createBubble() {
   bubble.setAlwaysOnTop(true, 'screen-saver')
   macAllSpaces(bubble)
   load(bubble, 'bubble')
+  nativeBubbleDrag(bubble)
 
+}
+
+/**
+ * Windows: the icon is dragged by Windows itself (like any title bar), so it moves exactly with the pen /
+ * finger / mouse with no app code in between: no stutter. A press that ends without moving = tap = open.
+ * Windows tells us both moments directly: WM_NCLBUTTONDOWN (pressed) and WM_EXITSIZEMOVE / WM_NCLBUTTONUP (let go).
+ */
+function nativeBubbleDrag(b: BrowserWindow) {
+  if (process.platform !== 'win32') return
+  const WM_NCLBUTTONDOWN = 0x00a1, WM_NCLBUTTONUP = 0x00a2, WM_NCLBUTTONDBLCLK = 0x00a3, WM_EXITSIZEMOVE = 0x0232
+  let press: { t: number; x: number; y: number } | null = null
+  let safety: ReturnType<typeof setTimeout> | null = null
+  const release = () => {
+    if (!press || b.isDestroyed()) return
+    const p = press
+    press = null
+    if (safety) clearTimeout(safety)
+    bubbleMoving = false
+    const [x, y] = b.getPosition()
+    if (Math.hypot(x - p.x, y - p.y) < 6) { if (Date.now() - p.t < 1500) setImmediate(expand); return }
+    // moved: keep it fully on screen and remember the spot
+    const at = clampToScreen(x, y)
+    if (at.x !== x || at.y !== y) b.setPosition(at.x, at.y)
+    bubblePos = at
+    push()
+  }
+  b.hookWindowMessage(WM_NCLBUTTONDOWN, () => {
+    const [x, y] = b.getPosition()
+    press = { t: Date.now(), x, y }
+    bubbleMoving = true
+    if (safety) clearTimeout(safety)
+    safety = setTimeout(() => { press = null; bubbleMoving = false }, 20_000)
+  })
+  b.hookWindowMessage(WM_EXITSIZEMOVE, () => setImmediate(release))
+  b.hookWindowMessage(WM_NCLBUTTONUP, () => setImmediate(release))
+  b.hookWindowMessage(WM_NCLBUTTONDBLCLK, () => { press = null; bubbleMoving = false; setImmediate(expand) })
+  b.on('moved', () => setImmediate(release))
 }
 
 function clampToScreen(x: number, y: number) {
@@ -470,6 +519,7 @@ function collapse() {
 function expand() {
   if (!collapsed || !win || !bubble) return
   collapsed = false
+  lastHiddenPush = 0
   bubbleDrag = null; bubbleMoving = false
   if (bubbleDragTimeout) clearTimeout(bubbleDragTimeout)
   const bb = bubble.getBounds()

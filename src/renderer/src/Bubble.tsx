@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react'
 import type { PointerEvent } from 'react'
 import logo from './logo.png'
 
-/** Whole-surface pointer drag for pen, mouse and touch; a stationary tap expands. */
+/** Windows moves the icon itself (native drag, perfectly smooth for pen / touch / mouse); the main process
+ * turns a press that did not move into "open". Elsewhere: whole-surface pointer drag; a stationary tap expands. */
+const NATIVE = /Windows/i.test(navigator.userAgent)
 export default function Bubble() {
   const [s, setS] = useState<any>(null)
   const [left, setLeft] = useState(0)
@@ -43,6 +45,14 @@ export default function Bubble() {
   const st = s?.status?.state
   const dot = st === 'connected' ? 'ok' : st === 'connecting' || st === 'reconnecting' ? 'warn' : st === 'error' ? 'bad' : 'off'
 
+  if (NATIVE) return (
+    <div className="bubble native" title="Drag To Move · Tap To Open" aria-label="Polling app: drag to move, tap to open">
+      <div className="bdisc" />
+      <img className="blogo" src={s?.brand?.logo ?? logo} alt="" draggable={false} />
+      {running ? <span className="bbadge run">{left}s</span> : <span className={'bdot ' + dot} />}
+      <button className="bxp" aria-label="Open the polling app" title="Open" onClick={() => window.api.expand()}>⤢</button>
+    </div>
+  )
   return (
     <div className="bubble" title="Drag To Move · Tap To Open" role="button" tabIndex={0} aria-label="Open or drag polling app" onPointerDown={down} onPointerMove={move} onPointerUp={e=>end(e)} onPointerCancel={e=>end(e,true)} onLostPointerCapture={e=>end(e,true)} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();window.api.expand()}}}>
       <div className="bdisc" />

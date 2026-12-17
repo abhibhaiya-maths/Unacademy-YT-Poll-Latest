@@ -25,7 +25,16 @@ Base: v1.22.1
 - If the internet drops, Send again continues where it stopped.
 - Limits per teacher per day: 80 PDF files / 800 MB (cards unchanged: 30 per day, 45 s gap).
 
-2) RESULTS LIST FIX ("list suddenly small")
+2) SMOOTH ICON DRAG (Windows)
+- Cause of the stutter: the app moved the icon itself from the icon's own pointer positions; those
+  positions are measured inside the window that is moving, so every step was slightly off (and on
+  smart boards the system cursor does not follow pen / touch reliably), giving a jerky back-and-forth.
+- Now Windows drags the icon itself, like any title bar: no app code in the drag at all.
+  Tap (press without moving) still opens the panel (Windows' own press / release messages);
+  a small round ⤢ button on the icon also opens it. Double-tap cannot maximize it any more.
+- While only the icon is visible, the hidden panel is updated once a second (less work during drags).
+
+3) RESULTS LIST FIX ("list suddenly small")
 - Cause: the app's own resize also moves the window; that was mistaken for the teacher dragging it, so
   the second, correct size request after showing results was dropped. Now our own moves are ignored and
   a size request that arrives during a real drag is applied when the drag ends.

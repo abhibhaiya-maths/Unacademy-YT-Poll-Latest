@@ -1492,3 +1492,8 @@ html[data-ph="running"] .btn.primary::after, html[data-ph="revealed"] .btn.prima
 .nall.on .ncheck { border-color: #f59e0b; background: linear-gradient(135deg, #f59e0b, #ea580c); }
 .nall:disabled { opacity: .45; cursor: default; }
 .app .nbar2 .ncompress { flex: 1; min-width: 0; }
+
+/* v1.23.0 — the icon is dragged by Windows itself (no app code in the drag = no stutter) */
+div.bubble.native { -webkit-app-region: drag; cursor: grab; }
+div.bubble.native > :not(.bxp) { pointer-events: none; -webkit-app-region: drag; }
+div.bubble.native > button.bxp { -webkit-app-region: no-drag; pointer-events: auto; position: absolute; inset: auto auto 4px 4px; margin: 0; transform: none; width: 26px; height: 26px; border-radius: 50%; border: 2px solid #0b1222; background: linear-gradient(135deg, #22d3ee, #6366f1); color: #fff; font-size: 13px; font-weight: 900; display: grid; place-items: center; padding: 0; cursor: pointer; box-shadow: 0 2px 8px #000a; touch-action: manipulation; z-index: 3; }
