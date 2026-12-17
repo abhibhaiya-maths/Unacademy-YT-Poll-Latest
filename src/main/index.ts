@@ -3,6 +3,7 @@ import { buildCard, caption as tgCaption, pngBytes } from '../core/dailyCard.ts'
 import { cohortLabel } from '../core/cohorts.ts'
 import { join } from 'path'
 import { randomUUID } from 'node:crypto'
+import { hostname, release as osRelease } from 'node:os'
 import { AnalyticsTracker, selectValues, METRICS } from '../core/analytics.ts'
 import { AnalyticsStore } from '../core/analyticsStore.ts'
 import { writeFileSync, readFileSync, mkdirSync, rmSync, renameSync } from 'fs'
@@ -147,6 +148,58 @@ async function hofSync() {
   dirty = true
 }
 let resuming = false
+let adminOut = false // the admin logged this board out: the login screen says so
+
+// ---------- boards (v1.24): which smart boards an educator's app runs on (admin panel only)
+// A random id kept on this computer + its Windows name go with the 2-minute check. Purely extra:
+// any failure (offline, old server, anything) is ignored and never touches the poll.
+let boardKeyCache = ''
+function boardKey(): string {
+  if (boardKeyCache) return boardKeyCache
+  const f = join(app.getPath('userData'), 'board.json')
+  try {
+    const k = String(JSON.parse(readFileSync(f, 'utf8'))?.k ?? '')
+    if (/^[A-Za-z0-9-]{16,64}$/.test(k)) return (boardKeyCache = k)
+  } catch { /* first run on this computer */ }
+  const k = randomUUID()
+  try { mkdirSync(app.getPath('userData'), { recursive: true }); writeFileSync(f, JSON.stringify({ k }), 'utf8') } catch { /* still works for this run */ }
+  return (boardKeyCache = k)
+}
+let boardBusy = false
+/** tell the server this board is in use; true = the admin logged this login out */
+async function boardPing(kind: 'ping' | 'blocked'): Promise<boolean> {
+  if (boardBusy && kind === 'ping') return false
+  boardBusy = true
+  try {
+    const name = (() => { try { return hostname().slice(0, 64) } catch { return '' } })()
+    const sys = process.platform === 'win32' ? 'Windows ' + osRelease() : process.platform + ' ' + osRelease()
+    const r = await Promise.race([
+      cloud.rpc('device_ping', { p_key: boardKey(), p_name: name, p_version: app.getVersion(), p_os: sys, p_kind: kind }),
+      new Promise<null>((res) => setTimeout(() => res(null), 10_000))
+    ])
+    return !!(r && typeof r === 'object' && r.ok && r.body && r.body.logout === true)
+  } catch {
+    return false
+  } finally {
+    boardBusy = false
+  }
+}
+/** the admin logged this board out: end everything safely and show the login screen */
+async function adminLogoutHere() {
+  try {
+    if (phase === 'running') closePoll()
+    finishAnalytics()
+    watcher.stop()
+    wipeClass()
+    await Promise.race([hof.flush(), new Promise((r) => setTimeout(r, 3000))])
+  } catch { /* never stop the sign-out */ }
+  hof.setUser('')
+  licence.logout()
+  activeUser = ''
+  adminOut = true
+  if (collapsed) expand()
+  push()
+}
 let activeUser = '' // who the current class data belongs to
 let analytics: AnalyticsTracker | null = null
 let analyticsPoll = 0
@@ -316,7 +369,7 @@ function snapshot() {
   const who = cloud.current()
   if (unlocked()) return { ...snap, locked: false, lockWait: 0, lockBusy: false, lockStatus: '', user: who?.displayName ?? '', acc: licence.info(), hof: hof.view() }
   // locked: show nothing from the class
-  return { ...snap, locked: true, lockWait: cloud.waitSecs(), lockBusy: resuming, lockUser: lastUser(), lockStatus: outdated ? 'outdated' : licence.lockReason() || (who?.status ?? ''), user: '', status: { state: 'idle' } as typeof status, mode: null, phase: 'idle' as typeof phase, correct: null, correctLabel: null, total: 0, participants: [], bars: [], board: [], groups: [], correctCount: 0, overall: { polls: 0, board: [] }, streaks: {} }
+  return { ...snap, locked: true, lockWait: cloud.waitSecs(), lockBusy: resuming, lockUser: lastUser(), lockStatus: outdated ? 'outdated' : adminOut ? 'admin_logout' : licence.lockReason() || (who?.status ?? ''), user: '', status: { state: 'idle' } as typeof status, mode: null, phase: 'idle' as typeof phase, correct: null, correctLabel: null, total: 0, participants: [], bars: [], board: [], groups: [], correctCount: 0, overall: { polls: 0, board: [] }, streaks: {} }
 }
 function fitWindow() {
   if (!win || win.isDestroyed()) return
@@ -594,6 +647,8 @@ app.whenReady().then(() => {
       finishAnalytics()
       watcher.stop()
       closePoll()
+    } else if (await boardPing('ping')) {
+      await adminLogoutHere() // logged out from the admin panel
     }
     dirty = true
   }, 120_000)
@@ -958,7 +1013,10 @@ app.whenReady().then(() => {
         /* not important */
       }
     }
+    if (r.r === 'ok') adminOut = false
     if (r.r === 'ok' && r.access?.status === 'active') {
+      // this board shows up in the admin panel at once (not only after 2 minutes)
+      void boardPing('ping').then((out) => { if (out) void adminLogoutHere() })
       // a different teacher on this board starts with a clean slate
       // A different teacher on this board starts with a clean slate. The SAME teacher signing in again
       // (e.g. after the internet came back) keeps the class, its link and the Overall scores.
@@ -973,7 +1031,11 @@ app.whenReady().then(() => {
     }
     if (r.r === 'ok') void lookupBrand(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, normUsername(String(username ?? '')), brandFetch).then((b) => b !== 'error' && setBrand(b === 'none' ? null : b))
     // another device already holds this account: do not stay signed in here
-    if (r.access?.status === 'in_use') licence.logout()
+    // (the refused attempt is noted for the admin panel first: max 2.5 s, never blocks the screen for long)
+    if (r.access?.status === 'in_use') {
+      await Promise.race([boardPing('blocked'), new Promise((res) => setTimeout(res, 2500))])
+      licence.logout()
+    }
     push()
     return { r: r.r, wait: r.wait, status: r.access?.status ?? '' }
   })

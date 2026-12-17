@@ -1,0 +1,32 @@
+UNACADEMY YT POLL v1.24.0 — Smart boards in the admin panel + log out from the admin panel
+(Includes everything of v1.23.x: Class Notes / Giveaway PDFs, smooth native icon drag, update bar ✕.)
+
+ADMIN PANEL (owner only; nothing new is shown in the app)
+- Educator list: a small chip per educator, e.g. "🟢 4 boards · 2 active" (green = app open right now).
+- Educator drawer > "Smart boards · last 31 days":
+    Live now / Active (7 days) / Inactive / Boards (31 days)
+    every board: Windows computer name, city (from its internet address), live since / last seen,
+    first seen, hours in 30 days, app version, and a "Log Out" button for the live board
+    "Refused logins": someone tried this account on another board while it was open (wrong hands?)
+    "Log Out Everywhere": every board of this educator, also during a poll
+- A logged-out board shows the login screen within 2 minutes ("You were signed out by the admin").
+  The login is also cancelled on the server, so older app versions must sign in again too.
+- Suspend (existing) still locks a running app within 2 minutes.
+- Owner accounts may still be open on several boards (as before); teachers only on one at a time.
+
+HOW / SAFETY
+- Nothing is typed by hand: on its first run each computer gets a random id (kept in the app's data
+  folder) and sends it with the existing 2-minute check, plus the Windows computer name.
+- One row per educator per board; the 2-minute check only updates "last seen". Data older than 31 days
+  is deleted automatically. The browser never receives internet addresses or login ids.
+- City: looked up by the admin function (free service ipwho.is) only when you open a drawer, once per
+  address, then saved. Only city/region are shown.
+- The app treats all of this as extra: any failure (no internet, server not updated yet) is ignored and
+  never affects polls. 1000 educators = about 8 tiny requests a second for Supabase.
+
+STEPS (in this order)
+1. Supabase > SQL Editor: run supabase/009_boards.sql  (and 008_telegram_pdf.sql if not done yet)
+2. Supabase > Edge Functions > smart-service: paste supabase/functions/admin-users/index.ts > Deploy
+   (and telegram-send from v1.23 if not done yet)
+3. Cloudflare: upload the admin folder files to the same admin project (replace)
+4. GitHub: upload the app code > build (publish OFF) > test > publish ON

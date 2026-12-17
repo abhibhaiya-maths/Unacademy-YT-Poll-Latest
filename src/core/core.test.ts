@@ -1343,3 +1343,52 @@ test('telegram-send: PDFs go with sendDocument, PDF only, own limits, nothing el
   assert.ok(isPdf(pdf) && !isPdf(new Uint8Array(21 * 1024 * 1024)))
   assert.equal(tgCleanName(''), 'notes.pdf')
 })
+
+import { boardLive, cityOf } from '../../supabase/functions/admin-users/index.ts'
+test('admin boards: list with live/active, city once, logout one or all; owner only', async () => {
+  const env = { url: 'https://x.supabase.co', serviceKey: 'svc', fallbackApiKey: 'pub', botToken: '' }
+  const t = Date.parse('2026-12-17T12:00:00Z')
+  const iso = (ms: number) => new Date(t - ms).toISOString()
+  const calls: { u: string; init?: any }[] = []
+  const devs = [
+    { id: 'd1', name: 'STUDIO4-PC', app_version: '1.24.0', os: 'Windows', ip: '49.37.1.2', city: null, region: null, first_seen: iso(9e8), last_seen: iso(60_000), started_at: iso(3_600_000), minutes: 125, session_id: 's1', logout_sid: null },
+    { id: 'd2', name: '', app_version: '1.24.0', os: 'Windows', ip: '49.37.1.2', city: null, region: null, first_seen: iso(2e9), last_seen: iso(10 * 86400_000), started_at: iso(10 * 86400_000), minutes: 30, session_id: 's2', logout_sid: null },
+    { id: 'd3', name: 'LAB-PC', app_version: '1.24.0', os: 'Windows', ip: '', city: 'Lucknow', region: 'UP', first_seen: iso(9e8), last_seen: iso(30_000), started_at: iso(60_000), minutes: 5, session_id: 's3', logout_sid: 's3' }
+  ]
+  let owner = true
+  const f = async (u: string, init?: any) => {
+    calls.push({ u, init })
+    const json = u.endsWith('/rpc/is_owner') ? owner
+      : u.endsWith('/auth/v1/user') ? { email: 'boss@pollverse.example' }
+      : u.includes('/profiles?username=eq.') ? [{ id: '22222222-2222-4222-8222-222222222222', role: 'teacher' }]
+      : u.includes('/app_devices?user_id=eq.') ? devs
+      : u.includes('/app_device_events?') ? [{ kind: 'blocked', name: 'STUDIO2-PC', ip: '49.37.1.2', city: null, at: iso(7_200_000) }]
+      : u.includes('ipwho.is') ? { success: true, city: 'Bengaluru', region: 'Karnataka' }
+      : u.includes('/app_devices?select=') ? devs.map((d) => ({ ...d, user_id: '11111111-1111-4111-8111-111111111111' }))
+      : u.includes('/profiles?id=in.') ? [{ id: '11111111-1111-4111-8111-111111111111', username: 'ravi' }]
+      : u.includes('/rpc/admin_logout_devices') ? { ok: true, boards: 1, server_revoked: true }
+      : null
+    return { ok: true, status: 200, json: async () => json }
+  }
+  const call = (body: any) => adminHandle({ method: 'POST', authorization: 'Bearer tok', apikey: 'pub', body }, env, f as any, () => t)
+  const r = await call({ action: 'boards', username: 'ravi' })
+  assert.equal(r.status, 200)
+  assert.deepEqual([r.body.total, r.body.active, r.body.live], [3, 2, 1]) // d3 was logged out by the admin -> not live
+  assert.equal(r.body.boards[0].city, 'Bengaluru'); assert.equal(r.body.boards[1].name, 'Windows PC')
+  assert.equal(r.body.boards[0].hours, 2.1)
+  assert.equal(r.body.events[0].city, 'Bengaluru')
+  assert.equal(calls.filter((c) => c.u.includes('ipwho.is')).length, 1) // the same address asked once
+  assert.ok(!JSON.stringify(r.body).includes('49.37.1.2') && !JSON.stringify(r.body).includes('"s1"')) // no IP / session ids to the browser
+  const s = await call({ action: 'boards_summary' })
+  assert.deepEqual(s.body.by_username.ravi, { total: 3, active: 2, live: true })
+  const one = await call({ action: 'boards_logout', username: 'ravi', device_id: '33333333-3333-4333-8333-333333333333' })
+  assert.equal(one.body.ok, true)
+  assert.equal(JSON.parse(calls.filter((c) => c.u.includes('admin_logout_devices')).at(-1)!.init.body).p_device, '33333333-3333-4333-8333-333333333333')
+  await call({ action: 'boards_logout', username: 'ravi', device_id: 'all' })
+  assert.equal(JSON.parse(calls.filter((c) => c.u.includes('admin_logout_devices')).at(-1)!.init.body).p_device, null)
+  assert.equal((await call({ action: 'boards_logout', username: 'ravi', device_id: 'x' })).body.error, 'bad_device')
+  owner = false
+  assert.equal((await call({ action: 'boards', username: 'ravi' })).status, 403)
+  assert.equal(boardLive({ last_seen: iso(6 * 60_000) }, t), false)
+  assert.equal(await cityOf('192.168.1.4', f as any), null) // private addresses never leave
+})

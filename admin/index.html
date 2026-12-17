@@ -239,6 +239,24 @@ th{font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:
   #toasts{bottom:150px;left:12px;right:12px}.toast{min-width:0;max-width:none}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.bchip{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#1e293b;color:#cbd5e1;border:1px solid #334155;white-space:nowrap}
+.bchip.live{background:#052e1f;color:#6ee7b7;border-color:#10b98166}
+.bmini{grid-template-columns:repeat(4,minmax(0,1fr))!important;margin-bottom:10px}
+.bmini .okc{color:#34d399}
+.blist{display:grid;gap:6px}
+.brow{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:12px;background:#0b1222;border:1px solid #1f2b44}
+.brow.live{border-color:#10b98166;background:#062019}
+.brow.old{opacity:.6}
+.brow .t{flex:1;min-width:0;display:grid;gap:2px}
+.brow .t b{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brow .t b em{font-style:normal;font-weight:500;color:#94a3b8}
+.brow .t small{font-size:11.5px;color:#94a3b8}
+.bdotx{flex:none;width:10px;height:10px;border-radius:50%;background:#475569}
+.brow.live .bdotx{background:#34d399;box-shadow:0 0 0 4px #10b98133;animation:bpulse 1.8s infinite}
+@keyframes bpulse{50%{box-shadow:0 0 0 7px #10b98111}}
+.bblock{margin-top:10px;padding:10px 12px;border-radius:12px;background:#2a0b10;border:1px solid #fb718566;display:grid;gap:3px}
+.bblock b{font-size:12.5px;color:#fecdd3}.bblock small{font-size:11.5px;color:#fda4af}
+@media (max-width:640px){.bmini{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
 </style>
 </head>
 <body>
@@ -447,7 +465,7 @@ async function loadAll(soft) {
   loading = true; $('refreshBtn').classList.add('spin')
   await guard('Could not load data', async () => {
     await detectBrands()
-    const [t] = await Promise.all([rpc('admin_list_teachers'), loadUsage()])
+    const [t] = await Promise.all([rpc('admin_list_teachers'), loadUsage(), loadBoardsSummary()])
     teachers = t; lastSync = Date.now()
     for (const u of [...selected]) if (!teachers.some((x) => x.username === u)) selected.delete(u)
     const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '') && $('view').contains(document.activeElement)
@@ -455,6 +473,57 @@ async function loadAll(soft) {
     else render()
   })
   loading = false; $('refreshBtn').classList.remove('spin')
+}
+/* boards (v1.24): where each educator's app runs. Optional: if 009 is not run yet, nothing is shown. */
+let boardsSum = {}
+async function loadBoardsSummary() { try { const r = await fn({ action: 'boards_summary' }); boardsSum = (r && r.by_username) || {} } catch (e) { if (e.message === 'signed out') throw e; boardsSum = {} } }
+function boardsChip(username) {
+  const b = boardsSum[username]; if (!b || !b.total) return null
+  return h('span', { class: 'bchip' + (b.live ? ' live' : ''), title: 'Boards in the last 31 days' }, (b.live ? '🟢 ' : '🖥 ') + b.total + ' board' + (b.total === 1 ? '' : 's') + (b.active < b.total ? ' · ' + b.active + ' active' : ''))
+}
+function boardsCard(x) {
+  const body = h('div', {}, h('div', { class: 'mut' }, 'Loading boards…'))
+  const card = h('div', { class: 'card bcard', style: 'padding:14px;margin-top:10px' },
+    h('div', { class: 'ch', style: 'margin-bottom:8px' }, h('span', { class: 'hud' }, 'Smart boards · last 31 days'), h('span', {})), body)
+  const when = (s) => { const m = Math.round((Date.now() - Date.parse(s)) / 60000); return m < 2 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : Math.round(m / 1440) + ' days ago' }
+  const time = (s) => new Date(s).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+  const place = (b) => [b.city, b.region].filter(Boolean).join(', ') || 'City unknown'
+  const logout = (label, deviceId, sure) => dialog(h('b', {}, label), h('div', { class: 'mut' }, sure), h('div', { class: 'row-acts' },
+    h('button', { class: 'btn dng', onclick: async () => {
+      closeDlg()
+      await guard(label + ' failed', async () => {
+        const r = await fn({ action: 'boards_logout', username: x.username, device_id: deviceId })
+        toast(r.server_revoked ? '✓ Logged out. The board shows the login screen within 2 minutes.' : '✓ Logged out. New app versions show the login screen within 2 minutes.', 'ok')
+        await loadAll(true); load()
+      })
+    } }, 'Log Out'), h('button', { class: 'btn', onclick: closeDlg }, 'Cancel')))
+  async function load() {
+    let r
+    try { r = await fn({ action: 'boards', username: x.username }) } catch (e) { if (e.message !== 'signed out') body.replaceChildren(h('div', { class: 'mut' }, 'Could not load boards: ' + e.message)); return }
+    if (!r || !r.ok) { body.replaceChildren(h('div', { class: 'note warn' }, 'Switch this on once: run supabase/009_boards.sql in Supabase → SQL Editor, and deploy the new smart-service function.')); return }
+    const B = r.boards || [], E = r.events || []
+    const blocked = E.filter((e) => e.kind === 'blocked')
+    body.replaceChildren(
+      h('div', { class: 'mini bmini' },
+        h('div', {}, h('span', {}, 'Live now'), h('b', { class: r.live ? 'okc' : '' }, r.live ? '🟢 ' + r.live : '0')),
+        h('div', {}, h('span', {}, 'Active · 7 days'), h('b', {}, r.active)),
+        h('div', {}, h('span', {}, 'Inactive'), h('b', {}, r.total - r.active)),
+        h('div', {}, h('span', {}, 'Boards · 31 days'), h('b', {}, r.total))),
+      B.length ? h('div', { class: 'blist' }, ...B.map((b) => h('div', { class: 'brow' + (b.live ? ' live' : b.active ? '' : ' old') },
+        h('span', { class: 'bdotx' }),
+        h('div', { class: 't' },
+          h('b', {}, b.name, h('em', {}, ' · ' + place(b))),
+          h('small', {}, (b.live ? 'Live since ' + time(b.started_at) : 'Last seen ' + when(b.last_seen)) + ' · first ' + fmtDate(b.first_seen) + ' · ' + b.hours + ' h in 30 days' + (b.version ? ' · v' + b.version : ''))),
+        b.live ? h('button', { class: 'btn sm dng', onclick: () => logout('Log out ' + b.name + '?', b.id, 'The app on this board goes to the login screen within 2 minutes, even in the middle of a poll.') }, 'Log Out') : null)))
+        : h('div', { class: 'mut' }, 'No board yet. Boards appear after this educator signs in with app v1.24 or newer.'),
+      blocked.length ? h('div', { class: 'bblock' }, h('b', {}, '⛔ Refused logins (account was open elsewhere)'),
+        ...blocked.slice(0, 6).map((e) => h('small', {}, fmtDate(e.at) + ' ' + time(e.at) + ' · ' + (e.name || 'Windows PC') + (e.city ? ' · ' + e.city : '')))) : null,
+      h('div', { class: 'row-acts', style: 'justify-content:flex-start;margin-top:10px' },
+        h('button', { class: 'btn dng', onclick: () => logout('Log out ' + nameOf(x) + ' everywhere?', 'all', 'Every board with this account goes to the login screen (within 2 minutes on v1.24+; older versions at their next login check). Works during a poll too.') }, 'Log Out Everywhere'),
+        h('button', { class: 'btn', onclick: () => { body.replaceChildren(h('div', { class: 'mut' }, 'Loading boards…')); load() } }, 'Refresh')))
+  }
+  load()
+  return card
 }
 async function loadAudit() { await guard('Could not load audit log', async () => { audit = await rpc('admin_audit', { p_limit: 200 }) }) }
 
@@ -577,7 +646,7 @@ function vTeachers() {
     return h('div', { class: 'tr' + (selected.has(x.username) ? ' sel' : ''), onclick: () => openTeacher(x.username) },
       h('input', { type: 'checkbox', class: 'cb', 'aria-label': 'Select ' + x.username, checked: selected.has(x.username), onclick: (e) => { e.stopPropagation(); e.target.checked ? selected.add(x.username) : selected.delete(x.username); render() } }),
       h('div', { class: 'who' }, avatar(x.username, '', RING[a.k]), h('div', {}, h('b', {}, nameOf(x)), h('small', {}, '@' + x.username + ' · last login ' + (x.last_sign_in_at ? ago(x.last_sign_in_at).toLowerCase() : 'never')))),
-      h('div', { style: 'display:grid;gap:5px;justify-items:start' }, statusPill(x), x.in_use ? pill('use', 'In use') : null),
+      h('div', { style: 'display:grid;gap:5px;justify-items:start' }, statusPill(x), x.in_use ? pill('use', 'In use') : null, boardsChip(x.username)),
       h('div', { class: 'cell c-use' }, usage ? spark(u?.daily) : h('span', { class: 'dim' }, '—'), h('small', {}, usage ? (u?.last_class_at ? nf(u.polls_30d) + ' polls · last ' + ago(u.last_class_at).toLowerCase() : 'no poll data yet') : '')),
       h('div', { class: 'exp c-exp' }, h('div', { class: 'dial', style: '--p:' + pct + ';--dc:' + dc }), h('div', { class: 'cell' }, h('b', { style: 'font-size:13px' }, life ? '♾ Lifetime' : x.expires_at ? (d <= 0 ? 'Ended' : d + ' days left') : '—'), h('small', {}, x.expires_at ? fmtDate(x.expires_at) : life ? 'never expires' : ''))),
       h('div', { class: 'acts c-acts' }, h('button', { class: 'btn sm pri', onclick: (e) => { e.stopPropagation(); renew(x) } }, 'Renew'), h('button', { class: 'btn sm', onclick: (e) => { e.stopPropagation(); openTeacher(x.username) } }, 'Manage')))
@@ -641,6 +710,7 @@ async function openTeacher(username) {
       x.in_use ? btn('Force Sign-out', () => act('Force sign-out', () => rpc('admin_clear_session', { p_username: username }), username + ' freed. The other device locks at its next check.')) : btn('Copy Login ID', () => { navigator.clipboard?.writeText(username); toast('Copied ' + username, 'ok') }),
       btn('Delete', () => del(username), 'dng')),
     owner ? null : tgCard(x),
+    boardsCard(x),
     h('div', { class: 'ch', style: 'margin-top:8px' }, h('h3', {}, 'History'), h('span', { class: 'hud' }, 'audit log')), hist)
   $('drawer').classList.add('show'); $('scrim').classList.add('show')
   if (!audit) await loadAudit()

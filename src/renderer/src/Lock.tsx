@@ -25,6 +25,7 @@ const STATUS_MSG: Record<string, string> = {
   none: 'No Account Found. Please Contact The Admin.',
   outdated: 'Old Version. Please Update The App.',
   ended: 'Your Session Has Ended. Please Sign In Again.',
+  admin_logout: 'You Were Signed Out By The Admin. Please Sign In Again.',
   offline: 'Internet Was Off For Too Long. Please Connect and Sign In Again.'
 }
 const ERR_MSG: Record<string, string> = {

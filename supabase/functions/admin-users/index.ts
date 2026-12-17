@@ -69,6 +69,21 @@ export async function tgProbe(token: string, chat: string, f: FetchLike) {
   return { ok: true as const, chatId, type, title, can, status: st || 'not_member', bot: String(meB.result.username ?? '') }
 }
 
+/** a board is "live" while its app checked in within the last 5 minutes and was not logged out by the admin */
+export const boardLive = (d: { last_seen: string; session_id?: string; logout_sid?: string | null }, t: number) =>
+  t - Date.parse(d.last_seen) < 5 * 60_000 && !(d.logout_sid && d.logout_sid === d.session_id)
+export const IP_RE = /^(?:\d{1,3}\.){3}\d{1,3}$|^[0-9a-f:]{3,45}$/i
+/** approximate city of an internet address (free service, no key; only city/region are kept) */
+export async function cityOf(ip: string, f: FetchLike): Promise<{ city: string; region: string } | null> {
+  if (!IP_RE.test(ip) || /^(10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip)) return null
+  try {
+    const r: any = await Promise.race([f(`https://ipwho.is/${encodeURIComponent(ip)}?fields=success,city,region`), new Promise((res) => setTimeout(() => res(null), 2500))])
+    const b = r && r.ok ? await r.json() : null
+    if (!b?.success || !b.city) return null
+    return { city: String(b.city).slice(0, 60), region: String(b.region ?? '').slice(0, 60) }
+  } catch { return null }
+}
+
 async function j(res: { json(): Promise<any> }) {
   try {
     return await res.json()
@@ -290,6 +305,79 @@ export async function handle(
       if (!r.ok) return { status: 502, body: { error: 'delete_failed' } }
       await audit('delete_account', u, {})
       return { status: 200, body: { ok: true } }
+    }
+    case 'boards_summary': {
+      // for the educator list: per educator, boards seen in the last 31 days / active in 7 days / live now
+      const r = await f(`${env.url}/rest/v1/app_devices?select=user_id,last_seen,session_id,logout_sid&last_seen=gte.${encodeURIComponent(new Date(now() - 31 * 86400_000).toISOString())}&limit=20000`, { headers: svc }).catch(() => null)
+      if (!r || !r.ok) return { status: 200, body: { ok: false, by_user: {} } } // 009 not run yet: the panel simply shows nothing
+      const rows = ((await j(r)) ?? []) as any[]
+      const by: Record<string, { total: number; active: number; live: boolean }> = {}
+      for (const d of rows) {
+        const k = String(d.user_id)
+        const o = (by[k] ??= { total: 0, active: 0, live: false })
+        const seen = Date.parse(d.last_seen)
+        o.total++
+        if (now() - seen < 7 * 86400_000) o.active++
+        if (boardLive(d, now())) o.live = true
+      }
+      // the panel knows educators by username
+      const ids = Object.keys(by).filter((k) => UUID_RE.test(k))
+      const names: Record<string, any> = {}
+      if (ids.length) {
+        const pr = await f(`${env.url}/rest/v1/profiles?id=in.(${ids.join(',')})&select=id,username`, { headers: svc }).catch(() => null)
+        const ps = pr && pr.ok ? (((await j(pr)) ?? []) as any[]) : []
+        for (const x of ps) if (by[x.id]) names[x.username] = by[x.id]
+      }
+      return { status: 200, body: { ok: true, by_user: by, by_username: names } }
+    }
+    case 'boards': {
+      // one educator: every board (last 31 days), live / active / inactive, refused logins, city
+      const u = norm(b.username)
+      if (!USERNAME_RE.test(u)) return { status: 400, body: { error: 'bad_username' } }
+      const p = await profile(u)
+      if (!p) return { status: 404, body: { error: 'no_such_user' } }
+      const since = encodeURIComponent(new Date(now() - 31 * 86400_000).toISOString())
+      const [dr, er] = await Promise.all([
+        f(`${env.url}/rest/v1/app_devices?user_id=eq.${p.id}&last_seen=gte.${since}&select=id,name,app_version,os,ip,city,region,first_seen,last_seen,started_at,minutes,session_id,logout_sid&order=last_seen.desc&limit=100`, { headers: svc }).catch(() => null),
+        f(`${env.url}/rest/v1/app_device_events?user_id=eq.${p.id}&at=gte.${since}&select=kind,name,ip,city,at&order=at.desc&limit=30`, { headers: svc }).catch(() => null)
+      ])
+      if (!dr || !dr.ok) return { status: 200, body: { ok: false, error: 'not_set_up' } }
+      const devs = ((await j(dr)) ?? []) as any[]
+      const evs = er && er.ok ? (((await j(er)) ?? []) as any[]) : []
+      // city from the internet address (only for a few new addresses per view; saved, so asked once)
+      const known = new Map<string, { city: string; region: string }>()
+      for (const d of devs) if (d.ip && d.city) known.set(d.ip, { city: d.city, region: d.region ?? '' })
+      const ask = [...new Set([...devs.filter((d) => d.ip && !d.city).map((d) => d.ip), ...evs.filter((e) => e.ip && !e.city).map((e) => e.ip)])].filter((ip) => !known.has(ip) && IP_RE.test(ip)).slice(0, 6)
+      await Promise.all(ask.map(async (ip) => { const c = await cityOf(ip, f); if (c) known.set(ip, c) }))
+      for (const d of devs) if (d.ip && !d.city && known.has(d.ip)) {
+        const c = known.get(d.ip)!
+        d.city = c.city; d.region = c.region
+        void f(`${env.url}/rest/v1/app_devices?id=eq.${d.id}`, { method: 'PATCH', headers: { ...svc, Prefer: 'return=minimal' }, body: JSON.stringify({ city: c.city, region: c.region }) }).catch(() => null)
+      }
+      const t = now()
+      const boards = devs.map((d) => ({
+        id: d.id, name: d.name || 'Windows PC', version: d.app_version, os: d.os,
+        city: d.city ?? null, region: d.region ?? null,
+        first_seen: d.first_seen, last_seen: d.last_seen, started_at: d.started_at,
+        hours: Math.round((Number(d.minutes) || 0) / 6) / 10,
+        live: boardLive(d, t), active: t - Date.parse(d.last_seen) < 7 * 86400_000
+      }))
+      const events = evs.map((e) => ({ kind: e.kind, name: e.name, at: e.at, city: e.city ?? (e.ip && known.get(e.ip)?.city) ?? null }))
+      return { status: 200, body: { ok: true, boards, events, live: boards.filter((x) => x.live).length, active: boards.filter((x) => x.active).length, total: boards.length } }
+    }
+    case 'boards_logout': {
+      // one board (device_id) or every board of this educator ("all"); works while a poll is running too
+      const u = norm(b.username)
+      if (!USERNAME_RE.test(u)) return { status: 400, body: { error: 'bad_username' } }
+      const p = await profile(u)
+      if (!p) return { status: 404, body: { error: 'no_such_user' } }
+      const all = b.device_id === 'all'
+      if (!all && !(typeof b.device_id === 'string' && UUID_RE.test(b.device_id))) return { status: 400, body: { error: 'bad_device' } }
+      const r = await f(`${env.url}/rest/v1/rpc/admin_logout_devices`, { method: 'POST', headers: svc, body: JSON.stringify({ p_user: p.id, p_device: all ? null : b.device_id }) }).catch(() => null)
+      if (!r || !r.ok) return { status: 502, body: { error: 'logout_failed' } }
+      const out = await j(r)
+      await audit(all ? 'logout_all_boards' : 'logout_board', u, { device: all ? 'all' : b.device_id })
+      return { status: 200, body: { ok: true, boards: Number(out?.boards) || 0, server_revoked: out?.server_revoked !== false } }
     }
     default:
       return { status: 400, body: { error: 'unknown_action' } }
