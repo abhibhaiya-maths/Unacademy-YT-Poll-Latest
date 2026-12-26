@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Component, useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import logo from './logo.png'
 import Lock from './Lock'
@@ -491,7 +491,7 @@ export default function App() {
       {!home && info && view !== 'overall' && (
         <div className="modebar">
           {s.phase !== 'running' && <button className="chip back" title="Change Poll Type" onClick={() => { setView('poll'); window.api.setMode(null) }}>‹ Types</button>}
-          <span className={'mchip a-' + info.id}><i>{TILE[info.id].keys[0].slice(0, 1)}</i>{info.title}</span>
+          <span className={'mchip a-' + info.id}><i>{info.id === 'int' ? '123' : info.id === 'tf' ? 'T/F' : info.id === 'multi' ? 'AC' : 'A'}</i><b>{info.id === 'int' ? 'Integer Answer' : info.id === 'tf' ? 'True / False' : TILE[info.id].type}</b></span>
           <span className="spacer" />
           {s.phase === 'running' && <span className="livetag">● LIVE</span>}
         </div>
@@ -778,12 +778,7 @@ export default function App() {
         <button className="btn" title="Save All Answers As A Spreadsheet File (Opens In Excel / Google Sheets)" disabled={s.total === 0} onClick={() => window.api.csv()}>Save</button>
       </footer>
       ) : home ? (
-      <footer className="actions">
-        <button className="btn" disabled>Start Poll</button>
-        <button className="btn" disabled>End Poll</button>
-        <button className="btn" disabled>New Poll</button>
-        <button className="btn" title="Save All Answers As A Spreadsheet File (Opens In Excel / Google Sheets)" disabled={s.total === 0} onClick={() => window.api.csv()}>Save</button>
-      </footer>
+      s.total > 0 ? <footer className="actions one"><button className="btn" title="Save All Answers As A Spreadsheet File (Opens In Excel / Google Sheets)" onClick={() => window.api.csv()}>Save Last Poll Results</button></footer> : null
       ) : s.phase === 'revealed' ? (
       <footer className="actions three">
         <button className="btn go" onClick={() => window.api.pollReset()}>▶ Next Poll</button>
@@ -859,8 +854,8 @@ export default function App() {
         </div>
       )}
       {analyticsOpen && !needsClass && <div className="analytics-overlay"><Analytics groupLabel={s.hof?.groups.find(g => g.id === activeGroup)?.label} onClose={() => setAnalyticsOpen(false)} /></div>}
-      {tgOpen && !needsClass && <TelegramPanel onClose={() => setTgOpen(false)} />}
-      {famOpen && s.username && <Family user={s.username} onClose={() => setFamOpen(false)} />}
+      {tgOpen && !needsClass && <PanelGuard onClose={() => setTgOpen(false)}><TelegramPanel onClose={() => setTgOpen(false)} /></PanelGuard>}
+      {famOpen && s.username && <PanelGuard onClose={() => setFamOpen(false)}><Family user={s.username} onClose={() => setFamOpen(false)} /></PanelGuard>}
       {switchAsk && (
         <div className="confirm" onClick={() => setSwitchAsk(false)}>
           <div className="cdialog" role="alertdialog" onClick={(e) => e.stopPropagation()}>
@@ -914,6 +909,22 @@ function Ribbon({ mode }: { mode: Mode | null }) {
 /** The options shown before the poll starts (all at 0%): the engine's list, or the poll type's own keys. */
 const readyOpts = (mode: Mode | null, bars: { key: string; label: string }[]) =>
   bars.length ? bars : mode === 'tf' ? [{ key: 'TRUE', label: 'True' }, { key: 'FALSE', label: 'False' }] : mode === 'single' || mode === 'multi' ? OPTS.map((o) => ({ key: o, label: o })) : []
+/** Keeps a panel's own error inside the panel: the rest of the app keeps working and the panel can be reopened. */
+class PanelGuard extends Component<{ onClose: () => void; children: ReactNode }, { err: boolean }> {
+  state = { err: false }
+  static getDerivedStateFromError() { return { err: true } }
+  componentDidCatch(e: unknown) { console.error('panel error', e) }
+  render() {
+    if (!this.state.err) return this.props.children
+    return (
+      <div className="tgshade"><section className="tgpanel guard">
+        <b>Something Went Wrong Here</b>
+        <button className="btn" onClick={() => { this.setState({ err: false }) }}>Try Again</button>
+        <button className="btn" onClick={this.props.onClose}>Close</button>
+      </section></div>
+    )
+  }
+}
 const optKey = (k: string) => (/^[A-D]$/.test(k) ? k : k === 'TRUE' ? 'T' : k === 'FALSE' ? 'F' : 'n')
 
 /** The Top 3 height the window asks for: the same room a list of 10 names takes, so switching tabs never resizes the window. */

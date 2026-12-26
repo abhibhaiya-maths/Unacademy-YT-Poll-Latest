@@ -611,3 +611,58 @@ html.anw #root::after { display: none; }
 .ahdialog.tall .ahinput { text-align: center; border-radius: 14px !important; height: 42px; font-weight: 900 !important; }
 .ahdialog.tall .ahinput::placeholder { color: #8FA3CF; font-weight: 800; }
 .ahdialog.tall .ahlegend { justify-content: center; padding: 8px 10px; border-radius: 14px; background: var(--s-deep); border: 2px solid var(--s-line); }
+
+/* poll-type bar: "‹ Types" + the type chip fill one full-width row (same edges as the timer row) */
+.app .modebar { flex-wrap: nowrap !important; width: 100%; gap: 6px !important; }
+.app .modebar .back { flex: none; height: 36px !important; padding: 0 12px !important; }
+.app .modebar .spacer { display: none; }
+.mchip { flex: 1 1 auto; min-width: 0; height: 36px !important; justify-content: flex-start; }
+.mchip b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 900; }
+.mchip i { min-width: 26px; width: auto !important; padding: 0 4px; font-size: 11px !important; }
+.app .modebar .livetag { flex: none; }
+
+/* class tiles: smaller */
+.app .cp-tilewrap { min-height: 60px !important; }
+.app .class-tile { min-height: 60px !important; padding: 6px !important; gap: 3px !important; border-radius: 14px !important; }
+.app .class-tile .n { font-size: 24px !important; }
+.app .class-tile .n sup { font-size: 11px !important; vertical-align: 10px !important; }
+.app .class-tile .n .y { font-size: 9.5px !important; letter-spacing: .14em; }
+.app .class-tile .m { font-size: 9.5px !important; padding: 1px 7px !important; }
+.app .class-tile.cp-new { min-height: 42px !important; }
+.app .class-tile.cp-new .pl { width: 26px; height: 26px; font-size: 16px; border-radius: 9px; }
+
+/* home has no footer now (nothing to start yet) */
+.app .actions.one { grid-template-columns: 1fr !important; }
+
+/* Telegram panel: fills the window (no empty band under it); tabs already say what is inside */
+.tgshade { align-items: stretch !important; }
+.tgpanel { display: flex !important; flex-direction: column; min-height: 100%; }
+.tgpanel .tgbody { flex: 1; display: flex; flex-direction: column; }
+.tgpanel .tgempty, .tgpanel .tgpreview { flex: 1; display: grid; place-items: center; text-align: center; font-weight: 900 !important; color: #E3E9F7 !important; }
+.tgpanel .tghead small { display: none !important; }
+.tgpanel .tgnote { color: #E3E9F7 !important; font-weight: 800 !important; text-align: center; }
+.tgpanel.guard { padding: 20px; gap: 10px; align-items: center; justify-content: center; }
+
+/* Join Unstoppables: fills the window, centred card text, highlighted name */
+.famshade { align-items: stretch !important; }
+.famshade .fam { min-height: 100%; justify-content: center; }
+.famshade .famhead h2 { display: inline-flex; align-items: center; gap: 8px; justify-content: center; flex-wrap: nowrap; white-space: nowrap; font-size: 18px !important; }
+.famshade .famhead .unst { padding: 3px 12px; border-radius: 99px; border: 2px solid #FF6B8A; background: #3A1328; color: #fff; }
+.famshade .famhead small { display: none; }
+.famshade .famtx { align-items: center !important; text-align: center; gap: 4px !important; }
+.famshade .famtx small { white-space: nowrap !important; font-size: 11px !important; }
+.famshade .famtx b { font-size: 16px !important; }
+.famshade .famcard { gap: 10px !important; }
+
+/* floating bubble: a bright arc keeps running round the circle so it is easy to spot */
+html.bubble .bubble::before { content: ''; position: absolute; inset: 1px; border-radius: 50%; z-index: 2; pointer-events: none;
+  background: conic-gradient(from 0deg, transparent 0 55%, #3D8BFF 70%, #9CC7FF 85%, #ffffff 95%, transparent 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 5px), #000 calc(100% - 4px));
+  animation: bubring 2.2s linear infinite; }
+@keyframes bubring { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { html.bubble .bubble::before { animation-duration: 6s; } }
+html.bubble .bubble::before { inset: 2px;
+  background: conic-gradient(from 0deg, transparent 0 50%, #5AA2FF 68%, #BFE0FF 84%, #ffffff 94%, transparent 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px)); }
