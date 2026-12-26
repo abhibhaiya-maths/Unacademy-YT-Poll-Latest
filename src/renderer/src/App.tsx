@@ -480,7 +480,7 @@ export default function App() {
             )}
           </div>
           <div className="who">
-            <span>Signed In As <b>{s.user}</b></span>
+            <span className="wsign"><i className={'wdot ' + dot} aria-hidden />Signed In As <b>{s.user}</b></span>
             <button className={'linkbtn' + (signOutAsk ? ' danger' : '')} disabled={s.phase === 'running' || !!ending} onClick={() => { if (!signOutAsk) { setSignOutAsk(true); setTimeout(() => setSignOutAsk(false), 4000) } else void endClassThen('Sending Class Report…', () => window.api.logout()) }}>
               {signOutAsk ? 'Tap Again To Sign Out' : 'Sign Out'}
             </button>

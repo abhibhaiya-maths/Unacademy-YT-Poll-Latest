@@ -13,11 +13,12 @@ EXTRA TEXT REMOVED
 
 NO MORE OVERLAPS
 - Title: app name and "Class · Q" line never overlap.
-- Hall Of Fame champion: the crown sits beside the name, never on top of it.
+- Hall Of Fame champion card is centred: crown on top, then label, name and line — nothing overlaps.
 - Time's Up sits under the poll-type bar, not over it.
 - Top 3: shorter stage, so Next Poll / Overall / Save are always visible under it.
 
 LINK BOX
+- Green dot before "Signed In As …" when live chat is connected (yellow while connecting, red on error).
 - Clean layout: link + Paste; status + Connect; "Signed In As … · Sign Out".
 - Status is coloured again: green "Live Chat Connected ✓", yellow while connecting, red on errors.
 

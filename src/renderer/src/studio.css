@@ -537,3 +537,16 @@ html.anw #root::after { display: none; }
 .app .btn:disabled { opacity: .5 !important; }
 .app .chip, .v2tabs button, .app .hof-tab { font-weight: 900 !important; }
 .v2tabs button:not(.on) { color: #E3E9F7 !important; }
+
+/* champion card: centred */
+.app .hof-champ { flex-direction: column !important; align-items: center !important; text-align: center !important; gap: 2px !important; padding: 10px 12px 11px !important; }
+.app .hof-av { display: none !important; }
+.app .hof-ci { order: 0 !important; margin: 0 !important; font-size: 26px !important; line-height: 1 !important; }
+.app .hof-cb { flex: none !important; width: 100%; text-align: center !important; }
+.app .hof-cl, .app .hof-cn, .app .hof-cs { text-align: center !important; }
+.app .hof-cn { font-size: 19px !important; }
+/* signed-in row: green dot when live chat is connected */
+.app .link .wsign { display: inline-flex; align-items: center; gap: 6px; }
+.app .link .wdot { width: 9px; height: 9px; border-radius: 50%; background: #8FA3CF; flex: none; }
+.app .link .wdot.ok { background: #52E89A; box-shadow: 0 0 0 3px #52E89A33; }
+.app .link .wdot.warn { background: #FFD43B; } .app .link .wdot.bad { background: #F2557E; }
