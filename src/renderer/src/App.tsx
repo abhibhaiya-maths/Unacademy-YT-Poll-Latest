@@ -3,9 +3,9 @@ import type { CSSProperties, ReactNode } from 'react'
 import logo from './logo.png'
 import Lock from './Lock'
 import UpdateBar, { UpdateChip } from './UpdateBar'
-import { TimerRing, AddTime } from './TimerRing'
+import { AddTime } from './TimerRing'
 import type { UpdateInfo } from './UpdateBar'
-import { ModeIcon, Trophy, Medal, Crown } from './Icons'
+import { ModeIcon, Trophy, Crown } from './Icons'
 import HallOfFame, { type HofView } from './HallOfFame'
 import ClassPicker from './ClassPicker'
 import Analytics from './Analytics'
@@ -14,6 +14,7 @@ import AnswerHistory, { RespondentLookup, type History } from './AnswerHistory'
 import TelegramPanel from './Telegram'
 import Family, { FAMILY } from './Family'
 import { fadeRef } from './scrollFade'
+import { useNoDrag } from './overlay'
 
 type Mode = 'single' | 'multi' | 'tf' | 'int'
 type Bar = { key: string; label: string; count: number; pct: number; right: boolean }
@@ -54,7 +55,7 @@ type S = {
 }
 type Group = { key: string; label: string; right: boolean; count: number; rows: { rank: number; channelId: string; name: string; secs: number; ans?: string }[] }
 const OPTS = ['A', 'B', 'C', 'D']
-const PAGE = 25 // names in the scroll list; the pager below switches to ranks 26-50
+const PAGE = 25 // names per list tab: 1-25 and 26-50
 const VISIBLE = 10 // rows in view at once; the rest of the 25 scroll
 /** height that shows exactly the first 10 rows of a results list (the list is position:relative) */
 const want10 = (el: HTMLElement) => {
@@ -141,7 +142,7 @@ export default function App() {
   const [intAns, setIntAns] = useState('')
   const gripOn = useRef(false)
   const [tab, setTab] = useState<string | null>(null) // answer group on screen (null = the correct one)
-  const [more, setMore] = useState(false) // showing names 26-50 too
+  const [page, setPage] = useState<0 | 1 | 2>(0) // results tab: 0 = Top 3, 1 = ranks 1-25, 2 = ranks 26-50
   const [hofOpen, setHofOpen] = useState(true) // Hall of Fame opens after every sign-in, before the class
   const wasLocked = useRef(true)
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -155,6 +156,8 @@ export default function App() {
   const closeApp = () => window.api.close()
   const endClassThen = (_label: string, then: () => void) => then()
   const historyRequest = useRef(0)
+  // any full-panel overlay: the title bar must not swallow taps on its buttons (Windows drag area)
+  useNoDrag(tgOpen || analyticsOpen || closeLeft !== null || switchAsk || lookup || !!answerHistory || !!celeb)
   // Results lists take exactly the room the window has left (no blank band, no hidden action buttons)
   useEffect(() => {
     let raf = 0
@@ -218,10 +221,10 @@ export default function App() {
       window.removeEventListener('keydown', key)
     }
   }, [closeLeft === null])
-  // every new answer reveal starts on the correct group, first 25 names
+  // every new answer reveal starts on the correct group, Top 3
   useEffect(() => {
     setTab(null)
-    setMore(false)
+    setPage(0)
   }, [s?.phase, s?.correct])
   const gripPos = useRef<{ x: number; y: number } | null>(null)
   const gripRaf = useRef(0)
@@ -320,6 +323,9 @@ export default function App() {
         // results lists: ask for the room the whole list needs (the window cap then decides; the list scrolls inside it)
         const grow10 = (el: HTMLElement | null) => el ? Math.max(0, want10(el) - el.clientHeight) : 0
         if (fitPage === 'revealed') height += grow10(root.querySelector<HTMLElement>('.blist'))
+        // Top 3 stage: ask for the same room the 10-name list uses, so switching tabs never resizes the window
+        const stage = root.querySelector<HTMLElement>('.v2stage')
+        if (fitPage === 'revealed' && stage) height += Math.max(0, STAGE_H - stage.clientHeight)
         if (fitPage === 'overall') height += grow10(root.querySelector<HTMLElement>('.obody'))
         // full-panel overlays (Telegram, Join Family QR): the window grows to show them whole
         const ov = document.querySelector<HTMLElement>('.fam, .tgpanel')
@@ -373,18 +379,24 @@ export default function App() {
   const busy = s.status.state === 'connecting' || s.status.state === 'reconnecting'
   const seconds = custom ? Math.max(5, Math.min(600, parseInt(custom) || 60)) : dur
   const dot = connected && s.health && s.health !== 'ok' ? (s.health === 'unreadable' ? 'bad' : 'warn') : connected ? 'ok' : busy ? 'warn' : s.status.state === 'error' ? 'bad' : 'off'
-  const max = Math.max(1, ...s.bars.map((b) => b.count))
   const info = MODES.find((m) => m.id === s.mode)
   const home = s.mode === null
   const intOk = /^[+\-\u2212]?\d{1,9}$/.test(intAns.trim())
   const groups = s.groups ?? []
   const grp = groups.find((g) => g.key === tab) ?? groups.find((g) => g.right) ?? null
   const wrongTab = !!grp && !grp.right
-  // page 1 = ranks 1-25, page 2 = ranks 26-50 (opens right at 26, no scrolling back through 1-25)
-  const shown = grp ? (more ? grp.rows.slice(PAGE) : grp.rows.slice(0, PAGE)) : []
+  const rows = grp?.rows ?? []
+  const hasTop = !wrongTab && rows.length > 0
+  // tab 0 = Top 3 stage, 1 = ranks 1-25, 2 = ranks 26-50 (opens right at 26)
+  const pg: 0 | 1 | 2 = page === 0 && !hasTop ? 1 : page === 2 && rows.length <= PAGE ? 1 : page
+  const shown = pg === 2 ? rows.slice(PAGE) : rows.slice(0, PAGE)
+  const pctOf = (n: number) => (s.total ? Math.round((n * 100) / s.total) : 0)
+  // single / True-False: each answer has its own group, so the option row doubles as the group switcher
+  const groupByBar = groups.length > 0 && groups.every((g) => s.bars.some((b) => b.key === g.key))
+  const rightBar = s.bars.find((b) => b.right)
 
   return (
-    <div ref={autoRoot} data-ph={s.phase} data-view={fitPage} className={'app' + (!s.maximized ? ' compact-auto' : '') + (big ? ' big' : '') + (s.phase === 'revealed' && view !== 'overall' && !home ? ' rev' : '')}>
+    <div ref={autoRoot} data-ph={s.phase} data-view={fitPage} className={'app v2' + (!s.maximized ? ' compact-auto' : '') + (big ? ' big' : '') + (s.phase === 'revealed' && view !== 'overall' && !home ? ' rv2' : '')}>
       {lookup && !answerHistory && s.phase === 'revealed' && <RespondentLookup onChoose={openHistory} onClose={()=>{historyRequest.current++;setLookup(false)}}/>}
       {answerHistory && s.phase === 'revealed' && <AnswerHistory data={answerHistory} onClose={closeHistory}/>}
       <header className="title">
@@ -472,11 +484,11 @@ export default function App() {
       <section className="chips">
         <span className="chiplabel">Timer</span>
         {DURS.map((d) => (
-          <button key={d} className={'chip' + (!custom && dur === d ? ' on' : '')} disabled={s.phase === 'running'} onClick={() => { setDur(d); setCustom('') }}>
+          <button key={d} className={'chip' + (!custom && dur === d ? ' on' : '')} onClick={() => { setDur(d); setCustom('') }}>
             {d}s
           </button>
         ))}
-        <input className="chip custom" inputMode="numeric" placeholder="Custom" title="Type Your Own Seconds" value={custom} disabled={s.phase === 'running'} onChange={(e) => setCustom(e.target.value.replace(/\D/g, '').slice(0, 3))} />
+        <input className="chip custom" inputMode="numeric" placeholder="Custom" title="Type Your Own Seconds" value={custom} onChange={(e) => setCustom(e.target.value.replace(/\D/g, '').slice(0, 3))} />
       </section>
       )}
 
@@ -497,10 +509,10 @@ export default function App() {
               <div className="emptyp">Scores Appear Here Once You Reveal The Answer Of A Poll.</div>
             </div>
           ) : null}
-          <ScrollList className="obody">
+          <ScrollList className="obody v2list">
             {s.overall.board.map((r) => (
               <li key={r.rank} className={'r' + r.rank + (r.rank === 1 ? ' tap' : '')} title={r.rank === 1 ? 'Tap To Celebrate' : undefined} onClick={r.rank === 1 ? () => setCeleb({ name: r.name, correct: r.correct, secs: r.secs }) : undefined}>
-                <b className="mcell">{r.rank <= 3 ? <Medal rank={r.rank as 1 | 2 | 3} size={r.rank === 1 ? 38 : 34} /> : r.rank}{r.rank === 1 && <span className="mcrown"><Crown size={15} /></span>}</b>
+                <b className="rk">{r.rank}</b>
                 <span className="who"><span className="nm">{r.name}</span>{r.key && <Streak n={s.streaks?.[r.key]} />}</span>
                 <em>{r.correct}/{s.overall.polls} · {r.secs.toFixed(1)}s</em>
               </li>
@@ -532,155 +544,168 @@ export default function App() {
             </button>
           ))}
         </div>
-        <div className="homenote">{connected && s.health === 'unreadable' ? 'Chat Cannot Be Read Right Now, So Poll Results May Stay Empty.' : connected ? 'Live Chat Is Connected. Pick A Poll Type To Begin.' : 'Paste The Live Link Above And Press Connect, Then Pick A Poll Type.'}</div>
+        {(!connected || s.health === 'unreadable') && <div className={'homenote ' + (connected ? 'bad' : 'off')}>{connected ? '⚠ Chat Cannot Be Read Right Now' : '● Live Chat Not Connected'}</div>}
       </section>
       ) : (
       <section className={'panel' + (s.mode === 'int' ? ' m-int' : '')}>
         {timesUp && s.phase === 'closed' && (
           <div className="timesup" onClick={() => setTimesUp(false)} title="Tap To Skip">
-            <div className="tubanner">Correct Answer Checking…</div>
             <div className="turing"><span>Time’s<br />Up!</span></div>
-            <div className="tufoot">Wait For Your Rank…</div>
+            <div className="tufoot">{s.total} {s.total === 1 ? 'Answer' : 'Answers'}</div>
           </div>
         )}
-        <div className="countrow">
-          <span />
-          <div className="count">
-            {s.phase === 'idle'
-              ? <><span className="readyh">{connected ? 'Ready When You Are' : 'Connect The Live Link First'}</span><small>{connected ? 'Ask The Question, Then Tap Start Poll' : 'Tap The Status Dot Above To Open The Link Box'}</small></>
-              : <><span>{s.total} {s.total === 1 ? 'Participant' : 'Participants'}</span><small>{info?.hint}</small></>}
+        {s.phase === 'idle' && (
+          <div className="countrow">
+            <span />
+            <div className="count"><span className="readyh">{connected ? 'Ready When You Are' : 'Live Chat Not Connected'}</span></div>
+            <div className="clock" />
           </div>
-          <div className="clock">{s.phase === 'running' || s.phase === 'idle' ? '' : 'Closed'}</div>
-        </div>
+        )}
         {s.phase === 'running' && (
-          <div className="runbox">
-            <div className="pglivepair"><div className="timer-stack"><TimerRing endsAt={s.endsAt} totalMs={s.totalMs}/><span className="timer-unit">SECONDS LEFT</span></div><ParticipantGlobe people={s.participants ?? []} total={s.total}/></div>
-            <Ticker mode={s.mode} />
+          <div className="runbox v2run">
+            <ParticipantGlobe people={s.participants ?? []} total={s.total} timer={{ endsAt: s.endsAt, totalMs: s.totalMs }} />
+            <div className="v2count"><b>{s.total}</b><span>{s.total === 1 ? 'Answer' : 'Answers'}</span></div>
+            <AnswerKeys mode={s.mode} />
+            <div className="v2hide">💬 {TYPE_WHAT[s.mode ?? 'single']} · 🔒 Results After Time Up</div>
             <AddTime />
           </div>
         )}
-        {s.mode === 'int' && s.bars.length > 0 && <div className="subcap">Most Common Answers</div>}
-        {s.bars.map((b) => (
-          <div key={b.key} className={'opt k-' + (/^[A-D]$/.test(b.key) ? b.key : b.key === 'TRUE' ? 'T' : b.key === 'FALSE' ? 'F' : 'n') + (b.right ? ' right' : '') + (s.correct && !b.right ? ' dim' : '')}>
-            <span className={'letter' + (b.label.length > 2 ? ' wide' : '')}>{b.label}</span>
-            <div className="track"><div className="fill" style={{ width: (b.count / max) * 100 + '%' }} /></div>
-            <span className="pct">{b.pct}%</span>
-          </div>
-        ))}
-        {s.mode === 'int' && s.bars.length === 0 && s.phase !== 'running' && <div className="waiting">Waiting For Numeric Answers…</div>}
 
-        {s.phase === 'closed' && s.mode === 'single' && (
-          <div className="pick">
-            <div>Select The Correct Option</div>
-            <div className="row">{OPTS.map((o) => <button key={o} className="btn big" onClick={() => window.api.pollReveal(o)}>{o}</button>)}</div>
+        {s.phase === 'closed' && (
+          <div className="v2done">
+            <span className="mini">0</span>
+            <div><b>{s.total} {s.total === 1 ? 'Answer' : 'Answers'}</b><span>Poll Closed</span></div>
           </div>
         )}
-        {s.phase === 'closed' && s.mode === 'multi' && (
-          <div className="pick">
-            <div>Select All Correct Options</div>
-            <div className="row">
-              {OPTS.map((o) => (
-                <button key={o} className={'btn big tog' + (picked.includes(o) ? ' sel' : '')} onClick={() => setPicked((p) => (p.includes(o) ? p.filter((x) => x !== o) : [...p, o]))}>{o}</button>
-              ))}
-            </div>
-            <button className="btn go" disabled={picked.length === 0} onClick={() => window.api.pollReveal([...picked].sort().join(','))}>
-              Reveal {picked.length ? [...picked].sort().join(' + ') : 'Answer'}
-            </button>
-          </div>
-        )}
-        {s.phase === 'closed' && s.mode === 'tf' && (
-          <div className="pick">
-            <div>Is The Statement…</div>
-            <div className="row">
-              <button className="btn big tf true" onClick={() => window.api.pollReveal('TRUE')}>True</button>
-              <button className="btn big tf false" onClick={() => window.api.pollReveal('FALSE')}>False</button>
-            </div>
-          </div>
-        )}
-        {s.phase === 'closed' && s.mode === 'int' && (
-          <div className="pick">
-            <div>Enter The Correct Integer</div>
-            <div className="row">
-              <input className="intin" inputMode="numeric" placeholder="Enter A Whole Number" value={intAns} onChange={(e) => setIntAns(e.target.value.slice(0, 11))} onKeyDown={(e) => { if (e.key === 'Enter' && intOk) window.api.pollReveal(intAns.trim()) }} />
-              <button className="btn go" disabled={!intOk} onClick={() => window.api.pollReveal(intAns.trim())}>Reveal</button>
-            </div>
+        {s.phase === 'closed' && (
+          <div className={'v2pick' + (timesUp ? '' : ' go')}>
+            <div className="tt"><i />{s.mode === 'multi' ? 'Select All Correct Options' : s.mode === 'int' ? 'Enter The Correct Answer' : 'Select The Correct Option'}</div>
+            {(s.mode === 'single' || s.mode === 'multi') && (
+              <div className="grid2">
+                {OPTS.map((o) => {
+                  const b = s.bars.find((x) => x.key === o)
+                  const sel = picked.includes(o)
+                  return (
+                    <button key={o} className={'ans k-' + o + (sel ? ' sel' : '')} aria-pressed={s.mode === 'multi' ? sel : undefined}
+                      onClick={() => s.mode === 'single' ? window.api.pollReveal(o) : setPicked((p) => (p.includes(o) ? p.filter((x) => x !== o) : [...p, o]))}>
+                      <span className="L">{o}</span>{sel && <span className="tick" aria-hidden>✓</span>}
+                      <span className="pc">{b?.pct ?? 0}%<small>· {b?.count ?? 0}</small></span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            {s.mode === 'multi' && (
+              <button className="v2reveal" disabled={picked.length === 0} onClick={() => window.api.pollReveal([...picked].sort().join(','))}>
+                Reveal {picked.length ? [...picked].sort().join(' + ') : 'Answer'}
+              </button>
+            )}
+            {s.mode === 'tf' && (
+              <div className="grid2">
+                {(['TRUE', 'FALSE'] as const).map((k) => {
+                  const b = s.bars.find((x) => x.key === k)
+                  return (
+                    <button key={k} className={'ans tf k-' + (k === 'TRUE' ? 'T' : 'F')} onClick={() => window.api.pollReveal(k)}>
+                      <span className="L">{k === 'TRUE' ? '✓' : '✗'}</span>
+                      <span className="tfl">{k === 'TRUE' ? 'True' : 'False'}</span>
+                      <span className="pc">{b?.pct ?? 0}%<small>· {b?.count ?? 0}</small></span>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            {s.mode === 'int' && (<>
+              {s.bars.length > 0 && (
+                <div className="intlist">
+                  {s.bars.slice(0, 4).map((b) => (
+                    <button key={b.key} className="introw" title={'Reveal ' + b.label} onClick={() => window.api.pollReveal(b.key)}>
+                      <b>{b.label}</b><span>{b.pct}%<small>· {b.count}</small></span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="introw">
+                <input className="intin" inputMode="numeric" placeholder="Whole Number" value={intAns} onChange={(e) => setIntAns(e.target.value.slice(0, 11))} onKeyDown={(e) => { if (e.key === 'Enter' && intOk) window.api.pollReveal(intAns.trim()) }} />
+                <button className="v2reveal" disabled={!intOk} onClick={() => window.api.pollReveal(intAns.trim())}>Reveal</button>
+              </div>
+            </>)}
           </div>
         )}
 
         {s.phase === 'revealed' && (
-          <div className="board">
-            <div className="bh">
-              <span className="bt"><Trophy size={18} /> Correct Answer <span className="bans">{s.correctLabel}</span></span>
-              <span className="bh-acts">
-                <button className="arrow ahsearch" title="Who Changed Their Answer?" aria-label="Who Changed Their Answer?" onClick={()=>setLookup(true)}>🔍</button>
-                <button className="arrow" title="Shrink / Expand" onClick={() => setBig((v) => !v)}>{big ? '▴' : '▾'}</button>
-              </span>
+          <div className="v2board">
+            <div className="v2cor">
+              <span className={'L k-' + optKey(rightBar?.key ?? '') + ((s.correctLabel ?? '').length > 2 ? ' wide' : '')}>{s.correctLabel}</span>
+              <b>Correct · {s.correctCount} {s.correctCount === 1 ? 'Student' : 'Students'}</b>
+              <span className="pc">{pctOf(s.correctCount)}%</span>
+              <button className="v2ico" title="Who Changed Their Answer?" aria-label="Who Changed Their Answer?" onClick={() => setLookup(true)}>🔍</button>
             </div>
-            {groups.length > 1 && (
-              <div className="gtabs" role="tablist">
+            {s.bars.length > 0 && (
+              <div className="v2dist" style={{ gridTemplateColumns: `repeat(${Math.min(4, s.bars.length)}, minmax(0, 1fr))` }}>
+                {s.bars.slice(0, 4).map((b) => {
+                  const g = groupByBar ? groups.find((x) => x.key === b.key) : undefined
+                  return (
+                    <button key={b.key} className={'d k-' + optKey(b.key) + (b.right ? ' ok' : '') + (g && grp?.key === g.key ? ' on' : '')} disabled={!g}
+                      title={g ? (g.right ? 'Students Who Answered Correctly' : 'Students Who Picked ' + g.label) : undefined}
+                      onClick={() => { if (g) { setTab(g.key); setPage(g.right ? 0 : 1) } }}>
+                      <i /><span className="dl">{b.label}</span> {b.pct}%
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+            {!groupByBar && groups.length > 1 && (
+              <div className="v2gsw" role="tablist">
                 {groups.map((g) => (
-                  <button
-                    key={g.key}
-                    role="tab"
-                    aria-selected={grp?.key === g.key}
-                    className={'gtab ' + (g.right ? 'ok' : 'bad') + (grp?.key === g.key ? ' on' : '')}
-                    title={g.right ? 'Students Who Answered Correctly' : 'Students Who Picked ' + g.label}
-                    onClick={() => { setTab(g.key); setMore(false) }}
-                  >
-                    <span className="gl">{g.right ? '✓' : '✗'} {g.label}</span>
-                    <span className="gc">{g.count}</span>
+                  <button key={g.key} role="tab" aria-selected={grp?.key === g.key} className={(g.right ? 'ok' : 'bad') + (grp?.key === g.key ? ' on' : '')} onClick={() => { setTab(g.key); setPage(g.right ? 0 : 1) }}>
+                    {g.right ? '✓' : '✗'} {g.label} <b>{g.count}</b>
                   </button>
                 ))}
               </div>
             )}
-            <div className="bsub">
-              {wrongTab
-                ? `${grp!.count} ${grp!.count === 1 ? 'Student' : 'Students'} ${grp!.key === 'WRONG' ? 'Answered Wrong' : 'Picked ' + grp!.label + ' (Wrong)'}`
-                : `${s.total} ${s.total === 1 ? 'Participant' : 'Participants'} · ${s.correctCount} Correct`}
-              {groups.length <= 1 && shown.length > 10 ? ' · Scroll For More' : ''}
+            {wrongTab && <div className="v2wrong">{grp!.count} {grp!.count === 1 ? 'Student' : 'Students'} {grp!.key === 'WRONG' ? 'Answered Wrong' : 'Picked ' + grp!.label}</div>}
+            <div className={'v2tabs' + (wrongTab ? ' two' : '')} role="tablist">
+              {!wrongTab && <button role="tab" aria-selected={pg === 0} className={pg === 0 ? 'on' : ''} disabled={!hasTop} onClick={() => setPage(0)}>🏆 Top 3</button>}
+              <button role="tab" aria-selected={pg === 1} className={pg === 1 ? 'on' : ''} onClick={() => setPage(1)}>1–{PAGE}</button>
+              <button role="tab" aria-selected={pg === 2} className={pg === 2 ? 'on' : ''} disabled={rows.length <= PAGE} onClick={() => setPage(2)}>{PAGE + 1}–{PAGE * 2}</button>
             </div>
-            {shown.length > 0 && <div className="colhead"><span>{wrongTab ? '#' : 'Rank'}</span><span>Student</span><span>{grp?.key === 'WRONG' ? 'Answer · Time' : 'Time'}</span></div>}
-            {shown.length === 0 && (() => {
-              const what = s.mode === 'tf' ? 'True / False' : s.mode === 'int' ? 'Integer' : s.mode === 'multi' ? 'Multiple Correct' : 'Single Correct'
-              const none = s.total === 0
-              return (
-                <div className="empty small">
-                  <div className="emptyh">{none ? 'No Responses Received' : wrongTab ? (grp!.key === 'WRONG' ? 'No Wrong Answers' : `Nobody Picked ${grp!.label}`) : 'No Correct Responses'}</div>
-                  <div className="emptyp">
-                    {none
-                      ? `No Student Answered This ${what} Poll Before It Closed.`
-                      : wrongTab
-                        ? 'Great — No Student Fell For This One.'
-                        : `${s.total} ${s.total === 1 ? 'Student Answered' : 'Students Answered'}, But None Matched The Correct Answer.`}
+            {pg === 0 ? (
+              <Podium key={(s.pollNo ?? 0) + ':' + (s.correct ?? '')} rows={rows.slice(0, 3)} onPick={openHistory} />
+            ) : (<>
+              {shown.length === 0 && (() => {
+                const what = s.mode === 'tf' ? 'True / False' : s.mode === 'int' ? 'Integer' : s.mode === 'multi' ? 'Multiple Correct' : 'Single Correct'
+                const none = s.total === 0
+                return (
+                  <div className="empty small">
+                    <div className="emptyh">{none ? 'No Responses Received' : wrongTab ? (grp!.key === 'WRONG' ? 'No Wrong Answers' : `Nobody Picked ${grp!.label}`) : 'No Correct Responses'}</div>
+                    <div className="emptyp">
+                      {none
+                        ? `No Student Answered This ${what} Poll Before It Closed.`
+                        : wrongTab
+                          ? 'Great — No Student Fell For This One.'
+                          : `${s.total} ${s.total === 1 ? 'Student Answered' : 'Students Answered'}, But None Matched The Correct Answer.`}
+                    </div>
                   </div>
-                </div>
-              )
-            })()}
-            <ScrollList className={'blist' + (wrongTab ? ' wrong' : '')} key={(grp?.key ?? '') + (more ? '+' : '')}>
-              {shown.map((r) =>
-                wrongTab ? (
-                  <li key={r.rank}>
-                    <b>{r.rank}</b>
-                    <span className="who"><button className="ahlink nm" title="Tap To See Answer History" onClick={()=>openHistory(r.channelId)}>{r.name}</button></span>
-                    <em>{r.ans ? <span className="ans">{r.ans}</span> : null}{r.secs.toFixed(1)}s</em>
-                  </li>
-                ) : (
-                  <li key={r.rank} className={'r' + r.rank}>
-                    <b className="mcell">{r.rank <= 3 ? <Medal rank={r.rank as 1 | 2 | 3} size={r.rank === 1 ? 38 : 34} /> : r.rank}{r.rank === 1 && <span className="mcrown"><Crown size={15} /></span>}</b>
-                    <span className="who"><button className="ahlink nm" title="Tap To See Answer History" onClick={()=>openHistory(r.channelId)}>{r.name}</button><Streak n={s.streaks?.[r.channelId]} /></span>
-                    <em>{r.secs.toFixed(1)}s</em>
-                  </li>
                 )
-              )}
-            </ScrollList>
-            {grp && grp.rows.length > PAGE && (
-              <div className="lpager">
-                <div className="lseg" role="tablist">
-                  <button role="tab" aria-selected={!more} className={more ? '' : 'on'} onClick={() => setMore(false)}>Top {PAGE}<small>{wrongTab ? '#' : 'Ranks'} 1–{PAGE}</small></button>
-                  <button role="tab" aria-selected={more} className={more ? 'on' : ''} onClick={() => setMore(true)}>Next {grp.rows.length - PAGE}<small>{wrongTab ? '#' : 'Ranks'} {PAGE + 1}–{grp.rows.length}</small></button>
-                </div>
-              </div>
-            )}
+              })()}
+              <ScrollList className={'blist v2list' + (wrongTab ? ' wrong' : '')} key={(grp?.key ?? '') + ':' + pg}>
+                {shown.map((r) =>
+                  wrongTab ? (
+                    <li key={r.rank}>
+                      <b className="rk">{r.rank}</b>
+                      <span className="who"><button className="ahlink nm" title="Tap To See Answer History" onClick={() => openHistory(r.channelId)}>{r.name}</button></span>
+                      <em>{r.ans ? <span className="ans">{r.ans}</span> : null}{r.secs.toFixed(1)}s</em>
+                    </li>
+                  ) : (
+                    <li key={r.rank} className={'r' + r.rank}>
+                      <b className="rk">{r.rank}</b>
+                      <span className="who"><button className="ahlink nm" title="Tap To See Answer History" onClick={() => openHistory(r.channelId)}>{r.name}</button><Streak n={s.streaks?.[r.channelId]} /></span>
+                      <em>{r.secs.toFixed(1)}s</em>
+                    </li>
+                  )
+                )}
+              </ScrollList>
+            </>)}
             {grp && grp.count > grp.rows.length && <div className="morenote">+{grp.count - grp.rows.length} More In Save Results</div>}
           </div>
         )}
@@ -780,25 +805,67 @@ function Streak({ n }: { n?: number }) {
   return <span className={'streak' + (n >= 5 ? ' hot' : '')} title={`${n} Correct In A Row`}>🔥{n}</span>
 }
 
-/** What students must type, per poll type (shown in the ticker while the timer runs). */
+/** What students type, per poll type (one short line under the keys while the timer runs). */
 const TYPE_WHAT: Record<Mode, string> = {
-  single: 'Just Type A, B, C or D',
-  multi: 'Type All Correct Options, e.g. AC',
-  tf: 'Just Type True or False',
-  int: 'Just Type The Number'
+  single: 'Type In Live Chat',
+  multi: 'Type All Correct, e.g. AC',
+  tf: 'Type True or False',
+  int: 'Type The Number'
 }
-/** Scrolling news-style ticker under the timer: tells students to answer in YouTube Live Chat. */
-function Ticker({ mode }: { mode: Mode | null }) {
-  const what = TYPE_WHAT[mode ?? 'single']
-  const one = (
-    <span className="tkseg">
-      <span className="tkchat">💬</span> Type Your Answer In <b>Live Chat</b><i>•</i>{what}<i>•</i>
-      <span className="tkchat">💬</span> Type Your Answer In <b>Live Chat</b><i>•</i>{what}<i>•</i>
-    </span>
-  )
+const KEY_COLOUR: Record<string, string> = { A: 'A', B: 'B', C: 'C', D: 'D', True: 'B', False: 'D', '123': 'C' }
+/** The keys students type in live chat, shown big while the timer runs (no live percentages). */
+function AnswerKeys({ mode }: { mode: Mode | null }) {
+  const keys = mode === 'tf' ? ['True', 'False'] : mode === 'int' ? ['123'] : OPTS
   return (
-    <div className="ticker" role="marquee" aria-label={`Type Your Answer In Live Chat. ${what}`}>
-      <div className="tktrack" aria-hidden>{one}{one}</div>
+    <div className="v2keys" style={{ gridTemplateColumns: `repeat(${keys.length}, minmax(0, 1fr))` }} aria-hidden>
+      {keys.map((k) => <span key={k} className={'key k-' + KEY_COLOUR[k]}>{k}</span>)}
+    </div>
+  )
+}
+const optKey = (k: string) => (/^[A-D]$/.test(k) ? k : k === 'TRUE' ? 'T' : k === 'FALSE' ? 'F' : 'n')
+
+/** The Top 3 height the window asks for: the same room a list of 10 names takes, so switching tabs never resizes the window. */
+const STAGE_H = 470
+const BURST_COLOURS = ['#FFC93C', '#3D8BFF', '#1DB873', '#FF9F1C', '#F2557E', '#FFFFFF']
+// built once per reveal: pieces that settle around the edges (never on the names) + a short burst from the winner
+const makeStageConfetti = () => {
+  let seed = 7
+  const r = () => (seed = (seed * 9301 + 49297) % 233280) / 233280
+  const rest = Array.from({ length: 40 }, (_, i) => {
+    const zone = i % 4
+    const x = zone === 0 ? r() * 7 : zone === 1 ? 93 + r() * 6 : zone === 2 ? 4 + r() * 92 : 18 + r() * 64
+    const y = zone === 2 ? r() * 9 : zone === 3 ? 90 + r() * 7 : 12 + r() * 62
+    return { x, y, rot: (r() * 360) | 0, c: BURST_COLOURS[i % BURST_COLOURS.length], round: i % 5 === 0, delay: r() * 0.5 }
+  })
+  const burst = Array.from({ length: 22 }, (_, i) => {
+    const a = (i / 22) * Math.PI * 2 + r() * 0.3, d = 90 + r() * 90
+    return { dx: Math.cos(a) * d, dy: Math.sin(a) * d * 0.8, rot: (r() * 540) | 0, c: BURST_COLOURS[i % BURST_COLOURS.length] }
+  })
+  return { rest, burst }
+}
+const initial = (name: string) => (Array.from(name.trim())[0] ?? '?').toUpperCase()
+
+/** Top 3 celebration: medals drop in 3 → 2 → 1, slow golden rays behind the winner, confetti settles at the edges. */
+function Podium({ rows, onPick }: { rows: { rank: number; channelId: string; name: string; secs: number }[]; onPick: (id: string) => void }) {
+  const [bits] = useState(makeStageConfetti)
+  const slots = [rows[1], rows[0], rows[2]] // left #2 · centre #1 · right #3
+  return (
+    <div className="v2stage">
+      <div className="spot" /><div className="rays" /><div className="floor" />
+      <div className="conf" aria-hidden>
+        {bits.rest.map((b, i) => <i key={i} className={b.round ? 'o' : ''} style={{ left: b.x + '%', top: b.y + '%', background: b.c, '--r': b.rot + 'deg', animationDelay: b.delay + 's' } as CSSProperties} />)}
+        {bits.burst.map((b, i) => <b key={i} style={{ background: b.c, '--dx': b.dx + 'px', '--dy': b.dy + 'px', '--r': b.rot + 'deg' } as CSSProperties} />)}
+      </div>
+      <div className="pod">
+        {slots.map((r, i) => r ? (
+          <button key={r.rank} className={'medal p' + r.rank} onClick={() => onPick(r.channelId)} title="Tap To See Answer History">
+            {r.rank === 1 ? <span className="crown" aria-hidden><Crown size={30} /></span> : <span className="ribbon" aria-hidden />}
+            <span className="ring"><b>{initial(r.name)}</b><span className="no">{r.rank}</span></span>
+            <span className="mn">{r.name}</span>
+            <span className="tm">{r.secs.toFixed(1)}s</span>
+          </button>
+        ) : <span key={'e' + i} className="medal none" />)}
+      </div>
     </div>
   )
 }

@@ -44,11 +44,15 @@ type Node = { p: Participant; img: HTMLImageElement | null; born: number }
  * and the latest students orbit it in 3D. New students "beam in". Drag / swipe to spin it.
  * Shows names only, never answers.
  */
-export default function ParticipantGlobe({ people, total }: { people: Participant[]; total: number }) {
+/** green (lots of time) -> amber (half) -> red (nearly out), solid camera-friendly colours */
+const ringColour = (f: number) => (f > 0.5 ? '#1DB873' : f > 0.2 ? '#FFC93C' : '#F2557E')
+
+export default function ParticipantGlobe({ people, total, timer }: { people: Participant[]; total: number; timer?: { endsAt: number; totalMs: number } }) {
   const box = useRef<HTMLDivElement>(null)
   const cv = useRef<HTMLCanvasElement>(null)
   const nodes = useRef<Map<number, Node>>(new Map())
-  const live = useRef({ total, order: [] as number[] })
+  const live = useRef({ total, order: [] as number[], timer })
+  live.current.timer = timer
   const spin = useRef({ angle: 0, vel: 0, drag: null as null | { x: number; a: number; t: number; last: number } })
   const [latest, setLatest] = useState('')
 
@@ -115,7 +119,24 @@ export default function ParticipantGlobe({ people, total }: { people: Participan
       const stepBoxes: { x: number; y: number; w: number; h: number }[] = []
       const ar = S * 0.405
       g.lineCap = 'round'
-      for (let i = 0; i < 6; i++) {
+      const tm = live.current.timer
+      let secsLeft = -1
+      if (tm) {
+        // countdown ring around the globe (replaces the Read / Think / Solve dial)
+        const rem = Math.max(0, tm.endsAt - Date.now())
+        const f = Math.min(1, rem / Math.max(1, tm.totalMs))
+        secsLeft = Math.ceil(rem / 1000)
+        const rr = S * 0.455, lw = Math.max(6, S * 0.05)
+        g.lineWidth = lw
+        g.strokeStyle = '#1C2E5C'
+        g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2); g.stroke()
+        if (f > 0) {
+          g.strokeStyle = ringColour(f)
+          g.beginPath(); g.arc(cx, cy, rr, -Math.PI / 2, -Math.PI / 2 + f * Math.PI * 2); g.stroke()
+        }
+        stepBoxes.push({ x: 0, y: 0, w: S, h: S * 0.07 }, { x: 0, y: S * 0.93, w: S, h: S * 0.07 })
+      }
+      for (let i = 0; i < (tm ? 0 : 6); i++) {
         const c = (-120 + i * 60) * Math.PI / 180, half = 25 * Math.PI / 180
         const on = i === active
         g.lineWidth = on ? 3 : 2.4
@@ -240,17 +261,34 @@ export default function ParticipantGlobe({ people, total }: { people: Participan
       g.restore()
 
       // live count in the middle of the globe
-      const t = live.current.total
-      g.font = `800 ${Math.round(R * (t > 999 ? 0.5 : 0.62))}px ${ui}`
-      g.fillStyle = 'rgba(2,10,20,0.55)'
-      g.fillText(String(t), cx + 1, cy - R * 0.07 + 1.5)
-      g.shadowColor = '#22d3ee'; g.shadowBlur = 14
-      g.fillStyle = '#ecfeff'
-      g.fillText(String(t), cx, cy - R * 0.07)
-      g.shadowBlur = 0
-      g.font = `700 ${Math.max(7, Math.round(R * 0.13))}px ${ui}`
-      g.fillStyle = 'rgba(165,243,252,0.8)'
-      g.fillText(t === 1 ? 'STUDENT' : 'STUDENTS', cx, cy + R * 0.33)
+      if (secsLeft >= 0) {
+        // seconds left, on a dark disc so it stays sharp on camera
+        g.fillStyle = 'rgba(11,20,48,0.78)'
+        g.beginPath(); g.arc(cx, cy, R * 0.78, 0, Math.PI * 2); g.fill()
+        const hot = secsLeft <= 5 && secsLeft > 0
+        const pulse = hot && !reduce.matches ? 1 + 0.08 * Math.sin(now / 95) : 1
+        const txt = String(secsLeft)
+        g.font = `900 ${Math.round(R * (txt.length > 2 ? 0.62 : 0.8) * pulse)}px ${ui}`
+        g.fillStyle = 'rgba(0,0,0,0.5)'
+        g.fillText(txt, cx + 1, cy - R * 0.1 + 2)
+        g.fillStyle = hot ? '#FF94AA' : '#ffffff'
+        g.fillText(txt, cx, cy - R * 0.1)
+        g.font = `800 ${Math.max(7, Math.round(R * 0.15))}px ${ui}`
+        g.fillStyle = '#9FB0D6'
+        g.fillText('SECONDS', cx, cy + R * 0.42)
+      } else {
+        const t = live.current.total
+        g.font = `800 ${Math.round(R * (t > 999 ? 0.5 : 0.62))}px ${ui}`
+        g.fillStyle = 'rgba(2,10,20,0.55)'
+        g.fillText(String(t), cx + 1, cy - R * 0.07 + 1.5)
+        g.shadowColor = '#22d3ee'; g.shadowBlur = 14
+        g.fillStyle = '#ecfeff'
+        g.fillText(String(t), cx, cy - R * 0.07)
+        g.shadowBlur = 0
+        g.font = `700 ${Math.max(7, Math.round(R * 0.13))}px ${ui}`
+        g.fillStyle = 'rgba(165,243,252,0.8)'
+        g.fillText(t === 1 ? 'STUDENT' : 'STUDENTS', cx, cy + R * 0.33)
+      }
 
       orbitHalf(true)
       for (const q of pts) if (q.z >= 0) dot(q)
@@ -275,7 +313,8 @@ export default function ParticipantGlobe({ people, total }: { people: Participan
         const mid = q.x - w / 2
         const yy = q.y - h / 2 - S * 0.012
         const tries = [[out, yy], [mid, q.y - h - S * 0.03], [mid, q.y + S * 0.03], [inn, yy]]
-        const hit = (x: number, y: number) => x < 2 || x + w > S - 2 || y < 2 || y + h > S - 2 || boxes.some((b) => x < b.x + b.w + 4 && x + w + 4 > b.x && y < b.y + b.h + 2 && y + h + 2 > b.y)
+        const outside = (x: number, y: number) => !!tm && [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].some(([px, py]) => Math.hypot(px - cx, py - cy) > S * 0.41)
+        const hit = (x: number, y: number) => outside(x, y) || x < 2 || x + w > S - 2 || y < 2 || y + h > S - 2 || boxes.some((b) => x < b.x + b.w + 4 && x + w + 4 > b.x && y < b.y + b.h + 2 && y + h + 2 > b.y)
         const spot = tries.find(([tx, ty]) => !hit(tx, ty))
         if (shownTags >= 5 || !spot) continue
         const [x, y] = spot
@@ -309,10 +348,14 @@ export default function ParticipantGlobe({ people, total }: { people: Participan
       lastDraw = now
       draw(now)
     }
+    let tick: ReturnType<typeof setInterval> | null = null
     const start = () => {
       cancelAnimationFrame(frame)
-      if (reduce.matches) draw(performance.now())
-      else frame = requestAnimationFrame(loop)
+      if (tick) { clearInterval(tick); tick = null }
+      if (reduce.matches) {
+        draw(performance.now())
+        if (live.current.timer) tick = setInterval(() => { if (!document.hidden) draw(performance.now()) }, 250)
+      } else frame = requestAnimationFrame(loop)
     }
     start()
     reduce.addEventListener('change', start)
@@ -336,6 +379,7 @@ export default function ParticipantGlobe({ people, total }: { people: Participan
     canvas.addEventListener('pointercancel', up)
     return () => {
       cancelAnimationFrame(frame)
+      if (tick) clearInterval(tick)
       ro.disconnect()
       reduce.removeEventListener('change', start)
       canvas.removeEventListener('pointerdown', down)
@@ -346,11 +390,11 @@ export default function ParticipantGlobe({ people, total }: { people: Participan
   }, [])
 
   return (
-    <section className="pgwidget holo" aria-label={`${total} participants; latest names only`}>
+    <section className={'pgwidget holo' + (timer ? ' timed' : '')} aria-label={`${total} participants; latest names only`}>
       <div className="holostage" ref={box}>
         <canvas ref={cv} className="holocanvas" title="Drag To Spin" />
       </div>
-      <span className="pgcaption holocap"><i /> {latest ? <>NEW · <b>{latest}</b></> : 'AWAITING RESPONSES'}</span>
+      {!timer && <span className="pgcaption holocap"><i /> {latest ? <>NEW · <b>{latest}</b></> : 'AWAITING RESPONSES'}</span>}
     </section>
   )
 }

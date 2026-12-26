@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useNoDrag } from './overlay'
 import tgQr from './social/tg-qr.png'
 import igQr from './social/ig-qr.png'
 
@@ -19,6 +21,7 @@ const IgIcon = () => <svg viewBox="0 0 24 24" width="18" height="18" fill="none"
 export default function Family({ user, onClose }: { user: string; onClose: () => void }) {
   const f = FAMILY[user]
   const [big, setBig] = useState<number | null>(null)
+  useNoDrag(true)
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === 'Escape' && (big !== null ? setBig(null) : onClose())
     window.addEventListener('keydown', k)
@@ -26,7 +29,8 @@ export default function Family({ user, onClose }: { user: string; onClose: () =>
   }, [big, onClose])
   if (!f) return null
   const zoom = big !== null ? f.links[big] : null
-  return (
+  // rendered straight into <body>: never clipped or shifted by a scrolled / maximised panel
+  return createPortal(
     <div className="famshade" onClick={onClose}>
       <section className="fam" role="dialog" aria-label={`Join ${f.who}'s Unstoppables`} onClick={(e) => e.stopPropagation()}>
         <button className="famx" onClick={onClose} aria-label="Close">✕</button>
@@ -48,12 +52,14 @@ export default function Family({ user, onClose }: { user: string; onClose: () =>
         <small className="famtip">Tap A QR To Show It Full Screen</small>
       </section>
       {zoom && (
-        <button className={'famzoom ' + zoom.key} onClick={(e) => { e.stopPropagation(); setBig(null) }} aria-label="Close big QR">
+        <div className={'famzoom ' + zoom.key} role="dialog" aria-label={`${zoom.app} QR code`} onClick={(e) => { e.stopPropagation(); setBig(null) }}>
+          <button className="famzx" onClick={(e) => { e.stopPropagation(); setBig(null) }} aria-label="Close big QR">✕</button>
           <span className="famztitle">{zoom.key === 'tg' ? <TgIcon /> : <IgIcon />} {f.who} On {zoom.app}</span>
           <img src={zoom.img} alt="" draggable={false} />
-          <span className="famzhint">Scan With Your Phone Camera · Tap To Close</span>
-        </button>
+          <span className="famzhint">Scan With Your Phone Camera · Tap Anywhere To Close</span>
+        </div>
       )}
-    </div>
+    </div>,
+    document.body
   )
 }
