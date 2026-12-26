@@ -1,0 +1,49 @@
+UNACADEMY YT POLL v1.26.1 — compact polish of the Studio look
+(App-only update. Nothing to change in Supabase, Cloudflare or the admin panel.)
+
+SMALLER, CLEANER
+- Panel back to 300 px wide (as before v1.26.0); every box is shorter, so more of the board stays free.
+- Poll-type tiles, class tiles, Hall Of Fame cards, option rows, buttons: all smaller.
+- Class tiles: only the big number (9th, 10th, JEE 2027…); "Last Used" shown only on the last class.
+
+EXTRA TEXT REMOVED
+- MCQ ready: "Ready When You Are / Ask The Question…" removed (only "Live Chat Not Connected" if needed).
+- Sign-in: "Sign In To Start Your Live Class" removed.
+- Question number moved into the title line (Class 9 · Q3), not repeated in the poll bar.
+
+NO MORE OVERLAPS
+- Title: app name and "Class · Q" line never overlap.
+- Hall Of Fame champion card is centred: crown on top, then label, name and line — nothing overlaps.
+- Time's Up sits under the poll-type bar, not over it.
+- Top 3: shorter stage, so Next Poll / Overall / Save are always visible under it.
+
+LINK BOX
+- Green dot before "Signed In As …" when live chat is connected (yellow while connecting, red on error).
+- Clean layout: link + Paste; status + Connect; "Signed In As … · Sign Out".
+- Status is coloured again: green "Live Chat Connected ✓", yellow while connecting, red on errors.
+
+RESULT TABS
+- Top 3 · 1–10 · 11–50 · 🔁 2nd. The first list shows only 10 names; 11–50 is its own scrolling tab.
+- Main board, Overall and Hall Of Fame count only each student's FIRST answer (unchanged).
+  The 🔁 2nd tab is display-only.
+
+WINDOW BUTTONS
+- Close (✕) is now its own red button with a clear gap, away from – and □, so it is not tapped by mistake
+  (on sign-in too). In the narrow panel the small title logo is hidden so the full name fits.
+
+NO EMPTY SPACE
+- If you once resized the panel with the grip, that height is now a MAXIMUM: shorter screens (Ready,
+  Time's Up …) shrink to their content instead of leaving an empty band under the buttons.
+  Results / Overall still grow for 10 names. Double-tap the grip = automatic size, as before.
+- Time's Up: ring and answer count sit together in the middle.
+
+FIND A STUDENT (🔍 on the results)
+- Centred header card "Find A Student · Tap A Name To See Every Answer They Typed", centred search box.
+- Clear legend: ↺ 1 = Changed Once, 🎲 = Changed 2+ Times · Guessing.
+- "No Student Named "…" Answered This Poll" instead of a bare "No Matching Student".
+
+OTHER
+- Answer buttons (time up): letter and % on top, "300 Students" written in full underneath (fits even 8100 Students). True / False buttons are taller.
+- "Live Chat Connected ✓" stays on one line.
+- Brighter secondary text for camera; 2nd Try rows show the first answer clearly (C → D).
+- Join QR panel fits the 300 px window.

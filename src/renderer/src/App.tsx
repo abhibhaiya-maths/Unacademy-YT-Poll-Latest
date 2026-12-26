@@ -56,7 +56,8 @@ type S = {
 }
 type Group = { key: string; label: string; right: boolean; count: number; rows: { rank: number; channelId: string; name: string; secs: number; ans?: string }[] }
 const OPTS = ['A', 'B', 'C', 'D']
-const PAGE = 25 // names per list tab: 1-25 and 26-50
+const PAGE = 10 // first list tab: ranks 1-10; the next tab scrolls through 11-50
+const LIST_MAX = 50
 const VISIBLE = 10 // rows in view at once; the rest of the 25 scroll
 /** height that shows exactly the first 10 rows of a results list (the list is position:relative) */
 const want10 = (el: HTMLElement) => {
@@ -400,7 +401,7 @@ export default function App() {
   const second = s.second ?? { count: 0, rows: [] }
   const hasSecond = !wrongTab && second.count > 0
   const pg: 0 | 1 | 2 | 3 = page === 0 && !hasTop ? 1 : page === 2 && rows.length <= PAGE ? 1 : page === 3 && !hasSecond ? 1 : page
-  const shown = pg === 2 ? rows.slice(PAGE) : rows.slice(0, PAGE)
+  const shown = pg === 2 ? rows.slice(PAGE, LIST_MAX) : rows.slice(0, PAGE)
   const pctOf = (n: number) => (s.total ? Math.round((n * 100) / s.total) : 0)
   // single / True-False: each answer has its own group, so the option row doubles as the group switcher
   const groupByBar = groups.length > 0 && groups.every((g) => s.bars.some((b) => b.key === g.key))
@@ -435,8 +436,8 @@ export default function App() {
           )}
         </button>
         <UpdateChip u={s.update} />
-        <button className="wbtn wclose" title="Close" onClick={() => { setAnalyticsOpen(false); closeAt.current = Date.now() + CLOSE_SECS * 1000; setCloseLeft(CLOSE_SECS) }}>✕</button>
         </span>
+        <button className="wbtn wclose" title="Close" onClick={() => { setAnalyticsOpen(false); closeAt.current = Date.now() + CLOSE_SECS * 1000; setCloseLeft(CLOSE_SECS) }}>✕</button>
       </header>
 
       <UpdateBar u={s.update} pollRunning={s.phase === 'running'} />
@@ -466,17 +467,20 @@ export default function App() {
       ) : (<>
       {showLink && (
         <section className="link">
-          <div className="session-class">Active Class: <strong>{s.hof?.groups.find(g => g.id === activeGroup)?.label}</strong></div>
-          <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste Live Link Here" spellCheck={false} />
-          <button className="btn pastebtn" title="Paste The Copied Link" disabled={connected || busy} onClick={async () => { const t = await window.api.readClipboard(); if (t) setUrl(t) }}>Paste</button>
-          {connected || busy ? (
-            <button className="btn" onClick={() => window.api.watchStop()}>Disconnect</button>
-          ) : (
-            <button className="btn primary" disabled={!url.trim()} onClick={() => window.api.watchStart(url)}>Connect</button>
-          )}
-          <div className={'msg ' + dot}>{statusText(s.status, s.health)}</div>
+          <div className="lkrow">
+            <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste Live Link Here" spellCheck={false} disabled={connected || busy} />
+            <button className="btn pastebtn" title="Paste The Copied Link" disabled={connected || busy} onClick={async () => { const t = await window.api.readClipboard(); if (t) setUrl(t) }}>Paste</button>
+          </div>
+          <div className="lkrow">
+            <div className={'msg ' + dot}><i />{statusText(s.status, s.health)}</div>
+            {connected || busy ? (
+              <button className="btn" onClick={() => window.api.watchStop()}>Disconnect</button>
+            ) : (
+              <button className="btn primary" disabled={!url.trim()} onClick={() => window.api.watchStart(url)}>Connect</button>
+            )}
+          </div>
           <div className="who">
-            <span>Signed In As <b>{s.user}</b></span>
+            <span className="wsign"><i className={'wdot ' + dot} aria-hidden />Signed In As <b>{s.user}</b></span>
             <button className={'linkbtn' + (signOutAsk ? ' danger' : '')} disabled={s.phase === 'running' || !!ending} onClick={() => { if (!signOutAsk) { setSignOutAsk(true); setTimeout(() => setSignOutAsk(false), 4000) } else void endClassThen('Sending Class Report…', () => window.api.logout()) }}>
               {signOutAsk ? 'Tap Again To Sign Out' : 'Sign Out'}
             </button>
@@ -489,7 +493,7 @@ export default function App() {
           {s.phase !== 'running' && <button className="chip back" title="Change Poll Type" onClick={() => { setView('poll'); window.api.setMode(null) }}>‹ Types</button>}
           <span className={'mchip a-' + info.id}><i>{TILE[info.id].keys[0].slice(0, 1)}</i>{info.title}</span>
           <span className="spacer" />
-          {s.phase === 'running' ? <span className="livetag">● LIVE</span> : <span className="qno">Q{(s.pollNo ?? 0) + (s.phase === 'idle' ? 1 : 0)}</span>}
+          {s.phase === 'running' && <span className="livetag">● LIVE</span>}
         </div>
       )}
 
@@ -511,7 +515,7 @@ export default function App() {
             <span className="ohi" aria-hidden>🏆</span>
             <div>
               <div className="otitle">Overall Today</div>
-              <div className="osub">{s.overall.polls} {s.overall.polls === 1 ? 'Poll' : 'Polls'} · Most Correct, Then Fastest</div>
+              <div className="osub">{s.overall.polls} {s.overall.polls === 1 ? 'Poll' : 'Polls'} · Most Correct First</div>
             </div>
           </div>
           {s.overall.board.length > 0 && (
@@ -582,10 +586,7 @@ export default function App() {
           </div>
         )}
         {s.phase === 'idle' && (<>
-          <div className="readybox">
-            <b>{connected ? 'Ready When You Are' : 'Live Chat Not Connected'}</b>
-            <span>{connected ? 'Ask The Question, Then Start' : 'Tap The Status Dot Above To Connect'}</span>
-          </div>
+          {!connected && <div className="notconn" role="status">● Live Chat Not Connected</div>}
           {readyOpts(s.mode, s.bars).length > 0 && (
             <div className="optrows">
               {readyOpts(s.mode, s.bars).map((b) => (
@@ -636,7 +637,7 @@ export default function App() {
                     <button key={o} className={'ans k-' + o + (sel ? ' sel' : '')} aria-pressed={s.mode === 'multi' ? sel : undefined}
                       onClick={() => s.mode === 'single' ? window.api.pollReveal(o) : setPicked((p) => (p.includes(o) ? p.filter((x) => x !== o) : [...p, o]))}>
                       <span className="L">{o}</span>{sel && <span className="tick" aria-hidden>✓</span>}
-                      <span className="pc">{b?.pct ?? 0}%<small>· {b?.count ?? 0}</small></span>
+                      <span className="pc">{b?.pct ?? 0}%</span><span className="cnt">{b?.count ?? 0} {(b?.count ?? 0) === 1 ? 'Student' : 'Students'}</span>
                     </button>
                   )
                 })}
@@ -655,7 +656,7 @@ export default function App() {
                     <button key={k} className={'ans tf k-' + (k === 'TRUE' ? 'T' : 'F')} onClick={() => window.api.pollReveal(k)}>
                       <span className="L">{k === 'TRUE' ? '✓' : '✗'}</span>
                       <span className="tfl">{k === 'TRUE' ? 'True' : 'False'}</span>
-                      <span className="pc">{b?.pct ?? 0}%<small>· {b?.count ?? 0}</small></span>
+                      <span className="pc">{b?.pct ?? 0}%</span><span className="cnt">{b?.count ?? 0} {(b?.count ?? 0) === 1 ? 'Student' : 'Students'}</span>
                     </button>
                   )
                 })}
@@ -714,7 +715,7 @@ export default function App() {
             <div className={'v2tabs' + (wrongTab ? ' two' : hasSecond ? ' four' : '')} role="tablist">
               {!wrongTab && <button role="tab" aria-selected={pg === 0} className={pg === 0 ? 'on' : ''} disabled={!hasTop} onClick={() => setPage(0)}>🏆 Top 3</button>}
               <button role="tab" aria-selected={pg === 1} className={pg === 1 ? 'on' : ''} onClick={() => setPage(1)}>1–{PAGE}</button>
-              <button role="tab" aria-selected={pg === 2} className={pg === 2 ? 'on' : ''} disabled={rows.length <= PAGE} onClick={() => setPage(2)}>{PAGE + 1}–{PAGE * 2}</button>
+              <button role="tab" aria-selected={pg === 2} className={pg === 2 ? 'on' : ''} disabled={rows.length <= PAGE} onClick={() => setPage(2)}>{PAGE + 1}–{LIST_MAX}</button>
               {hasSecond && <button role="tab" aria-selected={pg === 3} className={'two' + (pg === 3 ? ' on' : '')} title="Right On The 2nd Try: Changed Once, Wrong → Correct" onClick={() => setPage(3)}>🔁 2nd<span className="n">{second.count}</span></button>}
             </div>
             {pg === 3 ? (<>
@@ -916,7 +917,7 @@ const readyOpts = (mode: Mode | null, bars: { key: string; label: string }[]) =>
 const optKey = (k: string) => (/^[A-D]$/.test(k) ? k : k === 'TRUE' ? 'T' : k === 'FALSE' ? 'F' : 'n')
 
 /** The Top 3 height the window asks for: the same room a list of 10 names takes, so switching tabs never resizes the window. */
-const STAGE_H = 470
+const STAGE_H = 330
 const BURST_COLOURS = ['#FFC93C', '#3D8BFF', '#1DB873', '#FF9F1C', '#F2557E', '#FFFFFF']
 // built once per reveal: pieces that settle around the edges (never on the names) + a short burst from the winner
 const makeStageConfetti = () => {

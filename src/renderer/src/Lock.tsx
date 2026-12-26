@@ -149,8 +149,8 @@ export default function Lock({ wait, busy, status, lastUser, update, version, br
         <span className="brandtx"><span className="name">{brand?.name ?? 'Unacademy YT Poll'}</span></span>
         <span className="wgroup">
           <button className="wbtn" title="Minimise To Floating Icon" onClick={() => window.api.collapse()}>–</button>
-          <button className="wbtn wclose" title="Close" onClick={() => window.api.close()}>✕</button>
         </span>
+        <button className="wbtn wclose" title="Close" onClick={() => window.api.close()}>✕</button>
       </header>
 
       <UpdateBar u={update} />
@@ -167,7 +167,7 @@ export default function Lock({ wait, busy, status, lastUser, update, version, br
         ) : view === 'login' ? (
           <>
             <h1 className="lk-h">Welcome Back</h1>
-            <div className="lk-sub">{working ? 'Checking Your Account…' : 'Sign In To Start Your Live Class'}</div>
+            {working && <div className="lk-sub">Checking Your Account…</div>}
             <div className={'lk-form' + (shake ? ' shake' : '')} key={shake}>
               <label className="lk-f">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><circle cx="12" cy="8" r="4" /><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6" /></svg>

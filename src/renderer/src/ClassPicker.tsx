@@ -62,7 +62,7 @@ export default function ClassPicker({ v, onCancel, onDone }: { v?: HofView; onCa
           <button type="button" className={'class-tile c' + (i % 8) + (v?.activeGroup === g.id ? ' current' : '') + (last?.id === g.id ? ' last' : '')} disabled={busy || edit} onClick={() => void choose(g.id)} aria-label={g.label}>
             {(last?.id === g.id || v?.activeGroup === g.id) && <span className="tick" aria-hidden>✓</span>}
             <TileName label={g.label} />
-            <span className="m">{v?.activeGroup === g.id ? 'Current' : last?.id === g.id ? 'Last Used' : 'Tap To Start'}</span>
+            {(v?.activeGroup === g.id || last?.id === g.id) && <span className="m">{v?.activeGroup === g.id ? 'Current' : 'Last Used'}</span>}
           </button>
           {edit && v?.activeGroup !== g.id && <button type="button" className="cp-x" aria-label={'Remove ' + g.label} title="Remove From This List (Saved Results Are Kept)" onClick={() => void hide(g.id)}>✕</button>}
         </div>
