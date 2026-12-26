@@ -677,3 +677,8 @@ html.bubble .bubble img { position: relative; z-index: 2; }
 .app.lk2 .lk-orb .r1 { inset: 0 !important; }
 .app.lk2 .lk-orb .sat { inset: 0 !important; }
 .app.lk2 .lk-orb .sat::before { top: -4px !important; }
+
+/* bubble: the status dot sits clearly ABOVE the running ring (ring passes behind it) */
+html.bubble .bubble { isolation: isolate; }
+html.bubble .bubble .bdot { z-index: 6 !important; border: 3px solid #081029 !important; box-shadow: 0 0 0 2px #081029 !important; }
+html.bubble .bubble .bbadge, html.bubble .bubble .bxp { z-index: 6 !important; }
