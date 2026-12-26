@@ -41,6 +41,9 @@ export default defineConfig({
   renderer: {
     root: 'src/renderer',
     build: { sourcemap: false, minify: 'esbuild', rollupOptions: { input: { index: 'src/renderer/index.html', compressor: 'src/renderer/compressor.html' } } },
+    // dev only: pre-bundle the PDF engines at start-up. Otherwise the first Class Notes tab (which starts the
+    // hidden compressor) makes Vite find them late and reload every open page - the Telegram panel then vanished.
+    optimizeDeps: { entries: ['index.html', 'compressor.html'], include: ['pdf-lib', 'pdfjs-dist/legacy/build/pdf.mjs'] },
     plugins: [react(), pdfjsAssets()]
   }
 })

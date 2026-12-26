@@ -30,7 +30,8 @@ export default function TelegramPanel({ onClose }: { onClose: () => void }) {
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [justSent, setJustSent] = useState(false)
-  const [tab, setTab] = useState<'board' | NotesTab>('board')
+  const [tab, setTabRaw] = useState<'board' | NotesTab>(() => { try { const v = sessionStorage.getItem('pv.tgTab'); return v === 'notes' || v === 'gift' ? v : 'board' } catch { return 'board' } })
+  const setTab = (v: 'board' | NotesTab) => { try { sessionStorage.setItem('pv.tgTab', v) } catch { /* ignore */ } setTabRaw(v) }
   const load = async () => {
     const s = await window.api.tgGet()
     setT(s)
@@ -72,7 +73,7 @@ export default function TelegramPanel({ onClose }: { onClose: () => void }) {
             <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M21.9 4.6 18.7 19.7c-.2 1-.9 1.3-1.8.8l-4.9-3.6-2.4 2.3c-.3.3-.5.5-1 .5l.3-5 9.1-8.2c.4-.4-.1-.6-.6-.2L6.2 13.4 1.4 11.9c-1-.3-1-1 .2-1.5l18.9-7.3c.9-.3 1.6.2 1.4 1.5z" /></svg>
           </span>
           <div><strong>Telegram</strong><small>Leaderboard · Class Notes · Giveaway</small></div>
-          <button className="wbtn" onClick={onClose} aria-label="Close">✕</button>
+          <button className="wbtn" onClick={() => { try { sessionStorage.removeItem('pv.tgTab') } catch { /* ignore */ } onClose() }} aria-label="Close">✕</button>
         </header>
         <div className="tgbody">
           {!t ? <div className="tgwhere"><i className="tgspin" /> Checking…</div> : ready ? (
