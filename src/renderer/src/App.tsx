@@ -158,7 +158,9 @@ export default function App() {
   const [analyticsOpen, setAnalyticsOpen] = useState(false)
   const [answerHistory,setAnswerHistory] = useState<History|null>(null)
   const [lookup,setLookup] = useState(false)
-  const [tgOpen, setTgOpen] = useState(false)
+  const [tgOpen, setTgOpenRaw] = useState(() => { try { return sessionStorage.getItem('pv.tgOpen') === '1' } catch { return false } })
+  // remembered for this run, so a page refresh (e.g. while the PDF engine starts) never throws the teacher out of the panel
+  const setTgOpen = (v: boolean) => { try { if (v) sessionStorage.setItem('pv.tgOpen', '1'); else { sessionStorage.removeItem('pv.tgOpen'); sessionStorage.removeItem('pv.tgTab') } } catch { /* ignore */ } setTgOpenRaw(v) }
   const [famOpen, setFamOpen] = useState(false)
   const [switchAsk, setSwitchAsk] = useState(false)
   const ending = '' // (no automatic sending: the teacher taps Send in the Telegram panel)
