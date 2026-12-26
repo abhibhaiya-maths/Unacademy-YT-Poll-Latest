@@ -42,6 +42,17 @@ FIND A STUDENT (🔍 on the results)
 - Clear legend: ↺ 1 = Changed Once, 🎲 = Changed 2+ Times · Guessing.
 - "No Student Named "…" Answered This Poll" instead of a bare "No Matching Student".
 
+MORE POLISH
+- Poll-type bar: "‹ Types" + the type chip fill one full-width row for every poll type
+  (Single Correct, Multiple Correct, True / False, Integer Answer).
+- Class tiles smaller. First screen (poll types) has no disabled buttons at the bottom any more.
+- Telegram and Join panels fill the whole window (no empty band under them).
+- Join panel: "❤️ Join [Unstoppables]" with the name highlighted; QR card text centred on one line.
+- Floating bubble: a bright ring keeps running round the circle so it is easy to spot.
+  The ring passes UNDER the seconds badge, the dot and the open button (never covers them).
+- Sign-in logo: the running arc now travels exactly on the dotted circle, not inside it.
+- A problem inside the Telegram / Join panel now shows "Try Again / Close" instead of breaking the app.
+
 OTHER
 - Answer buttons (time up): letter and % on top, "300 Students" written in full underneath (fits even 8100 Students). True / False buttons are taller.
 - "Live Chat Connected ✓" stays on one line.

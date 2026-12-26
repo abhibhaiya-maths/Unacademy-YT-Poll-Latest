@@ -35,7 +35,7 @@ export default function Family({ user, onClose }: { user: string; onClose: () =>
       <section className="fam" role="dialog" aria-label={`Join ${f.who}'s Unstoppables`} onClick={(e) => e.stopPropagation()}>
         <button className="famx" onClick={onClose} aria-label="Close">✕</button>
         <div className="famhead">
-          <h2><span aria-hidden>💙</span> Join The Unstoppables</h2>
+          <h2><span aria-hidden>❤️</span> Join <span className="unst">Unstoppables</span></h2>
           <small>{f.who}</small>
         </div>
         {f.links.map((l, i) => (
