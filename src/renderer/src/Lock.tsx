@@ -146,9 +146,11 @@ export default function Lock({ wait, busy, status, lastUser, update, version, br
       <div className="lk-bg" aria-hidden><i className="a1" /><i className="a2" /><i className="a3" /><i className="dots" /><i className="floor" /></div>
       <header className="title">
         <img className="logo" src={brand?.logo ?? logo} alt="" />
-        <span className="name">{brand?.name ?? 'Unacademy YT Poll'}</span>
-        <button className="wbtn" title="Minimise To Floating Icon" onClick={() => window.api.collapse()}>–</button>
-        <button className="wbtn" title="Close" onClick={() => window.api.close()}>✕</button>
+        <span className="brandtx"><span className="name">{brand?.name ?? 'Unacademy YT Poll'}</span></span>
+        <span className="wgroup">
+          <button className="wbtn" title="Minimise To Floating Icon" onClick={() => window.api.collapse()}>–</button>
+          <button className="wbtn wclose" title="Close" onClick={() => window.api.close()}>✕</button>
+        </span>
       </header>
 
       <UpdateBar u={update} />

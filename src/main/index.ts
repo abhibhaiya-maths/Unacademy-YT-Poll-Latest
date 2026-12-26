@@ -436,8 +436,10 @@ function createWindow() {
     minWidth: MIN_WIN_W,
     minHeight: MIN_WIN_H,
     frame: false,
+    // transparent so the panel's rounded corners show the desktop behind them (nothing square outside the curve)
+    transparent: true,
+    backgroundColor: '#00000000',
     alwaysOnTop: true,
-    backgroundColor: '#050A1A', // same as the rounded frame's corners (no flash on open)
     icon: nativeImage.createFromPath(ICON),
     webPreferences: WEB
   })
@@ -522,6 +524,9 @@ function createBubble() {
 function nativeBubbleDrag(b: BrowserWindow) {
   if (process.platform !== 'win32') return
   const WM_NCLBUTTONDOWN = 0x00a1, WM_NCLBUTTONUP = 0x00a2, WM_NCLBUTTONDBLCLK = 0x00a3, WM_EXITSIZEMOVE = 0x0232
+  // Pen and touch on the drag area arrive as non-client POINTER messages, not as mouse clicks; without these a
+  // finger / pen tap was never seen as "let go", so only the small ⤢ button could open the app.
+  const WM_NCPOINTERDOWN = 0x0242, WM_NCPOINTERUP = 0x0243, WM_POINTERUP = 0x0247
   let press: { t: number; x: number; y: number } | null = null
   let safety: ReturnType<typeof setTimeout> | null = null
   const release = () => {
@@ -538,13 +543,18 @@ function nativeBubbleDrag(b: BrowserWindow) {
     bubblePos = at
     push()
   }
-  b.hookWindowMessage(WM_NCLBUTTONDOWN, () => {
+  const pressed = () => {
+    if (press && Date.now() - press.t < 2000) return // the same press reported twice (pointer + promoted mouse)
     const [x, y] = b.getPosition()
     press = { t: Date.now(), x, y }
     bubbleMoving = true
     if (safety) clearTimeout(safety)
     safety = setTimeout(() => { press = null; bubbleMoving = false }, 20_000)
-  })
+  }
+  b.hookWindowMessage(WM_NCLBUTTONDOWN, pressed)
+  b.hookWindowMessage(WM_NCPOINTERDOWN, pressed)
+  b.hookWindowMessage(WM_NCPOINTERUP, () => setImmediate(release))
+  b.hookWindowMessage(WM_POINTERUP, () => setImmediate(release))
   b.hookWindowMessage(WM_EXITSIZEMOVE, () => setImmediate(release))
   b.hookWindowMessage(WM_NCLBUTTONUP, () => setImmediate(release))
   b.hookWindowMessage(WM_NCLBUTTONDBLCLK, () => { press = null; bubbleMoving = false; setImmediate(expand) })
@@ -909,6 +919,8 @@ app.whenReady().then(() => {
     if (!win) return
     if (win.isMaximized()) win.unmaximize()
     else win.maximize()
+    // transparent windows on Windows maximise by bounds; make sure the renderer always hears the new state
+    setTimeout(() => { if (win && !win.isDestroyed()) { if (!win.isMaximized()) { fitView = null; manualFit = false; fitWidth = null } push() } }, 60)
   })
   // Measure the actual content; never call maximize for an automatic fit.
   ipcMain.on('win:fit', (e, view: FitView, height: number, measuredWidth = 0) => {

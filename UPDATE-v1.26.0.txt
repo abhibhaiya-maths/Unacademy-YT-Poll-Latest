@@ -1,0 +1,31 @@
+UNACADEMY YT POLL v1.26.0 — "Studio" look on every screen + bubble tap fix + true rounded window
+(App-only update. Nothing to change in Supabase, Cloudflare or the admin panel.)
+
+NEW LOOK (sign-in to close, every screen)
+- Deep navy, solid colours, bold white text, thick crisp borders. No glow, no blur: sharp on camera.
+- Window is 340 px wide (was 300) so names and buttons fit without cutting.
+- Title bar: logo, name + class / question number, one grouped button capsule.
+- Sign-in: big logo with the spinning ring (kept), bold fields, blue Sign In.
+- Class picker: every class has its own colour (9th blue, 10th green, 11th orange, 12th pink,
+  JEE purple, NEET teal, next ones yellow / slate), big centred number, no repeated label.
+- Hall Of Fame: gold champion card, centred award tiles each in its own colour, Report / Telegram /
+  Join QR tiles.
+- Poll types: four big colour tiles (MCQ Single, MCQ Multiple, True / False, Integer) with their keys;
+  "Overall Today" card when polls exist.
+- MCQ ready: A B C D shown again (like before) + timer chips + one big "Start Poll · 30s".
+- Poll running: timer ring round the globe, answer count, big A B C D keys, and the yellow ribbon is back
+  ("Type A, B, C or D in live chat · One answer is enough — result after time up").
+- Time up: yellow answer card. Results: Top 3 / 1–25 / 26–50 / 🔁 2nd (no extra explanation box).
+- Overall Today: top 3 medal cards + list + Send / Report / Join QR.
+- Join QR: big cards with even padding; full-screen QR with its own ✕.
+- Footer changes per step: Ready → End · New · Overall; Running → End Poll (red);
+  Results → Next Poll · Overall · Save.
+
+FIXES
+- Floating bubble: a tap anywhere on the circle opens the app with pen and touch too (Windows sends
+  pen / touch taps as separate "pointer" messages that were not being listened to). Drag anywhere still moves it.
+- Rounded corners are now real: the window is transparent outside the rounded panel, so nothing square
+  shows outside the curve. Maximised = square, full screen.
+
+STEPS
+1. Merge the Pull Request, then build / publish as usual (GitHub Actions).

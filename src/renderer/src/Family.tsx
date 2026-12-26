@@ -35,18 +35,17 @@ export default function Family({ user, onClose }: { user: string; onClose: () =>
       <section className="fam" role="dialog" aria-label={`Join ${f.who}'s Unstoppables`} onClick={(e) => e.stopPropagation()}>
         <button className="famx" onClick={onClose} aria-label="Close">✕</button>
         <div className="famhead">
-          <span className="famheart" aria-hidden>💙</span>
-          <h2>Join {f.who}'s Unstoppables</h2>
-          <small>Scan With Your Phone Camera · Stay Connected After Class</small>
+          <h2><span aria-hidden>💙</span> Join The Unstoppables</h2>
+          <small>{f.who}</small>
         </div>
         {f.links.map((l, i) => (
-          <button key={l.key} className={'famcard ' + l.key} onClick={() => setBig(i)} title="Tap To Make It Big">
-            <span className="famtitle">{l.key === 'tg' ? <TgIcon /> : <IgIcon />} Connect With Your {f.who} On {l.app}</span>
-            <span className="famqr">
-              <img src={l.img} alt={`${l.app} QR code ${l.handle}`} draggable={false} />
-              <i className="famcorner tl" /><i className="famcorner tr" /><i className="famcorner bl" /><i className="famcorner br" />
+          <button key={l.key} className={'famcard ' + l.key} onClick={() => setBig(i)} aria-label={`Show ${l.app} QR full screen`}>
+            <span className="famqr"><img src={l.img} alt={`${l.app} QR code ${l.handle}`} draggable={false} /></span>
+            <span className="famtx">
+              <span className="famic">{l.key === 'tg' ? <TgIcon /> : <IgIcon />}</span>
+              <b>{l.app}</b>
+              <small>{l.key === 'tg' ? 'Notes · Giveaways' : 'Daily Tricks'}</small>
             </span>
-            <span className="famhandle">{l.handle}</span>
           </button>
         ))}
         <small className="famtip">Tap A QR To Show It Full Screen</small>
@@ -54,9 +53,10 @@ export default function Family({ user, onClose }: { user: string; onClose: () =>
       {zoom && (
         <div className={'famzoom ' + zoom.key} role="dialog" aria-label={`${zoom.app} QR code`} onClick={(e) => { e.stopPropagation(); setBig(null) }}>
           <button className="famzx" onClick={(e) => { e.stopPropagation(); setBig(null) }} aria-label="Close big QR">✕</button>
-          <span className="famztitle">{zoom.key === 'tg' ? <TgIcon /> : <IgIcon />} {f.who} On {zoom.app}</span>
-          <img src={zoom.img} alt="" draggable={false} />
-          <span className="famzhint">Scan With Your Phone Camera · Tap Anywhere To Close</span>
+          <div className="famzcard">
+            <span className="famztitle"><span className="famic">{zoom.key === 'tg' ? <TgIcon /> : <IgIcon />}</span> {zoom.app}</span>
+            <img src={zoom.img} alt="" draggable={false} />
+          </div>
         </div>
       )}
     </div>,
