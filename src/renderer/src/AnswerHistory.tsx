@@ -60,7 +60,7 @@ export function RespondentLookup({ onChoose, onClose }: { onChoose: (key: string
           <div><strong>Find A Student</strong><small>Tap A Name To See Every Answer They Typed</small></div>
           <button className="ahx" onClick={onClose} aria-label="Close">✕</button>
         </div>
-        <input className="ahinput" placeholder="Search Student Name" value={q} maxLength={60} onChange={(e) => { setQ(e.target.value); setOffset(0) }} />
+        <input className="ahinput" placeholder="🔍 Search Student Name" value={q} maxLength={60} onChange={(e) => { setQ(e.target.value); setOffset(0) }} />
         <div className="ahlegend" aria-label="Badges"><span><em className="ahflag">↺ 1</em> Changed Once</span><span><em className="ahflag guess">🎲 3</em> Changed 2+ Times · Guessing</span></div>
         <div className="ahbody" ref={fadeRef}>
           <div className="ahresults">

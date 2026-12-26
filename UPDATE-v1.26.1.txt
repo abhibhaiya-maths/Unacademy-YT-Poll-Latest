@@ -38,7 +38,7 @@ NO EMPTY SPACE
 - Time's Up: ring and answer count sit together in the middle.
 
 FIND A STUDENT (🔍 on the results)
-- Title "Find A Student · Tap A Name To See Every Answer They Typed".
+- Centred header card "Find A Student · Tap A Name To See Every Answer They Typed", centred search box.
 - Clear legend: ↺ 1 = Changed Once, 🎲 = Changed 2+ Times · Guessing.
 - "No Student Named "…" Answered This Poll" instead of a bare "No Matching Student".
 
