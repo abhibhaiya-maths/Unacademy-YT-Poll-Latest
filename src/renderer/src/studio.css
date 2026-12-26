@@ -382,3 +382,149 @@ html.anw #root::after { display: none; }
 .famshade .famtx small { white-space: nowrap; }
 .app .cdclose { background: linear-gradient(#F05271, #D23A55) !important; border-color: #D23A55 !important; box-shadow: 0 3px 0 #7E1738 !important; color: #fff !important; }
 .app .cdbar { background: var(--s-deep) !important; }
+
+/* =====================================================================================
+   v1.26.1 — compact pass: smaller boxes (300 px panel again), no overlaps, bolder text
+   ===================================================================================== */
+:root { --s-mut: #D3DCF2; }
+/* title: name and class line never squeeze into each other */
+.app .title { min-height: 38px !important; height: auto !important; }
+.app .title .brandtx > * { flex-shrink: 0 !important; }
+.app .title .name { font-size: 13px !important; }
+.app .title .bsub { font-size: 10.5px !important; color: #D3DCF2 !important; }
+.app .title .logo { width: 26px !important; height: 26px !important; }
+.app .title .wgroup .wbtn, .app .title .wgroup .dotbtn { width: 23px !important; min-width: 23px !important; height: 25px !important; font-size: 13px; }
+
+/* buttons a bit shorter */
+.app .btn { min-height: 40px; font-size: 13px; }
+.app .actions .btn { min-height: 40px; }
+.app .chip { height: 30px; }
+
+/* poll type tiles: compact */
+.app .panel.home { gap: 9px !important; }
+.app .homehead { font-size: 18px !important; }
+.app .panel.home .cards { gap: 8px !important; }
+.app .panel.home .card { min-height: 0 !important; height: 96px; padding: 10px 6px !important; gap: 8px; border-radius: 15px !important; }
+.app .panel.home .card .ctitle { font-size: 17px !important; }
+.app .panel.home .card .ctitle small { font-size: 11px; margin-top: 3px; }
+.app .panel.home .card .ckeys span { min-width: 21px; height: 21px; font-size: 11.5px; border-radius: 6px; padding: 0 4px; }
+.overcard { padding: 8px 10px; }
+
+/* class tiles: compact, no "tap" text */
+.app .class-picker { gap: 9px !important; }
+.app .class-picker h1 { font-size: 18px !important; }
+.app .class-tiles { gap: 8px !important; }
+.app .cp-tilewrap { min-height: 74px; }
+.app .class-tile { min-height: 74px !important; padding: 8px 6px !important; gap: 5px !important; border-radius: 15px !important; }
+.app .class-tile .n { font-size: 28px !important; }
+.app .class-tile .n sup { font-size: 13px; vertical-align: 12px; }
+.app .class-tile .n .y { font-size: 10.5px; margin-top: 2px; }
+.app .class-tile .m { font-size: 10px !important; padding: 2px 8px; }
+.app .class-tile .tick { width: 20px; height: 20px; font-size: 11px; top: 6px; right: 6px; }
+.app .class-tile.cp-new { min-height: 48px !important; }
+.app .class-tile.cp-new .pl { width: 30px; height: 30px; font-size: 18px; }
+.app .cp-continue { height: 44px; font-size: 14px !important; }
+
+/* hall of fame: compact; crown never on top of the name */
+.app .hof-hero .tr { width: 36px; height: 36px; font-size: 18px; border-radius: 11px; }
+.app .hof-hero h1 { font-size: 17px !important; }
+.app .hof-champ { padding: 9px 12px !important; gap: 11px !important; }
+.app .hof-av { width: 44px; height: 44px; font-size: 20px; }
+.app .hof-ci { position: static !important; order: 3; margin-left: auto; font-size: 24px !important; flex: none; }
+.app .hof-cb { flex: 1; min-width: 0; }
+.app .hof-cn { font-size: 17px !important; }
+.app .hof-cs { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app .hof-grid { gap: 7px !important; }
+.app .hof-aw { padding: 8px 5px 7px !important; }
+.app .hof-awn { font-size: 14.5px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app .hof-list li { height: 32px !important; }
+.tools .tool { height: 46px; font-size: 11px; }
+.tools .tool i { font-size: 15px; }
+.app .hof-go { height: 44px !important; font-size: 14.5px !important; }
+
+/* ready */
+.notconn { text-align: center; font-weight: 900; font-size: 12.5px; color: #FF94AA; flex: none; }
+.optrows { gap: 7px; }
+.optrow { height: 44px; padding: 0 12px 0 6px; border-radius: 13px; box-shadow: 0 3px 0 var(--s-deep); }
+.optrow .L { min-width: 32px; height: 32px; font-size: 17px; border-radius: 10px; }
+.timerbox .tmr .chip { height: 32px; font-size: 12px; }
+.bigstart { height: 48px; font-size: 16px; border-radius: 14px; box-shadow: 0 4px 0 #0E6E44; }
+
+/* running: smaller globe so the panel stays short */
+.app .v2run .pgwidget.timed { width: min(100%, 210px) !important; }
+.v2keys .key { height: 42px !important; font-size: 19px !important; }
+.v2count b { font-size: 21px !important; }
+.ribbon { height: 30px; } .ribbon .tk { font-size: 12px; }
+
+/* time up: sits below the poll-type bar, never over it */
+.app .panel { position: relative; }
+.app .timesup { inset: 0 0 auto 0 !important; top: 0 !important; bottom: 0 !important; border-radius: 16px !important; background: var(--s-bg) !important; padding-top: 8px !important; }
+.app .timesup .turing { margin-top: 6px; }
+.v2pick .ans { height: clamp(58px, 11vh, 80px) !important; }
+.v2pick .ans .L { width: 34px !important; height: 34px !important; font-size: 18px !important; }
+.v2pick .ans .pc { font-size: 15px !important; }
+
+/* results: Top 3 stage is shorter, buttons always visible below it */
+.v2stage { height: 330px !important; max-height: 330px !important; min-height: 180px !important; }
+.v2stage .pod { padding-bottom: 9% !important; }
+.v2stage .medal.p1 { margin-bottom: 10cqh !important; }
+.v2stage .rays { top: 44% !important; }
+.v2cor { padding: 4px 5px 4px 7px !important; }
+.v2cor .L { min-width: 28px !important; height: 28px !important; font-size: 15px !important; }
+.v2cor b { font-size: 13px !important; } .v2cor .pc { font-size: 14.5px !important; }
+.v2ico { width: 28px !important; height: 28px !important; }
+.v2dist .d { height: 26px !important; font-size: 11.5px !important; }
+.v2tabs button { height: 30px !important; font-size: 12px !important; }
+.v2tabs.four button { font-size: 11.5px !important; }
+.app ol.v2list li, .app .panel.overall ol.v2list li { height: 36px !important; min-height: 36px !important; font-size: 14px !important; }
+.app ol.v2list li .rk { width: 26px !important; height: 24px !important; font-size: 13px !important; }
+
+/* overall: compact */
+.app .panel.overall .ohi { width: 36px; height: 36px; font-size: 18px; }
+.app .panel.overall .otitle { font-size: 17px !important; }
+.otop3 .av { width: 34px; height: 34px; font-size: 15px; } .otop3 .p1 .av { width: 42px; height: 42px; font-size: 19px; }
+
+/* link box: input + Paste, then status + Connect, then who is signed in */
+.app .link { display: flex !important; flex-direction: column; gap: 7px !important; padding: 9px !important; }
+.app .link .lkrow { display: flex; align-items: center; gap: 6px; }
+.app .link .lkrow input { flex: 1; min-width: 0; height: 38px; padding: 0 10px; font-size: 12.5px; }
+.app .link .lkrow .btn { min-height: 36px; padding: 0 12px; flex: none; }
+.app .link .msg { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; text-align: left !important; font-size: 12px !important; font-weight: 900 !important; color: #D3DCF2 !important; }
+.app .link .msg i { width: 9px; height: 9px; border-radius: 50%; background: #8FA3CF; flex: none; }
+.app .link .msg.ok { color: #52E89A !important; } .app .link .msg.ok i { background: #52E89A; }
+.app .link .msg.warn { color: #FFD43B !important; } .app .link .msg.warn i { background: #FFD43B; }
+.app .link .msg.bad { color: #FF94AA !important; } .app .link .msg.bad i { background: #F2557E; }
+.app .link .who { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; font-weight: 800; color: #D3DCF2 !important; border-top: 2px solid var(--s-line); padding-top: 6px; }
+.app .link .who b { color: #fff; }
+.app .link .linkbtn { color: #7FB2FF !important; font-weight: 900; }
+.app .link .linkbtn.danger { color: #FF94AA !important; }
+
+/* sign-in: slightly smaller orb so the card is not tall */
+.app.lk2 .lk-orb { width: 92px !important; height: 92px !important; }
+.app.lk2 .lk-orb img { width: 58px !important; height: 58px !important; border-radius: 16px !important; }
+.app.lk2 .lk-h { font-size: 22px !important; }
+.app.lk2 .lk-go { height: 46px !important; }
+.app .title .name { font-size: 12.5px !important; }
+.app .title .wgroup .wbtn, .app .title .wgroup .dotbtn { width: 22px !important; min-width: 22px !important; }
+.app .title { gap: 6px !important; }
+.app .hof-cs { white-space: normal; overflow: visible; line-height: 1.2; }
+.app .hof-awh { letter-spacing: .04em !important; font-size: 9.5px !important; white-space: nowrap; }
+.app .panel:has(.timesup) .v2pick, .app .panel:has(.timesup) .v2done { visibility: hidden; }
+.app .timesup { border: 0 !important; box-shadow: none !important; }
+.app .title .brandtx { display: flex !important; flex-direction: column !important; gap: 2px !important; }
+.app .title .name { line-height: 16px !important; height: 16px !important; }
+.app .title .bsub { line-height: 13px !important; height: 13px !important; }
+.app .panel.overall .oh > div { min-width: 0; flex: 1; }
+.app .panel.overall .osub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.app ol.v2list li .sw s { text-decoration: none !important; opacity: 1 !important; background: #2A3B66 !important; color: #D3DCF2 !important; border: 1.5px solid var(--c, #4F6AA6); }
+.app .panel.overall .oh { padding: 0 !important; margin: 0 !important; width: 100%; justify-content: flex-start !important; }
+.app .panel.overall .oh > div { text-align: left !important; align-items: flex-start !important; }
+.app .panel.overall .otitle, .app .panel.overall .osub { justify-content: flex-start !important; text-align: left !important; }
+.famshade .fam { padding: 14px 12px 12px !important; }
+.famshade .famcard { gap: 12px; padding: 12px !important; }
+.famshade .famqr { width: 116px !important; height: 116px !important; padding: 6px; }
+.famshade .famtx { flex: 1; min-width: 0; }
+.famshade .famtx b { font-size: 17px; }
+.famshade .famtx small { white-space: normal; font-size: 11.5px; }
+.famshade .famhead h2 { font-size: 17px !important; }
+.app .panel.overall .resetbtn { min-height: 34px !important; font-size: 12px !important; }

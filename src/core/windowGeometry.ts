@@ -4,7 +4,7 @@ export type Size = { width: number; height: number }
 export const EDGE_GAP = 16
 export const MIN_PANEL_HEIGHT = 200
 export const MIN_HISTORY_HEIGHT = 150
-export const COMPACT_WIDTH = 340 // the Studio layout (v1.26) is drawn for 340 px
+export const COMPACT_WIDTH = 300
 export const MIN_PANEL_WIDTH = 280
 /** A width the teacher chose by hand is kept down to this (the content scrolls below ~250). */
 export const MIN_FIT_WIDTH = 180

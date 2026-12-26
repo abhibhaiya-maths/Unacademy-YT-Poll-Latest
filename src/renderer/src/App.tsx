@@ -466,15 +466,18 @@ export default function App() {
       ) : (<>
       {showLink && (
         <section className="link">
-          <div className="session-class">Active Class: <strong>{s.hof?.groups.find(g => g.id === activeGroup)?.label}</strong></div>
-          <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste Live Link Here" spellCheck={false} />
-          <button className="btn pastebtn" title="Paste The Copied Link" disabled={connected || busy} onClick={async () => { const t = await window.api.readClipboard(); if (t) setUrl(t) }}>Paste</button>
-          {connected || busy ? (
-            <button className="btn" onClick={() => window.api.watchStop()}>Disconnect</button>
-          ) : (
-            <button className="btn primary" disabled={!url.trim()} onClick={() => window.api.watchStart(url)}>Connect</button>
-          )}
-          <div className={'msg ' + dot}>{statusText(s.status, s.health)}</div>
+          <div className="lkrow">
+            <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste Live Link Here" spellCheck={false} disabled={connected || busy} />
+            <button className="btn pastebtn" title="Paste The Copied Link" disabled={connected || busy} onClick={async () => { const t = await window.api.readClipboard(); if (t) setUrl(t) }}>Paste</button>
+          </div>
+          <div className="lkrow">
+            <div className={'msg ' + dot}><i />{statusText(s.status, s.health)}</div>
+            {connected || busy ? (
+              <button className="btn" onClick={() => window.api.watchStop()}>Disconnect</button>
+            ) : (
+              <button className="btn primary" disabled={!url.trim()} onClick={() => window.api.watchStart(url)}>Connect</button>
+            )}
+          </div>
           <div className="who">
             <span>Signed In As <b>{s.user}</b></span>
             <button className={'linkbtn' + (signOutAsk ? ' danger' : '')} disabled={s.phase === 'running' || !!ending} onClick={() => { if (!signOutAsk) { setSignOutAsk(true); setTimeout(() => setSignOutAsk(false), 4000) } else void endClassThen('Sending Class Report…', () => window.api.logout()) }}>
@@ -489,7 +492,7 @@ export default function App() {
           {s.phase !== 'running' && <button className="chip back" title="Change Poll Type" onClick={() => { setView('poll'); window.api.setMode(null) }}>‹ Types</button>}
           <span className={'mchip a-' + info.id}><i>{TILE[info.id].keys[0].slice(0, 1)}</i>{info.title}</span>
           <span className="spacer" />
-          {s.phase === 'running' ? <span className="livetag">● LIVE</span> : <span className="qno">Q{(s.pollNo ?? 0) + (s.phase === 'idle' ? 1 : 0)}</span>}
+          {s.phase === 'running' && <span className="livetag">● LIVE</span>}
         </div>
       )}
 
@@ -511,7 +514,7 @@ export default function App() {
             <span className="ohi" aria-hidden>🏆</span>
             <div>
               <div className="otitle">Overall Today</div>
-              <div className="osub">{s.overall.polls} {s.overall.polls === 1 ? 'Poll' : 'Polls'} · Most Correct, Then Fastest</div>
+              <div className="osub">{s.overall.polls} {s.overall.polls === 1 ? 'Poll' : 'Polls'} · Most Correct First</div>
             </div>
           </div>
           {s.overall.board.length > 0 && (
@@ -582,10 +585,7 @@ export default function App() {
           </div>
         )}
         {s.phase === 'idle' && (<>
-          <div className="readybox">
-            <b>{connected ? 'Ready When You Are' : 'Live Chat Not Connected'}</b>
-            <span>{connected ? 'Ask The Question, Then Start' : 'Tap The Status Dot Above To Connect'}</span>
-          </div>
+          {!connected && <div className="notconn" role="status">● Live Chat Not Connected</div>}
           {readyOpts(s.mode, s.bars).length > 0 && (
             <div className="optrows">
               {readyOpts(s.mode, s.bars).map((b) => (
@@ -916,7 +916,7 @@ const readyOpts = (mode: Mode | null, bars: { key: string; label: string }[]) =>
 const optKey = (k: string) => (/^[A-D]$/.test(k) ? k : k === 'TRUE' ? 'T' : k === 'FALSE' ? 'F' : 'n')
 
 /** The Top 3 height the window asks for: the same room a list of 10 names takes, so switching tabs never resizes the window. */
-const STAGE_H = 470
+const STAGE_H = 330
 const BURST_COLOURS = ['#FFC93C', '#3D8BFF', '#1DB873', '#FF9F1C', '#F2557E', '#FFFFFF']
 // built once per reveal: pieces that settle around the edges (never on the names) + a short burst from the winner
 const makeStageConfetti = () => {
