@@ -637,7 +637,7 @@ export default function App() {
                     <button key={o} className={'ans k-' + o + (sel ? ' sel' : '')} aria-pressed={s.mode === 'multi' ? sel : undefined}
                       onClick={() => s.mode === 'single' ? window.api.pollReveal(o) : setPicked((p) => (p.includes(o) ? p.filter((x) => x !== o) : [...p, o]))}>
                       <span className="L">{o}</span>{sel && <span className="tick" aria-hidden>✓</span>}
-                      <span className="pc">{b?.pct ?? 0}%<small>· {b?.count ?? 0}</small></span>
+                      <span className="pc">{b?.pct ?? 0}%<small>{b?.count ?? 0}</small></span>
                     </button>
                   )
                 })}
@@ -656,7 +656,7 @@ export default function App() {
                     <button key={k} className={'ans tf k-' + (k === 'TRUE' ? 'T' : 'F')} onClick={() => window.api.pollReveal(k)}>
                       <span className="L">{k === 'TRUE' ? '✓' : '✗'}</span>
                       <span className="tfl">{k === 'TRUE' ? 'True' : 'False'}</span>
-                      <span className="pc">{b?.pct ?? 0}%<small>· {b?.count ?? 0}</small></span>
+                      <span className="pc">{b?.pct ?? 0}%<small>{b?.count ?? 0}</small></span>
                     </button>
                   )
                 })}

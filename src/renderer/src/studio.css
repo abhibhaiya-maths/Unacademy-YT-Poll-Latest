@@ -550,3 +550,21 @@ html.anw #root::after { display: none; }
 .app .link .wdot { width: 9px; height: 9px; border-radius: 50%; background: #8FA3CF; flex: none; }
 .app .link .wdot.ok { background: #52E89A; box-shadow: 0 0 0 3px #52E89A33; }
 .app .link .wdot.warn { background: #FFD43B; } .app .link .wdot.bad { background: #F2557E; }
+
+/* answer buttons: % on top, number of students under it (never spills out of the button) */
+.v2pick .ans { gap: 7px !important; padding: 0 6px !important; min-width: 0; overflow: hidden; }
+.v2pick .ans .pc { display: flex !important; flex-direction: column !important; align-items: flex-start !important; gap: 0 !important; line-height: 1.05; min-width: 0; font-size: 17px !important; font-weight: 900 !important; }
+.v2pick .ans .pc small { font-size: 11px !important; font-weight: 900 !important; color: #5A4A12 !important; margin: 0 !important; white-space: nowrap; }
+.v2pick .ans .pc small::after { content: ' Students'; }
+.v2pick .ans.tf .pc { align-items: center !important; }
+.v2pick button.introw span { white-space: nowrap; }
+.v2cor b { min-width: 0; }
+/* status text always on one line */
+.app .link .msg { white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px !important; }
+.app .link .lkrow .btn { padding: 0 10px !important; font-size: 12px !important; min-height: 34px !important; }
+.v2pick .ans .pc small::after { content: none !important; }
+.v2pick .ans .pc small { font-size: 12px !important; }
+.v2pick .ans.tf { height: 100px !important; flex-direction: column !important; justify-content: center; gap: 3px !important; }
+.v2pick .ans.tf .L { width: 28px !important; height: 28px !important; font-size: 14px !important; }
+.v2pick .ans.tf .tfl { font-size: 15px !important; font-weight: 900; }
+.v2pick .ans.tf .pc { flex-direction: row !important; align-items: baseline !important; gap: 5px !important; font-size: 15px !important; }
