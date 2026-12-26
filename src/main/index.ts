@@ -353,6 +353,8 @@ function snapshot() {
     correctCount: phase === 'revealed' && correct ? engine.correctCount(correct) : 0,
     // who picked what: correct AND wrong options, so the teacher can guide the students who went wrong
     groups: phase === 'revealed' && correct ? engine.groups(correct, BOARD_MAX) : [],
+    // "2nd Try": changed once, wrong → correct (display only, never scored)
+    second: phase === 'revealed' && correct ? engine.secondTry(correct, BOARD_MAX) : { count: 0, rows: [] },
     pollNo,
     overall: { polls: session.pollCount(), board: session.leaderboard(10) },
     // "🔥 3 in a row" badges: only after a reveal, never while a poll runs
@@ -369,7 +371,7 @@ function snapshot() {
   const who = cloud.current()
   if (unlocked()) return { ...snap, locked: false, lockWait: 0, lockBusy: false, lockStatus: '', user: who?.displayName ?? '', acc: licence.info(), hof: hof.view() }
   // locked: show nothing from the class
-  return { ...snap, locked: true, lockWait: cloud.waitSecs(), lockBusy: resuming, lockUser: lastUser(), lockStatus: outdated ? 'outdated' : adminOut ? 'admin_logout' : licence.lockReason() || (who?.status ?? ''), user: '', status: { state: 'idle' } as typeof status, mode: null, phase: 'idle' as typeof phase, correct: null, correctLabel: null, total: 0, participants: [], bars: [], board: [], groups: [], correctCount: 0, overall: { polls: 0, board: [] }, streaks: {} }
+  return { ...snap, locked: true, lockWait: cloud.waitSecs(), lockBusy: resuming, lockUser: lastUser(), lockStatus: outdated ? 'outdated' : adminOut ? 'admin_logout' : licence.lockReason() || (who?.status ?? ''), user: '', status: { state: 'idle' } as typeof status, mode: null, phase: 'idle' as typeof phase, correct: null, correctLabel: null, total: 0, participants: [], bars: [], board: [], groups: [], second: { count: 0, rows: [] }, correctCount: 0, overall: { polls: 0, board: [] }, streaks: {} }
 }
 function fitWindow() {
   if (!win || win.isDestroyed()) return
@@ -435,7 +437,7 @@ function createWindow() {
     minHeight: MIN_WIN_H,
     frame: false,
     alwaysOnTop: true,
-    backgroundColor: '#070b14',
+    backgroundColor: '#050A1A', // same as the rounded frame's corners (no flash on open)
     icon: nativeImage.createFromPath(ICON),
     webPreferences: WEB
   })

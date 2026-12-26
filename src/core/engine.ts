@@ -27,6 +27,7 @@ export type Participant = { id: number; name: string; avatar?: string }
 type Attempt = { answer: string; secs: number }
 export type Group = { key: string; label: string; right: boolean; count: number; rows: GroupRow[] }
 export type Bar ={ key: string; label: string; count: number; pct: number; right: boolean }
+export type SecondRow = { rank: number; channelId: string; name: string; secs: number; from: string; to: string }
 
 /** Integer percentages that always sum to 100 (largest-remainder). All zeros if total is 0. */
 function shares(counts: number[], total: number): number[] {
@@ -229,13 +230,43 @@ export class PollEngine {
     return n
   }
 
+  /** Right on the 2nd try: changed exactly once (2 different answers), 1st wrong, 2nd correct. */
+  private secondTryOf(key: string, correct: string): Attempt | null {
+    const h = this.attempts.get(key)
+    if (!h || h.changes !== 1 || h.entries.length !== 2) return null
+    const [first, second] = h.entries
+    return first.answer !== correct && second.answer === correct ? second : null
+  }
+
+  /**
+   * "2nd Try" board for one question: students who changed their answer exactly once, from wrong to correct,
+   * ranked by the time of the correct 2nd answer. Students who switch 3+ times are never in it.
+   * Display only: scoring (main board, Overall, Hall of Fame) still uses the first answer.
+   */
+  secondTry(correct: string, limit = 50): { count: number; rows: SecondRow[] } {
+    if (this.open) return { count: 0, rows: [] }
+    const hits: { key: string; first: string; at: Attempt }[] = []
+    for (const key of this.votes.keys()) {
+      const at = this.secondTryOf(key, correct)
+      if (at) hits.push({ key, first: this.attempts.get(key)!.entries[0].answer, at })
+    }
+    hits.sort((a, b) => a.at.secs - b.at.secs || (this.votes.get(a.key)!.name).localeCompare(this.votes.get(b.key)!.name))
+    return {
+      count: hits.length,
+      rows: hits.slice(0, Math.max(0, limit)).map((h, i) => ({ rank: i + 1, channelId: h.key, name: this.votes.get(h.key)!.name, secs: h.at.secs, from: labelFor(this.mode, h.first), to: labelFor(this.mode, h.at.answer) }))
+    }
+  }
+
   toCsv(correct: string | null): string {
     const esc = csvCell
-    const rows = [...this.votes.values()].sort((a, b) => a.at - b.at)
+    const rows = [...this.votes.entries()].sort((a, b) => a[1].at - b[1].at)
     return (
-      'name,answer,correct,seconds_taken\n' +
+      'name,answer,correct,seconds_taken,second_try\n' +
       rows
-        .map((v) => [esc(v.name), esc(labelFor(this.mode, v.answer)), correct ? (v.answer === correct ? 'yes' : 'no') : '', this.secs(v.at)].join(','))
+        .map(([key, v]) => {
+          const second = correct ? this.secondTryOf(key, correct) : null
+          return [esc(v.name), esc(labelFor(this.mode, v.answer)), correct ? (v.answer === correct ? 'yes' : 'no') : '', this.secs(v.at), second ? 'yes (' + second.secs + 's)' : ''].join(',')
+        })
         .join('\n')
     )
   }

@@ -21,6 +21,17 @@ RESULTS
 - Slim option row (A 21% · B 13% …): tap a wrong option to see who picked it.
 - Tap a name / medal to see that student's answer history (as before).
 
+NEW: "🔁 2nd" LEADERBOARD (per question)
+- A purple 4th tab beside 26–50 (only when someone qualifies) lists students who changed their answer
+  exactly once: 1st answer wrong → 2nd answer correct, ranked by the time of the 2nd answer.
+- Changing 3+ times (A→C→A→D), right-then-wrong, or wrong twice: not in it. Repeating the same letter
+  is not a change. Answers after Time Up never count.
+- Display only: the main board, Overall and Hall of Fame still use the first answer.
+- Save Results has a new "second_try" column.
+
+ROUNDED WINDOW
+- The panel now has rounded corners with a slim border (square again when maximised).
+
 FIX
 - Maximised window: the ✕ of the big (full-screen) QR now always closes it. The title bar no longer
   swallows taps while a panel is open. The big QR also has its own ✕ button; tap anywhere also closes it.

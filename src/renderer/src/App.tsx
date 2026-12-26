@@ -47,6 +47,7 @@ type S = {
   board: { rank: number; name: string; secs: number }[]
   correctCount: number
   groups?: Group[]
+  second?: { count: number; rows: { rank: number; channelId: string; name: string; secs: number; from: string; to: string }[] }
   overall: { polls: number; board: { rank: number; key?: string; name: string; correct: number; polls: number; secs: number }[] }
   streaks?: Record<string, number>
   chat: { received: number; duplicates: number; reconnects: number }
@@ -142,7 +143,7 @@ export default function App() {
   const [intAns, setIntAns] = useState('')
   const gripOn = useRef(false)
   const [tab, setTab] = useState<string | null>(null) // answer group on screen (null = the correct one)
-  const [page, setPage] = useState<0 | 1 | 2>(0) // results tab: 0 = Top 3, 1 = ranks 1-25, 2 = ranks 26-50
+  const [page, setPage] = useState<0 | 1 | 2 | 3>(0) // results tab: 0 = Top 3, 1 = ranks 1-25, 2 = ranks 26-50, 3 = 2nd Try
   const [hofOpen, setHofOpen] = useState(true) // Hall of Fame opens after every sign-in, before the class
   const wasLocked = useRef(true)
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -182,6 +183,7 @@ export default function App() {
     return () => { cancelAnimationFrame(raf); window.removeEventListener('resize', fitLists); mo.disconnect() }
   }, [])
   // the page background reads this (cheaper than CSS :has() on every timer tick)
+  useEffect(() => { document.documentElement.dataset.max = s?.maximized && !s?.locked ? '1' : '' }, [s?.maximized, s?.locked])
   useEffect(() => { document.documentElement.dataset.ph = s?.locked ? 'login' : s?.phase === 'revealed' ? 'revealed' : s?.phase ?? 'idle' }, [s?.phase, s?.locked])
   useEffect(() => { historyRequest.current++; setAnswerHistory(null); setLookup(false) }, [s?.phase,s?.pollNo,s?.locked,s?.hof?.activeGroup])
   const openHistory = async (key: string) => {
@@ -388,7 +390,9 @@ export default function App() {
   const rows = grp?.rows ?? []
   const hasTop = !wrongTab && rows.length > 0
   // tab 0 = Top 3 stage, 1 = ranks 1-25, 2 = ranks 26-50 (opens right at 26)
-  const pg: 0 | 1 | 2 = page === 0 && !hasTop ? 1 : page === 2 && rows.length <= PAGE ? 1 : page
+  const second = s.second ?? { count: 0, rows: [] }
+  const hasSecond = !wrongTab && second.count > 0
+  const pg: 0 | 1 | 2 | 3 = page === 0 && !hasTop ? 1 : page === 2 && rows.length <= PAGE ? 1 : page === 3 && !hasSecond ? 1 : page
   const shown = pg === 2 ? rows.slice(PAGE) : rows.slice(0, PAGE)
   const pctOf = (n: number) => (s.total ? Math.round((n * 100) / s.total) : 0)
   // single / True-False: each answer has its own group, so the option row doubles as the group switcher
@@ -664,12 +668,28 @@ export default function App() {
               </div>
             )}
             {wrongTab && <div className="v2wrong">{grp!.count} {grp!.count === 1 ? 'Student' : 'Students'} {grp!.key === 'WRONG' ? 'Answered Wrong' : 'Picked ' + grp!.label}</div>}
-            <div className={'v2tabs' + (wrongTab ? ' two' : '')} role="tablist">
+            <div className={'v2tabs' + (wrongTab ? ' two' : hasSecond ? ' four' : '')} role="tablist">
               {!wrongTab && <button role="tab" aria-selected={pg === 0} className={pg === 0 ? 'on' : ''} disabled={!hasTop} onClick={() => setPage(0)}>🏆 Top 3</button>}
               <button role="tab" aria-selected={pg === 1} className={pg === 1 ? 'on' : ''} onClick={() => setPage(1)}>1–{PAGE}</button>
               <button role="tab" aria-selected={pg === 2} className={pg === 2 ? 'on' : ''} disabled={rows.length <= PAGE} onClick={() => setPage(2)}>{PAGE + 1}–{PAGE * 2}</button>
+              {hasSecond && <button role="tab" aria-selected={pg === 3} className={'two' + (pg === 3 ? ' on' : '')} title="Right On The 2nd Try: Changed Once, Wrong → Correct" onClick={() => setPage(3)}>🔁 2nd<span className="n">{second.count}</span></button>}
             </div>
-            {pg === 0 ? (
+            {pg === 3 ? (<>
+              <div className="v2second">
+                <span className="ic" aria-hidden>🔁</span>
+                <div><b>Right On The 2nd Try · {second.count}</b><span>Changed Only Once: Wrong → {s.correctLabel}. Not Added To Scores.</span></div>
+              </div>
+              <ScrollList className="blist v2list second" key="second">
+                {second.rows.map((r) => (
+                  <li key={r.rank} className={'r' + r.rank}>
+                    <b className="rk">{r.rank}</b>
+                    <span className="who"><button className="ahlink nm" title="Tap To See Answer History" onClick={() => openHistory(r.channelId)}>{r.name}</button></span>
+                    <span className="sw" aria-label={r.from + ' then ' + r.to}><s className={'k-' + optKey(labelKey(r.from))}>{r.from}</s>→<i>{r.to}</i></span>
+                    <em>{r.secs.toFixed(1)}s</em>
+                  </li>
+                ))}
+              </ScrollList>
+            </>) : pg === 0 ? (
               <Podium key={(s.pollNo ?? 0) + ':' + (s.correct ?? '')} rows={rows.slice(0, 3)} onPick={openHistory} />
             ) : (<>
               {shown.length === 0 && (() => {
@@ -822,6 +842,8 @@ function AnswerKeys({ mode }: { mode: Mode | null }) {
     </div>
   )
 }
+/** a shown answer label back to its key (True / False → TRUE / FALSE) */
+const labelKey = (l: string) => (l === 'True' ? 'TRUE' : l === 'False' ? 'FALSE' : l)
 const optKey = (k: string) => (/^[A-D]$/.test(k) ? k : k === 'TRUE' ? 'T' : k === 'FALSE' ? 'F' : 'n')
 
 /** The Top 3 height the window asks for: the same room a list of 10 names takes, so switching tabs never resizes the window. */
