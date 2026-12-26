@@ -149,8 +149,8 @@ export default function Lock({ wait, busy, status, lastUser, update, version, br
         <span className="brandtx"><span className="name">{brand?.name ?? 'Unacademy YT Poll'}</span></span>
         <span className="wgroup">
           <button className="wbtn" title="Minimise To Floating Icon" onClick={() => window.api.collapse()}>–</button>
-          <button className="wbtn wclose" title="Close" onClick={() => window.api.close()}>✕</button>
         </span>
+        <button className="wbtn wclose" title="Close" onClick={() => window.api.close()}>✕</button>
       </header>
 
       <UpdateBar u={update} />

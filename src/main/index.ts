@@ -66,8 +66,10 @@ function applyFit(view: FitView, height: number, measuredWidth: number) {
     // The teacher's size wins, with one exception: the results / Overall screens always get room for
     // 10 names. They grow (keeping the teacher's width) and go back to the teacher's height afterwards.
     const base = teacherH || b.height
-    let h = base
-    if (TALL_VIEWS.has(view)) h = Math.max(base, fitSize(wa, view, height, zoom, b.width).height)
+    const fit = fitSize(wa, view, height, zoom, b.width).height
+    // results / Overall may grow past the teacher's height; every other screen uses the teacher's height as
+    // a maximum and shrinks to its content, so there is never an empty band under the buttons
+    const h = TALL_VIEWS.has(view) ? Math.max(base, fit) : Math.min(base, fit)
     if (Math.abs(b.height - h) > 2) setBoundsSelf(resizeAtAnchor(wa, b, { width: b.width, height: h }))
     return
   }

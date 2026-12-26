@@ -27,6 +27,21 @@ RESULT TABS
 - Main board, Overall and Hall Of Fame count only each student's FIRST answer (unchanged).
   The 🔁 2nd tab is display-only.
 
+WINDOW BUTTONS
+- Close (✕) is now its own red button with a clear gap, away from – and □, so it is not tapped by mistake
+  (on sign-in too). In the narrow panel the small title logo is hidden so the full name fits.
+
+NO EMPTY SPACE
+- If you once resized the panel with the grip, that height is now a MAXIMUM: shorter screens (Ready,
+  Time's Up …) shrink to their content instead of leaving an empty band under the buttons.
+  Results / Overall still grow for 10 names. Double-tap the grip = automatic size, as before.
+- Time's Up: ring and answer count sit together in the middle.
+
+FIND A STUDENT (🔍 on the results)
+- Title "Find A Student · Tap A Name To See Every Answer They Typed".
+- Clear legend: ↺ 1 = Changed Once, 🎲 = Changed 2+ Times · Guessing.
+- "No Student Named "…" Answered This Poll" instead of a bare "No Matching Student".
+
 OTHER
 - Answer buttons (time up): letter and % on top, "300 Students" written in full underneath (fits even 8100 Students). True / False buttons are taller.
 - "Live Chat Connected ✓" stays on one line.

@@ -50,17 +50,18 @@ export function RespondentLookup({ onChoose, onClose }: { onChoose: (key: string
   const [result, setResult] = useState<Awaited<ReturnType<typeof window.api.pollRespondents>>>({ rows: [], more: false })
   useEffect(() => {
     let alive = true
-    window.api.pollRespondents(q, offset).then((r) => { if (alive) setResult(r) })
+    window.api.pollRespondents(q, offset).then((r) => { if (alive) setResult(r ?? { rows: [], more: false }) })
     return () => { alive = false }
   }, [q, offset])
   return (
     <div className="ahshade" onClick={onClose}>
       <section className="ahdialog tall" role="dialog" aria-modal="true" aria-label="All Students" onClick={(e) => e.stopPropagation()}>
         <div className="ahhead">
-          <div><strong>All Students</strong><small>🎲 = Changed Answer 2+ Times (Guessing)</small></div>
+          <div><strong>Find A Student</strong><small>Tap A Name To See Every Answer They Typed</small></div>
           <button className="ahx" onClick={onClose} aria-label="Close">✕</button>
         </div>
         <input className="ahinput" placeholder="Search Student Name" value={q} maxLength={60} onChange={(e) => { setQ(e.target.value); setOffset(0) }} />
+        <div className="ahlegend" aria-label="Badges"><span><em className="ahflag">↺ 1</em> Changed Once</span><span><em className="ahflag guess">🎲 3</em> Changed 2+ Times · Guessing</span></div>
         <div className="ahbody" ref={fadeRef}>
           <div className="ahresults">
             {result.rows.map((r) => (
@@ -72,7 +73,7 @@ export function RespondentLookup({ onChoose, onClose }: { onChoose: (key: string
               </button>
             ))}
           </div>
-          {!result.rows.length && <small className="ahomit">No Matching Student</small>}
+          {!result.rows.length && <small className="ahomit">{q.trim() ? `No Student Named “${q.trim()}” Answered This Poll` : 'No Answers Yet'}</small>}
         </div>
         {(offset > 0 || result.more) && (
           <div className="ahpager">

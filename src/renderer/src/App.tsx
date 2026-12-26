@@ -436,8 +436,8 @@ export default function App() {
           )}
         </button>
         <UpdateChip u={s.update} />
-        <button className="wbtn wclose" title="Close" onClick={() => { setAnalyticsOpen(false); closeAt.current = Date.now() + CLOSE_SECS * 1000; setCloseLeft(CLOSE_SECS) }}>✕</button>
         </span>
+        <button className="wbtn wclose" title="Close" onClick={() => { setAnalyticsOpen(false); closeAt.current = Date.now() + CLOSE_SECS * 1000; setCloseLeft(CLOSE_SECS) }}>✕</button>
       </header>
 
       <UpdateBar u={s.update} pollRunning={s.phase === 'running'} />

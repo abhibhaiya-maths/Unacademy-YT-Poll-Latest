@@ -578,3 +578,26 @@ html.anw #root::after { display: none; }
 .v2pick .ans.tf .pc { font-size: 16px !important; }
 .v2pick .ans { overflow: visible !important; }
 .v2pick .ans .tick { top: -7px !important; right: -7px !important; width: 22px !important; height: 22px !important; border: 2px solid #fff; z-index: 2; }
+
+/* window buttons: minimise / maximise in one capsule, Close on its own with a clear gap */
+.app .title .wgroup { gap: 3px !important; padding: 3px !important; }
+.app .title > .wclose { flex: none; width: 32px !important; min-width: 32px !important; height: 32px !important; margin-left: 6px; padding: 0 !important; border-radius: 11px !important; border: 2px solid #7E1738 !important; background: #3A1328 !important; color: #FF94AA !important; font-weight: 900; font-size: 14px; display: grid; place-items: center; box-shadow: none !important; }
+.app .title > .wclose:hover { background: #D23A55 !important; color: #fff !important; }
+.app .title { gap: 5px !important; }
+
+/* time's up: ring and count together in the middle, no empty band */
+.app .timesup { justify-content: center !important; gap: 14px !important; padding: 10px 0 !important; }
+.app .timesup .turing { margin: 0 !important; }
+
+/* find a student: clear legend */
+.ahdialog .ahhead small { color: #E3E9F7 !important; font-weight: 800 !important; }
+.ahlegend { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 11px; font-weight: 900; color: #E3E9F7; }
+.ahlegend span { display: inline-flex; align-items: center; gap: 5px; }
+.ahlegend .ahflag { font-style: normal; }
+.ahdialog .ahomit { color: #E3E9F7 !important; font-weight: 800 !important; text-align: center; }
+.app .title .name { font-size: 12px !important; letter-spacing: -.1px; }
+.app .title .wgroup .wbtn, .app .title .wgroup .dotbtn { width: 22px !important; min-width: 22px !important; }
+.app .title > .wclose { width: 30px !important; min-width: 30px !important; height: 30px !important; margin-left: 5px; }
+/* narrow panel: the name needs the room more than the small logo (the logo stays on sign-in and the bubble) */
+.app.compact-auto:not(.lk2) .title .logo { display: none !important; }
+.app .title .name { font-size: 12.5px !important; }
