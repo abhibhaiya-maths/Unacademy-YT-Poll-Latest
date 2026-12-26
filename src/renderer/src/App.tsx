@@ -56,7 +56,8 @@ type S = {
 }
 type Group = { key: string; label: string; right: boolean; count: number; rows: { rank: number; channelId: string; name: string; secs: number; ans?: string }[] }
 const OPTS = ['A', 'B', 'C', 'D']
-const PAGE = 25 // names per list tab: 1-25 and 26-50
+const PAGE = 10 // first list tab: ranks 1-10; the next tab scrolls through 11-50
+const LIST_MAX = 50
 const VISIBLE = 10 // rows in view at once; the rest of the 25 scroll
 /** height that shows exactly the first 10 rows of a results list (the list is position:relative) */
 const want10 = (el: HTMLElement) => {
@@ -400,7 +401,7 @@ export default function App() {
   const second = s.second ?? { count: 0, rows: [] }
   const hasSecond = !wrongTab && second.count > 0
   const pg: 0 | 1 | 2 | 3 = page === 0 && !hasTop ? 1 : page === 2 && rows.length <= PAGE ? 1 : page === 3 && !hasSecond ? 1 : page
-  const shown = pg === 2 ? rows.slice(PAGE) : rows.slice(0, PAGE)
+  const shown = pg === 2 ? rows.slice(PAGE, LIST_MAX) : rows.slice(0, PAGE)
   const pctOf = (n: number) => (s.total ? Math.round((n * 100) / s.total) : 0)
   // single / True-False: each answer has its own group, so the option row doubles as the group switcher
   const groupByBar = groups.length > 0 && groups.every((g) => s.bars.some((b) => b.key === g.key))
@@ -714,7 +715,7 @@ export default function App() {
             <div className={'v2tabs' + (wrongTab ? ' two' : hasSecond ? ' four' : '')} role="tablist">
               {!wrongTab && <button role="tab" aria-selected={pg === 0} className={pg === 0 ? 'on' : ''} disabled={!hasTop} onClick={() => setPage(0)}>🏆 Top 3</button>}
               <button role="tab" aria-selected={pg === 1} className={pg === 1 ? 'on' : ''} onClick={() => setPage(1)}>1–{PAGE}</button>
-              <button role="tab" aria-selected={pg === 2} className={pg === 2 ? 'on' : ''} disabled={rows.length <= PAGE} onClick={() => setPage(2)}>{PAGE + 1}–{PAGE * 2}</button>
+              <button role="tab" aria-selected={pg === 2} className={pg === 2 ? 'on' : ''} disabled={rows.length <= PAGE} onClick={() => setPage(2)}>{PAGE + 1}–{LIST_MAX}</button>
               {hasSecond && <button role="tab" aria-selected={pg === 3} className={'two' + (pg === 3 ? ' on' : '')} title="Right On The 2nd Try: Changed Once, Wrong → Correct" onClick={() => setPage(3)}>🔁 2nd<span className="n">{second.count}</span></button>}
             </div>
             {pg === 3 ? (<>

@@ -21,6 +21,11 @@ LINK BOX
 - Clean layout: link + Paste; status + Connect; "Signed In As … · Sign Out".
 - Status is coloured again: green "Live Chat Connected ✓", yellow while connecting, red on errors.
 
+RESULT TABS
+- Top 3 · 1–10 · 11–50 · 🔁 2nd. The first list shows only 10 names; 11–50 is its own scrolling tab.
+- Main board, Overall and Hall Of Fame count only each student's FIRST answer (unchanged).
+  The 🔁 2nd tab is display-only.
+
 OTHER
 - Brighter secondary text for camera; 2nd Try rows show the first answer clearly (C → D).
 - Join QR panel fits the 300 px window.
