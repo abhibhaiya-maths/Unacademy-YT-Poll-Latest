@@ -4,7 +4,7 @@ import { bottomRight, fitSize, contentWidth, resizeAtAnchor, clampRect, FIT_WIDT
 const area = {x:0,y:0,width:1920,height:1040}
 test('bubble is bottom-right with taskbar clearance',()=>assert.deepEqual(bottomRight(area,{width:96,height:96}),{x:1808,y:928,width:96,height:96}))
 test('negative coordinates on secondary display are respected',()=>assert.deepEqual(bottomRight({x:-1600,y:25,width:1600,height:875},{width:96,height:96}),{x:-112,y:788,width:96,height:96}))
-test('Hall of Fame empty content uses measured height, not 760',()=>assert.deepEqual(fitSize(area,'hof',420),{width:300,height:420}))
+test('Hall of Fame empty content uses measured height, not 760',()=>assert.deepEqual(fitSize(area,'hof',420),{width:340,height:420}))
 test('automatic large panels capped even on 4K working area',()=>assert.equal(fitSize({x:0,y:0,width:3840,height:2100},'hof',3000).height,660))
 test('small monitor height cap preserves working area',()=>assert.equal(fitSize({x:0,y:0,width:1024,height:600},'hof',800).height,468))
 test('zoom converted to physical DIP content size',()=>assert.equal(fitSize(area,'home',400,1.25).height,500))
@@ -19,12 +19,12 @@ for (const view of Object.keys(FIT_WIDTH) as FitView[]) test(`compact width is i
 test('manual 280 DIP width stays narrow in every view',()=>{for(const view of Object.keys(FIT_WIDTH) as FitView[]) assert.equal(fitSize(area,view,400,1,280).width,MIN_PANEL_WIDTH)})
 test('explicit wider manual width is preserved on view change',()=>assert.equal(fitSize(area,'hof',400,1,420).width,420))
 
-test('short names keep rankings compact',()=>assert.equal(contentWidth('revealed',240),300))
+test('short names keep rankings compact',()=>assert.equal(contentWidth('revealed',240),340))
 test('long names allow only necessary bounded expansion',()=>assert.equal(contentWidth('revealed',353),360))
 test('extreme names wrap at maximum automatic width',()=>assert.equal(contentWidth('hof',10000),420))
-test('returning to live poll drops automatic expanded width',()=>assert.equal(contentWidth('running',410),300))
+test('returning to live poll drops automatic expanded width',()=>assert.equal(contentWidth('running',410),340))
 test('overall ranking width scales for zoom but remains bounded',()=>assert.equal(contentWidth('overall',350,1.25),420))
-test('invalid text measurement defaults to compact',()=>assert.equal(contentWidth('revealed',NaN),300))
+test('invalid text measurement defaults to compact',()=>assert.equal(contentWidth('revealed',NaN),340))
 
 test('single-answer history can shrink below the regular panel minimum',()=>assert.equal(fitSize(area,'history',178).height,178))
 test('long history still respects compact height cap',()=>assert.equal(fitSize(area,'history',2400).height,660))

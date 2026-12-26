@@ -98,6 +98,13 @@ function ScrollList({ className, children }: { className: string; children: Reac
 }
 const DURS = [15, 30, 45, 60, 90]
 
+/** Poll-type tiles: big name, type, and the answer keys together in one row */
+const TILE: Record<Mode, { name: string; type: string; keys: string[] }> = {
+  single: { name: 'MCQ', type: 'Single Correct', keys: ['A', 'B', 'C', 'D'] },
+  multi: { name: 'MCQ', type: 'Multiple Correct', keys: ['AC', 'BD'] },
+  tf: { name: 'True / False', type: 'Quick Check', keys: ['True', 'False'] },
+  int: { name: 'Integer', type: 'Type A Number', keys: ['1', '2', '3'] }
+}
 const MODES: { id: Mode; title: string; sub: string; hint: string }[] = [
   { id: 'single', title: 'MCQ · Single Correct', sub: 'One Correct Option: A, B, C or D', hint: 'Type A, B, C or D' },
   { id: 'multi', title: 'MCQ · Multiple Correct', sub: 'Two or More Correct Options', hint: 'Type All Correct Options' },
@@ -405,7 +412,12 @@ export default function App() {
       {answerHistory && s.phase === 'revealed' && <AnswerHistory data={answerHistory} onClose={closeHistory}/>}
       <header className="title">
         <img className="logo" src={s.brand?.logo ?? logo} alt="" />
-        <span className="name" title={s.brand?.name ?? 'Unacademy YT Poll'}>{s.brand?.name ?? 'Unacademy YT Poll'}</span>
+        <span className="brandtx">
+          <span className="name" title={s.brand?.name ?? 'Unacademy YT Poll'}>{s.brand?.name ?? 'Unacademy YT Poll'}</span>
+          {!needsClass && activeGroup && <small className="bsub">{s.hof?.groups.find(g => g.id === activeGroup)?.label}{s.mode && view !== 'overall' && !hofOpen ? ` · Q${(s.pollNo ?? 0) + (s.phase === 'idle' ? 1 : 0)}` : ''}</small>}
+          {needsClass && <small className="bsub">Choose Class</small>}
+        </span>
+        <span className="wgroup">
         {activeGroup && !needsClass && s.phase !== 'running' && (
           <button className={'wbtn hofbtn' + (hofOpen ? ' on' : '')} title="Hall Of Fame" aria-pressed={hofOpen} onClick={() => setHofOpen((v) => !v)}>
             <span aria-hidden>🏆</span>
@@ -423,7 +435,8 @@ export default function App() {
           )}
         </button>
         <UpdateChip u={s.update} />
-        <button className="wbtn" title="Close" onClick={() => { setAnalyticsOpen(false); closeAt.current = Date.now() + CLOSE_SECS * 1000; setCloseLeft(CLOSE_SECS) }}>✕</button>
+        <button className="wbtn wclose" title="Close" onClick={() => { setAnalyticsOpen(false); closeAt.current = Date.now() + CLOSE_SECS * 1000; setCloseLeft(CLOSE_SECS) }}>✕</button>
+        </span>
       </header>
 
       <UpdateBar u={s.update} pollRunning={s.phase === 'running'} />
@@ -444,10 +457,10 @@ export default function App() {
           if (connected || busy || s.mode || s.overall.polls > 0) setSwitchAsk(true)
           else setPickerOpen(true)
         }} onStart={() => setHofOpen(false)} tools={
-          <div className="hof-tools">
-            <button className="hof-tool" onClick={() => setAnalyticsOpen(true)}><span aria-hidden>📊</span> Session Report</button>
-            <button className="hof-tool tg" onClick={() => setTgOpen(true)}><span aria-hidden>📤</span> Telegram Card</button>
-            {s.username && FAMILY[s.username] && <button className="hof-tool fam" onClick={() => setFamOpen(true)}><span aria-hidden>💙</span> Join {FAMILY[s.username].who}'s Unstoppables · QR</button>}
+          <div className="tools hof-tools">
+            <button className="tool" onClick={() => setAnalyticsOpen(true)}><i aria-hidden>📊</i>Report</button>
+            <button className="tool tg" onClick={() => setTgOpen(true)}><i aria-hidden>✈️</i>Telegram</button>
+            {s.username && FAMILY[s.username] && <button className="tool fam" onClick={() => setFamOpen(true)}><i aria-hidden>💙</i>Join QR</button>}
           </div>
         } />
       ) : (<>
@@ -473,18 +486,14 @@ export default function App() {
 
       {!home && info && view !== 'overall' && (
         <div className="modebar">
-          <button className="chip" disabled={s.phase === 'running'} title="Change Poll Type" onClick={() => { setView('poll'); window.api.setMode(null) }}>‹ Poll Types</button>
-          <span className="modename"><span className={'modeico a-' + info.id}><ModeIcon id={info.id} size={15} /></span>{info.title}</span>
+          {s.phase !== 'running' && <button className="chip back" title="Change Poll Type" onClick={() => { setView('poll'); window.api.setMode(null) }}>‹ Types</button>}
+          <span className={'mchip a-' + info.id}><i>{TILE[info.id].keys[0].slice(0, 1)}</i>{info.title}</span>
           <span className="spacer" />
-          {s.overall.polls > 0 && s.phase !== 'running' && (
-            <button className="chip trophy" onClick={() => { setView('overall'); setConfirmReset(false) }}>
-              <Trophy size={14} /> Overall ({s.overall.polls})
-            </button>
-          )}
+          {s.phase === 'running' ? <span className="livetag">● LIVE</span> : <span className="qno">Q{(s.pollNo ?? 0) + (s.phase === 'idle' ? 1 : 0)}</span>}
         </div>
       )}
 
-      {!home && view !== 'overall' && s.phase === 'idle' && (
+      {false && (
       <section className="chips">
         <span className="chiplabel">Timer</span>
         {DURS.map((d) => (
@@ -499,13 +508,23 @@ export default function App() {
       {view === 'overall' && s.phase !== 'running' ? (
         <section className="panel overall">
           <div className="oh">
+            <span className="ohi" aria-hidden>🏆</span>
             <div>
-              <div className="otitle"><Trophy size={22} /> Overall Champions</div>
-              <div className="osub">{s.overall.polls} {s.overall.polls === 1 ? 'Poll' : 'Polls'} · 1 Point Per Correct Answer</div>
+              <div className="otitle">Overall Today</div>
+              <div className="osub">{s.overall.polls} {s.overall.polls === 1 ? 'Poll' : 'Polls'} · Most Correct, Then Fastest</div>
             </div>
-            <button className="arrow" title="Back To Poll" onClick={() => setView('poll')}>✕</button>
           </div>
-          {s.overall.board.length > 0 && <div className="colhead"><span>Rank</span><span>Student</span><span>Score · Time</span></div>}
+          {s.overall.board.length > 0 && (
+            <div className="otop3">
+              {[s.overall.board[1], s.overall.board[0], s.overall.board[2]].map((r, i) => r ? (
+                <button key={r.rank} className={'tc p' + r.rank} onClick={r.rank === 1 ? () => setCeleb({ name: r.name, correct: r.correct, secs: r.secs }) : undefined}>
+                  <span className="av">{initial(r.name)}</span>
+                  <b>{r.name}</b>
+                  <span>{r.correct}/{s.overall.polls} · {r.secs.toFixed(1)}s</span>
+                </button>
+              ) : <span key={'e' + i} className="tc none" />)}
+            </div>
+          )}
           {s.overall.board.length === 0 ? (
             <div className="empty">
               <div className="emptyicon"><Trophy size={46} /></div>
@@ -514,7 +533,7 @@ export default function App() {
             </div>
           ) : null}
           <ScrollList className="obody v2list">
-            {s.overall.board.map((r) => (
+            {s.overall.board.slice(3).map((r) => (
               <li key={r.rank} className={'r' + r.rank + (r.rank === 1 ? ' tap' : '')} title={r.rank === 1 ? 'Tap To Celebrate' : undefined} onClick={r.rank === 1 ? () => setCeleb({ name: r.name, correct: r.correct, secs: r.secs }) : undefined}>
                 <b className="rk">{r.rank}</b>
                 <span className="who"><span className="nm">{r.name}</span>{r.key && <Streak n={s.streaks?.[r.key]} />}</span>
@@ -522,8 +541,11 @@ export default function App() {
               </li>
             ))}
           </ScrollList>
-          {s.overall.polls > 0 && <button className="btn tgsend" onClick={() => setTgOpen(true)}><span aria-hidden>📤</span> Send Report Card To Telegram</button>}
-          {s.username && FAMILY[s.username] && <button className="btn famopen" onClick={() => setFamOpen(true)}><span aria-hidden>💙</span> Join {FAMILY[s.username].who}'s Unstoppables</button>}
+          <div className="tools">
+            <button className="tool tg" disabled={s.overall.polls === 0} onClick={() => setTgOpen(true)}><i aria-hidden>✈️</i>Send</button>
+            <button className="tool" onClick={() => setAnalyticsOpen(true)}><i aria-hidden>📊</i>Report</button>
+            {s.username && FAMILY[s.username] && <button className="tool fam" onClick={() => setFamOpen(true)}><i aria-hidden>💙</i>Join QR</button>}
+          </div>
           <button className="btn resetbtn" onClick={() => { if (confirmReset) { window.api.sessionReset(); setView('poll'); setConfirmReset(false) } else setConfirmReset(true) }}>
             {confirmReset ? 'Tap Again To Clear All Scores' : 'Reset Class Scores'}
           </button>
@@ -531,23 +553,24 @@ export default function App() {
       ) : home ? (
       <section className="panel home">
         <div className="homerow">
-          <div className="homehead">Choose A Poll Type</div>
-          {s.overall.polls > 0 && s.phase !== 'running' && (
-            <button className="chip trophy" onClick={() => { setView('overall'); setConfirmReset(false) }}>
-              <Trophy size={14} /> Overall ({s.overall.polls})
-            </button>
-          )}
+          <div className="homehead">Pick A Poll Type</div>
+          {connected && <span className="livepill"><i />LIVE</span>}
         </div>
-        {s.username && FAMILY[s.username] && <button className="famchip" onClick={() => setFamOpen(true)}><span aria-hidden>💙</span> Join {FAMILY[s.username].who}'s Unstoppables <span className="famchip-q" aria-hidden>QR</span></button>}
         <div className="cards">
           {MODES.map((m) => (
-            <button key={m.id} className={'card a-' + m.id} onClick={() => window.api.setMode(m.id)}>
-              <span className="plate"><ModeIcon id={m.id} size={30} /></span>
-              <span className="ctitle">{m.title}</span>
-              <span className="csub">{m.sub}</span>
+            <button key={m.id} className={'card a-' + m.id} onClick={() => window.api.setMode(m.id)} aria-label={m.title}>
+              <span className="ctitle">{TILE[m.id].name}<small>{TILE[m.id].type}</small></span>
+              <span className="ckeys">{TILE[m.id].keys.map((k) => <span key={k}>{k}</span>)}</span>
             </button>
           ))}
         </div>
+        {s.overall.polls > 0 && (
+          <button className="overcard" onClick={() => { setView('overall'); setConfirmReset(false) }}>
+            <span className="oi" aria-hidden>🏆</span>
+            <span className="ot"><b>Overall Today</b><small>{s.overall.polls} {s.overall.polls === 1 ? 'Poll' : 'Polls'}{s.overall.board[0] ? ' · ' + s.overall.board[0].name + ' Leads' : ''}</small></span>
+            <span className="chip">Open</span>
+          </button>
+        )}
         {(!connected || s.health === 'unreadable') && <div className={'homenote ' + (connected ? 'bad' : 'off')}>{connected ? '⚠ Chat Cannot Be Read Right Now' : '● Live Chat Not Connected'}</div>}
       </section>
       ) : (
@@ -558,19 +581,39 @@ export default function App() {
             <div className="tufoot">{s.total} {s.total === 1 ? 'Answer' : 'Answers'}</div>
           </div>
         )}
-        {s.phase === 'idle' && (
-          <div className="countrow">
-            <span />
-            <div className="count"><span className="readyh">{connected ? 'Ready When You Are' : 'Live Chat Not Connected'}</span></div>
-            <div className="clock" />
+        {s.phase === 'idle' && (<>
+          <div className="readybox">
+            <b>{connected ? 'Ready When You Are' : 'Live Chat Not Connected'}</b>
+            <span>{connected ? 'Ask The Question, Then Start' : 'Tap The Status Dot Above To Connect'}</span>
           </div>
-        )}
+          {readyOpts(s.mode, s.bars).length > 0 && (
+            <div className="optrows">
+              {readyOpts(s.mode, s.bars).map((b) => (
+                <div key={b.key} className={'optrow k-' + optKey(b.key)}>
+                  <span className={'L' + (b.label.length > 2 ? ' wide' : '')}>{b.label}</span>
+                  <span className="tr"><i /></span>
+                  <span className="pc">0%</span>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="timerbox">
+            <span className="lbl">Timer</span>
+            <div className="tmr">
+              {DURS.map((d) => (
+                <button key={d} className={'chip' + (!custom && dur === d ? ' on' : '')} onClick={() => { setDur(d); setCustom('') }}>{d}s</button>
+              ))}
+              <input className={'chip custom' + (custom ? ' on' : '')} inputMode="numeric" placeholder="Custom" title="Type Your Own Seconds" value={custom} onChange={(e) => setCustom(e.target.value.replace(/\D/g, '').slice(0, 3))} />
+            </div>
+          </div>
+          <button className="bigstart" disabled={!connected} onClick={() => window.api.pollStart(seconds)}>▶ Start Poll · {seconds}s</button>
+        </>)}
         {s.phase === 'running' && (
           <div className="runbox v2run">
             <ParticipantGlobe people={s.participants ?? []} total={s.total} timer={{ endsAt: s.endsAt, totalMs: s.totalMs }} />
             <div className="v2count"><b>{s.total}</b><span>{s.total === 1 ? 'Answer' : 'Answers'}</span></div>
             <AnswerKeys mode={s.mode} />
-            <div className="v2hide">💬 {TYPE_WHAT[s.mode ?? 'single']} · 🔒 Results After Time Up</div>
+            <Ribbon mode={s.mode} />
             <AddTime />
           </div>
         )}
@@ -675,10 +718,6 @@ export default function App() {
               {hasSecond && <button role="tab" aria-selected={pg === 3} className={'two' + (pg === 3 ? ' on' : '')} title="Right On The 2nd Try: Changed Once, Wrong → Correct" onClick={() => setPage(3)}>🔁 2nd<span className="n">{second.count}</span></button>}
             </div>
             {pg === 3 ? (<>
-              <div className="v2second">
-                <span className="ic" aria-hidden>🔁</span>
-                <div><b>Right On The 2nd Try · {second.count}</b><span>Changed Only Once: Wrong → {s.correctLabel}. Not Added To Scores.</span></div>
-              </div>
               <ScrollList className="blist v2list second" key="second">
                 {second.rows.map((r) => (
                   <li key={r.rank} className={'r' + r.rank}>
@@ -732,12 +771,33 @@ export default function App() {
       </section>
       )}
 
-      <footer className="actions">
-        <button className="btn go" disabled={!connected || home || s.phase === 'running'} onClick={() => window.api.pollStart(seconds)}>Start Poll</button>
-        <button className="btn stop" disabled={s.phase !== 'running'} onClick={() => window.api.pollEnd()}>End Poll</button>
-        <button className="btn" disabled={home || s.phase === 'idle' || s.phase === 'running'} onClick={() => window.api.pollReset()}>New Poll</button>
-        <button className="btn" title="Save All Answers As A Spreadsheet File (Opens In Excel / Google Sheets)" disabled={s.total === 0 || s.phase === 'running'} onClick={() => window.api.csv()}>Save Results</button>
+      {view === 'overall' && s.phase !== 'running' ? (
+      <footer className="actions two">
+        <button className="btn" onClick={() => setView('poll')}>‹ Back To Poll</button>
+        <button className="btn" title="Save All Answers As A Spreadsheet File (Opens In Excel / Google Sheets)" disabled={s.total === 0} onClick={() => window.api.csv()}>Save</button>
       </footer>
+      ) : home ? (
+      <footer className="actions">
+        <button className="btn" disabled>Start Poll</button>
+        <button className="btn" disabled>End Poll</button>
+        <button className="btn" disabled>New Poll</button>
+        <button className="btn" title="Save All Answers As A Spreadsheet File (Opens In Excel / Google Sheets)" disabled={s.total === 0} onClick={() => window.api.csv()}>Save</button>
+      </footer>
+      ) : s.phase === 'revealed' ? (
+      <footer className="actions three">
+        <button className="btn go" onClick={() => window.api.pollReset()}>▶ Next Poll</button>
+        <button className="btn" disabled={s.overall.polls === 0} onClick={() => { setView('overall'); setConfirmReset(false) }}>🏆 Overall</button>
+        <button className="btn" title="Save All Answers As A Spreadsheet File (Opens In Excel / Google Sheets)" disabled={s.total === 0} onClick={() => window.api.csv()}>Save</button>
+      </footer>
+      ) : (
+      <footer className="actions three">
+        <button className={'btn' + (s.phase === 'running' ? ' stop' : '')} disabled={s.phase !== 'running'} onClick={() => window.api.pollEnd()}>{s.phase === 'running' ? '■ End Poll' : 'End Poll'}</button>
+        <button className="btn" disabled={s.phase !== 'closed'} onClick={() => window.api.pollReset()}>New Poll</button>
+        {s.phase === 'idle'
+          ? <button className="btn" disabled={s.overall.polls === 0} onClick={() => { setView('overall'); setConfirmReset(false) }}>🏆 Overall</button>
+          : <button className="btn" title="Save All Answers As A Spreadsheet File (Opens In Excel / Google Sheets)" disabled={s.total === 0 || s.phase === 'running'} onClick={() => window.api.csv()}>Save</button>}
+      </footer>
+      )}
       </>)}
       {!s.maximized && (
         <div
@@ -844,6 +904,15 @@ function AnswerKeys({ mode }: { mode: Mode | null }) {
 }
 /** a shown answer label back to its key (True / False → TRUE / FALSE) */
 const labelKey = (l: string) => (l === 'True' ? 'TRUE' : l === 'False' ? 'FALSE' : l)
+/** Yellow ribbon under the keys: what to type, and that one answer is enough (scrolls slowly; still when reduced motion). */
+function Ribbon({ mode }: { mode: Mode | null }) {
+  const what = mode === 'tf' ? 'TYPE TRUE OR FALSE IN LIVE CHAT' : mode === 'int' ? 'TYPE THE NUMBER IN LIVE CHAT' : mode === 'multi' ? 'TYPE ALL CORRECT OPTIONS (E.G. AC) IN LIVE CHAT' : 'TYPE A, B, C OR D IN LIVE CHAT'
+  const item = <><span>💬 {what}</span><i>●</i><span>🔒 ONE ANSWER IS ENOUGH — RESULT AFTER TIME UP</span><i>●</i></>
+  return <div className="ribbon" aria-label={what}><div className="tk">{item}{item}</div></div>
+}
+/** The options shown before the poll starts (all at 0%): the engine's list, or the poll type's own keys. */
+const readyOpts = (mode: Mode | null, bars: { key: string; label: string }[]) =>
+  bars.length ? bars : mode === 'tf' ? [{ key: 'TRUE', label: 'True' }, { key: 'FALSE', label: 'False' }] : mode === 'single' || mode === 'multi' ? OPTS.map((o) => ({ key: o, label: o })) : []
 const optKey = (k: string) => (/^[A-D]$/.test(k) ? k : k === 'TRUE' ? 'T' : k === 'FALSE' ? 'F' : 'n')
 
 /** The Top 3 height the window asks for: the same room a list of 10 names takes, so switching tabs never resizes the window. */

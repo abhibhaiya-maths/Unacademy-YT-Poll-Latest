@@ -57,16 +57,13 @@ export default function HallOfFame({ v, teacher, inClass, canSwitch, onSwitch, o
     <section className="hof" aria-label="Hall Of Fame">
       <div className="hof-body">
       <div className="hof-hero">
-        <h1><span aria-hidden>🏆</span> HALL OF FAME</h1>
-        <p title={who}>
-          {who} · {b && b.classes > 0 ? `${plural(b.classes, 'Class', 'Classes')} · ${plural(b.students, 'Student')}` : 'Starts Today'}
-        </p>
+        <span className="tr" aria-hidden>🏆</span>
+        <div className="hh">
+          <h1>Hall Of Fame</h1>
+          <p title={who}>{legacy ? 'Old History (All Classes)' : group}{b && b.classes > 0 ? ` · ${plural(b.students, 'Student')}` : ''}</p>
+        </div>
+        <button className="chip hof-change" disabled={!canSwitch} onClick={onSwitch}>Change</button>
       </div>
-      <div className="hof-classbar">
-        <strong>{legacy ? 'Old History (All Classes)' : group}</strong>
-        <button className="hof-classlink" disabled={!canSwitch} onClick={onSwitch}>Change Class</button>
-      </div>
-      {tools}
       {(legacy || (v?.legacyBoards?.[30]?.classes ?? 0) > 0) && <div className="hof-history"><button className="hof-classlink" onClick={() => setLegacy(!legacy)}>{legacy ? `◀ Back To ${group}` : 'View Old History (Before Class-Wise)'}</button>{legacy && <small>These Older Classes Had No Class Label, So They Are Kept Separate.</small>}</div>}
       <div className="hof-tabs" role="tablist">
         {([15, 30] as const).map((d) => (
@@ -84,9 +81,10 @@ export default function HallOfFame({ v, teacher, inClass, canSwitch, onSwitch, o
       </div>
 
       <div className="hof-champ">
+        <div className="hof-av" aria-hidden>{b?.champion ? (Array.from(b.champion.name.trim())[0] ?? '?').toUpperCase() : '?'}</div>
         <div className="hof-ci" aria-hidden>👑</div>
         <div className="hof-cb">
-          <div className="hof-cl">CHAMPION</div>
+          <div className="hof-cl">CHAMPION · {days} DAYS</div>
           <div className="hof-cn">{b?.champion ? b.champion.name : 'Could Be You!'}</div>
           <div className="hof-cs">{b?.champion ? b.champion.value : 'Most Correct Answers Wins The Crown'}</div>
         </div>
@@ -120,6 +118,7 @@ export default function HallOfFame({ v, teacher, inClass, canSwitch, onSwitch, o
           ))}
         </ol>
       )}
+      {tools}
       </div>
       <button className="hof-go" onClick={onStart}>{inClass ? '◀ Back To Class' : `▶ Start ${group}`}</button>
     </section>

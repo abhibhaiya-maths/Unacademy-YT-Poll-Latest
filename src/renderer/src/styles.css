@@ -1726,12 +1726,6 @@ html.nodrag .title, html.nodrag .title * { -webkit-app-region: no-drag !importan
 .app:not(.compact-auto) .v2run .pgwidget.timed { width: clamp(140px, calc(100vh - 380px), 440px); }
 @media (max-height: 540px) { .app .v2run .pgwidget.timed { width: min(100%, 180px); } .app .v2run { gap: 5px; } .v2keys .key { height: 36px; } }
 
-/* rounded window: a frame drawn over everything (no layout change, taps pass through).
-   The dark spread covers the square window corners; maximised windows stay square. */
-html:not(.bubble) body { background: #050A1A; }
-html:not(.bubble) #root::after { content: ''; position: fixed; inset: 0; z-index: 300; pointer-events: none; border-radius: 18px; border: 2px solid #22396B; box-shadow: 0 0 0 40px #050A1A; }
-html[data-max="1"] #root::after { display: none; }
-html:not(.bubble) #root { background: radial-gradient(120% 70% at 50% 0%, #132556 0%, #0B1430 60%); }
 .app .grip, .app.compact-auto .grip { right: 5px; bottom: 5px; }
 
 /* 2nd Try tab + list (purple, so it never looks like the main board) */
