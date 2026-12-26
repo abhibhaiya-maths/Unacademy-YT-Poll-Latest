@@ -666,3 +666,14 @@ html.bubble .bubble::before { inset: 2px;
   background: conic-gradient(from 0deg, transparent 0 50%, #5AA2FF 68%, #BFE0FF 84%, #ffffff 94%, transparent 100%);
   -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px));
   mask: radial-gradient(farthest-side, transparent calc(100% - 7px), #000 calc(100% - 6px)); }
+
+/* bubble: the running ring passes UNDER the seconds badge, the dot and the ⤢ button */
+html.bubble .bubble::before { z-index: 1 !important; }
+html.bubble .bubble .bbadge, html.bubble .bubble .bdot, html.bubble .bubble .bxp { z-index: 4 !important; position: absolute; }
+html.bubble .bubble img { position: relative; z-index: 2; }
+
+/* sign-in logo: the running arc travels exactly on the dotted circle (not inside it) */
+.app.lk2 .lk-orb .r2 { inset: 0 !important; border-width: 3px !important; }
+.app.lk2 .lk-orb .r1 { inset: 0 !important; }
+.app.lk2 .lk-orb .sat { inset: 0 !important; }
+.app.lk2 .lk-orb .sat::before { top: -4px !important; }

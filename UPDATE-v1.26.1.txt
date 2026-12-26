@@ -49,6 +49,8 @@ MORE POLISH
 - Telegram and Join panels fill the whole window (no empty band under them).
 - Join panel: "❤️ Join [Unstoppables]" with the name highlighted; QR card text centred on one line.
 - Floating bubble: a bright ring keeps running round the circle so it is easy to spot.
+  The ring passes UNDER the seconds badge, the dot and the open button (never covers them).
+- Sign-in logo: the running arc now travels exactly on the dotted circle, not inside it.
 - A problem inside the Telegram / Join panel now shows "Try Again / Close" instead of breaking the app.
 
 OTHER
