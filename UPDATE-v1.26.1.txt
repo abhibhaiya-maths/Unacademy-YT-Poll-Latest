@@ -28,7 +28,7 @@ RESULT TABS
   The 🔁 2nd tab is display-only.
 
 OTHER
-- Answer buttons (time up): % on top, number of students under it, so big counts (e.g. 8100) stay inside the button. True / False buttons are taller.
+- Answer buttons (time up): letter and % on top, "300 Students" written in full underneath (fits even 8100 Students). True / False buttons are taller.
 - "Live Chat Connected ✓" stays on one line.
 - Brighter secondary text for camera; 2nd Try rows show the first answer clearly (C → D).
 - Join QR panel fits the 300 px window.

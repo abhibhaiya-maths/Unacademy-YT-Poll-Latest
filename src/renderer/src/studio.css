@@ -568,3 +568,13 @@ html.anw #root::after { display: none; }
 .v2pick .ans.tf .L { width: 28px !important; height: 28px !important; font-size: 14px !important; }
 .v2pick .ans.tf .tfl { font-size: 15px !important; font-weight: 900; }
 .v2pick .ans.tf .pc { flex-direction: row !important; align-items: baseline !important; gap: 5px !important; font-size: 15px !important; }
+
+/* answer button: letter + % on one line, "300 Students" in full underneath */
+.v2pick .ans:not(.tf) { display: grid !important; grid-template-columns: auto auto; grid-template-areas: 'l p' 'c c'; justify-content: center; align-content: center; column-gap: 8px !important; row-gap: 4px !important; }
+.v2pick .ans:not(.tf) .L { grid-area: l; width: 32px !important; height: 32px !important; font-size: 17px !important; }
+.v2pick .ans:not(.tf) .pc { grid-area: p; align-self: center; font-size: 19px !important; }
+.v2pick .ans .cnt { grid-area: c; justify-self: center; font-size: 11.5px; font-weight: 900; color: #4A3B00; background: #FFF3C4; padding: 2px 8px; border-radius: 99px; white-space: nowrap; }
+.v2pick .ans:not(.tf) { height: clamp(72px, 12vh, 88px) !important; }
+.v2pick .ans.tf .pc { font-size: 16px !important; }
+.v2pick .ans { overflow: visible !important; }
+.v2pick .ans .tick { top: -7px !important; right: -7px !important; width: 22px !important; height: 22px !important; border: 2px solid #fff; z-index: 2; }
