@@ -62,7 +62,7 @@ test('leaderboard: correct only, fastest first, top 10', () => {
   assert.equal(lb.length, 10)
   assert.equal(lb[0].channelId, 'u14')
   assert.ok(lb.every((r) => r.channelId !== 'w1'))
-  assert.match(e.toCsv('C'), /^name,answer,correct,seconds_taken\n/)
+  assert.match(e.toCsv('C'), /^name,answer,correct,seconds_taken,second_try\n/)
 })
 
 /* ---- watcher against a mock YouTube ---- */
@@ -1391,4 +1391,51 @@ test('admin boards: list with live/active, city once, logout one or all; owner o
   assert.equal((await call({ action: 'boards', username: 'ravi' })).status, 403)
   assert.equal(boardLive({ last_seen: iso(6 * 60_000) }, t), false)
   assert.equal(await cityOf('192.168.1.4', f as any), null) // private addresses never leave
+})
+
+test('2nd Try board: changed exactly once, wrong → correct; switchers and late answers left out', () => {
+  const e = new PollEngine()
+  e.start(0, 'single')
+  // in: C → D
+  e.ingest(msg('1', 'in1', 'c', 1000)); e.ingest(msg('2', 'in1', 'd', 6000))
+  // in (faster 2nd answer): A → D, repeats of the same letter are not a change
+  e.ingest(msg('3', 'in2', 'a', 1500)); e.ingest(msg('4', 'in2', 'a', 2000)); e.ingest(msg('5', 'in2', 'd', 4000)); e.ingest(msg('6', 'in2', 'd', 4500))
+  // out: right the first time
+  e.ingest(msg('7', 'r1', 'd', 900))
+  // out: right then wrong
+  e.ingest(msg('8', 'rw', 'd', 1000)); e.ingest(msg('9', 'rw', 'a', 2000))
+  // out: 3 answers
+  e.ingest(msg('10', 's3', 'c', 1000)); e.ingest(msg('11', 's3', 'b', 2000)); e.ingest(msg('12', 's3', 'd', 3000))
+  // out: back and forth 4 times
+  e.ingest(msg('13', 's4', 'a', 1000)); e.ingest(msg('14', 's4', 'c', 1100)); e.ingest(msg('15', 's4', 'a', 1200)); e.ingest(msg('16', 's4', 'd', 1300))
+  // out: wrong twice
+  e.ingest(msg('17', 'ww', 'c', 1000)); e.ingest(msg('18', 'ww', 'b', 2000))
+  // nothing while the poll is open
+  assert.deepEqual(e.secondTry('D'), { count: 0, rows: [] })
+  e.stop()
+  // out: changed after Time Up (not recorded)
+  e.ingest(msg('19', 'late', 'd', 99000))
+  const st = e.secondTry('D')
+  assert.equal(st.count, 2)
+  assert.deepEqual(st.rows.map((r) => [r.rank, r.channelId, r.from, r.to, r.secs]), [[1, 'in2', 'A', 'D', 4], [2, 'in1', 'C', 'D', 6]])
+  // scoring is unchanged: main board = first answers only
+  assert.deepEqual(e.leaderboard('D').map((r) => r.channelId), ['r1', 'rw'])
+  const csv = e.toCsv('D').split('\n')
+  assert.ok(csv.some((l) => l.startsWith('Nin1,C,no,1,yes (6s)')))
+  assert.ok(csv.some((l) => l.startsWith('Ns3,C,no,1,') && l.endsWith(',')))
+  assert.equal(e.secondTry('D', 1).rows.length, 1)
+})
+
+test('2nd Try board: True/False and integer use the same rule', () => {
+  const t = new PollEngine()
+  t.start(0, 'tf')
+  t.ingest(msg('1', 'x', 'false', 1000)); t.ingest(msg('2', 'x', 'true', 3000))
+  t.stop()
+  assert.deepEqual(t.secondTry('TRUE').rows.map((r) => [r.from, r.to]), [['False', 'True']])
+  const n = new PollEngine()
+  n.start(0, 'int')
+  n.ingest(msg('1', 'x', '12', 1000)); n.ingest(msg('2', 'x', '15', 2000))
+  n.ingest(msg('3', 'y', '15', 1000))
+  n.stop()
+  assert.deepEqual(n.secondTry('15').rows.map((r) => r.channelId), ['x'])
 })

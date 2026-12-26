@@ -4,6 +4,7 @@ import logo from './logo.png'
 import qr from './insta-qr.jpg'
 import UpdateBar, { VersionLine } from './UpdateBar'
 import type { UpdateInfo } from './UpdateBar'
+import { useNoDrag } from './overlay'
 
 type View = 'login' | 'change' | 'sub'
 const PLANS = ['Monthly', 'Half-Yearly', 'Yearly', 'Lifetime']
@@ -52,6 +53,7 @@ export default function Lock({ wait, busy, status, lastUser, update, version, br
   const [nm, setNm] = useState('')
   const [copied, setCopied] = useState(false)
   const [zoom, setZoom] = useState(false) // QR shown full-window so a phone can scan it from a distance
+  useNoDrag(zoom)
   const first = useRef<HTMLInputElement>(null)
   const pwRef = useRef<HTMLInputElement>(null)
 

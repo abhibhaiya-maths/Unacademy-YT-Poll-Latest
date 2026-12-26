@@ -32,7 +32,7 @@ export function TimerRing({ endsAt, totalMs }: { endsAt: number; totalMs: number
   )
 }
 
-/** Add time to the running poll: quick chips, plus a big "+15s" button (every tap adds 15s, so two taps = +30s, three = +45s). */
+/** Add time to the running poll: one row of chips (every tap adds, so +15s twice = +30s). */
 export function AddTime() {
   const [bump, setBump] = useState(0)
   const tm = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -45,15 +45,11 @@ export function AddTime() {
   }
   return (
     <div className="addt">
-      <div className="addrow">
+      <div className="addrow" role="group" aria-label="Add Time">
         {QUICK.map((n) => (
           <button key={n} className="chip" onClick={() => add(n)}>+{n}s</button>
         ))}
       </div>
-      <button className="btn go plus15" onClick={() => add(15)}>
-        +15s
-        <small>Tap Again For +30s, +45s…</small>
-      </button>
       <div className="bump">{bump > 0 ? `+${bump}s Added` : ' '}</div>
     </div>
   )
