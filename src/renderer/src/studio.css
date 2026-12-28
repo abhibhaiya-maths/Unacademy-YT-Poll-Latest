@@ -710,3 +710,6 @@ html.bubble .bubble .bbadge, html.bubble .bubble .bxp { z-index: 6 !important; }
 .app .hof-aw { padding: 6px 5px 5px !important; }
 .app .hof-empty { padding-top: 7px !important; padding-bottom: 7px !important; gap: 1px !important; }
 .app .hof-empty .hof-e1 { font-size: 20px !important; line-height: 1.1 !important; margin: 0 !important; }
+/* results / Overall lists: slightly thinner rows so 10 names need less height */
+.app ol.v2list li, .app .panel.overall ol.v2list li { height: 33px !important; min-height: 33px !important; }
+.app ol.v2list { gap: 4px !important; }
