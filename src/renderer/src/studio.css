@@ -713,3 +713,8 @@ html.bubble .bubble .bbadge, html.bubble .bubble .bxp { z-index: 6 !important; }
 /* results / Overall lists: slightly thinner rows so 10 names need less height */
 .app ol.v2list li, .app .panel.overall ol.v2list li { height: 33px !important; min-height: 33px !important; }
 .app ol.v2list { gap: 4px !important; }
+/* clear, even gap between the screen content and the footer buttons (Start Poll no longer touches them) */
+.app .panel + .actions { margin-top: 6px !important; }
+/* no empty band under the last name: the "▼ More · Scroll" pill only takes room when there is more to scroll */
+.app .lhint.gone { display: none !important; }
+.app ol.v2list li, .app .panel.overall ol.v2list li { height: 30px !important; min-height: 30px !important; }
