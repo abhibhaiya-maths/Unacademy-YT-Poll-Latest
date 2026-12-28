@@ -1146,7 +1146,7 @@ app.whenReady().then(() => {
   })
   ipcMain.handle('update:install', () => {
     if (phase === 'running') return false // never restart in the middle of a live poll
-    return updater?.install() ?? false
+    return updater?.install(saveBeforeQuit) ?? false
   })
   ipcMain.handle('clipboard:readText', () => String(clipboard.readText() ?? '').trim().slice(0, 300))
   ipcMain.handle('contact:copy', () => {
@@ -1167,13 +1167,18 @@ app.whenReady().then(() => {
 
 // Free the account for other devices when the app quits (best effort, never delays quitting by more than 1.5 s).
 let released = false
-app.on('before-quit', (e) => {
+/** Save the class and free the account (max 2.5 s). Done once; after it, quitting is instant. */
+async function saveBeforeQuit() {
   if (released) return
   released = true
-  e.preventDefault()
   finishAnalytics()
   hof.endClass(session.toJSON()) // saved on this computer at once; uploaded now if quick, else at the next login
-  Promise.race([Promise.all([hof.flush(), licence.release()]), new Promise((r) => setTimeout(r, 2500))]).finally(() => app.quit())
+  await Promise.race([Promise.all([hof.flush(), licence.release()]), new Promise((r) => setTimeout(r, 2500))])
+}
+app.on('before-quit', (e) => {
+  if (released) return // already saved (e.g. Restart & Update): let the app close at once so the installer can run
+  e.preventDefault()
+  void saveBeforeQuit().finally(() => app.quit())
 })
 
 app.on('window-all-closed', () => {
