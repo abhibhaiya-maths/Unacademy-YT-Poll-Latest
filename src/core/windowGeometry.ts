@@ -36,10 +36,11 @@ export function fitSize(area: Rect, view: FitView, contentHeight: number, zoom =
   const compactCap = Math.min(maxH, Math.max(minimum, tall ? Math.min(760, Math.floor(area.height * .86)) : Math.min(660, Math.floor(area.height * .78))))
   return { width: clamp(Math.round(width), Math.min(MIN_FIT_WIDTH, maxW), maxW), height: clamp(Math.ceil(contentHeight * zoom), Math.min(minimum, compactCap), compactCap) }
 }
+/** Resize keeping the top-right corner: the panel grows / shrinks DOWNWARD. Only if it would run off the bottom of the screen is it pushed up. */
 export function resizeAtAnchor(area: Rect, current: Rect, size: Size): Rect {
   const width = clamp(Math.round(size.width), 1, area.width)
   const height = clamp(Math.round(size.height), 1, area.height)
-  return { x: clamp(current.x + current.width - width, area.x, area.x + area.width - width), y: clamp(current.y + current.height - height, area.y, area.y + area.height - height), width, height }
+  return { x: clamp(current.x + current.width - width, area.x, area.x + area.width - width), y: clamp(current.y, area.y, area.y + area.height - height), width, height }
 }
 export function clampRect(area: Rect, rect: Rect): Rect {
   const width = clamp(rect.width, 1, area.width), height = clamp(rect.height, 1, area.height)

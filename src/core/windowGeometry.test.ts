@@ -8,7 +8,9 @@ test('Hall of Fame empty content uses measured height, not 760',()=>assert.deepE
 test('automatic large panels capped even on 4K working area',()=>assert.equal(fitSize({x:0,y:0,width:3840,height:2100},'hof',3000).height,660))
 test('small monitor height cap preserves working area',()=>assert.equal(fitSize({x:0,y:0,width:1024,height:600},'hof',800).height,468))
 test('zoom converted to physical DIP content size',()=>assert.equal(fitSize(area,'home',400,1.25).height,500))
-test('shrinking panel keeps bottom-right anchor',()=>assert.deepEqual(resizeAtAnchor(area,{x:1534,y:364,width:370,height:660},{width:320,height:410}),{x:1584,y:614,width:320,height:410}))
+test('shrinking panel keeps top-right anchor',()=>assert.deepEqual(resizeAtAnchor(area,{x:1534,y:364,width:370,height:660},{width:320,height:410}),{x:1584,y:364,width:320,height:410}))
+test('growing panel expands downward',()=>assert.deepEqual(resizeAtAnchor(area,{x:1584,y:200,width:320,height:410},{width:320,height:600}),{x:1584,y:200,width:320,height:600}))
+test('growing panel near the bottom is pushed up only as much as needed',()=>{const r=resizeAtAnchor(area,{x:1584,y:614,width:320,height:410},{width:320,height:600});assert.equal(r.y+r.height,area.y+area.height);assert.equal(r.height,600)})
 test('manual resize cannot extend beyond working area',()=>assert.deepEqual(clampRect(area,{x:1800,y:950,width:400,height:500}),{x:1520,y:540,width:400,height:500}))
 test('tiny content uses compact minimum, not giant blank window',()=>assert.equal(fitSize(area,'ready',150).height,200))
 

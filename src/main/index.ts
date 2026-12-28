@@ -390,7 +390,7 @@ function fitWindow() {
   if (win.isMaximized()) win.unmaximize()
   const b = win.getBounds()
   const wa = screen.getDisplayMatching(b).workArea
-  // grow / shrink from the panel's own bottom-right corner: it stays where the teacher put it
+  // grow / shrink from the panel's own top-right corner (expands downward): it stays where the teacher put it
   win.setBounds(resizeAtAnchor(wa, b, want === 'login' ? { width: LOGIN_SIZE.w, height: LOGIN_SIZE.h } : { width: zs(COMPACT_WIDTH), height: zs(450) }))
 }
 let lastHiddenPush = 0
@@ -1161,7 +1161,7 @@ app.whenReady().then(() => {
     const wa = screen.getDisplayMatching(b).workArea
     const w = Math.min(t.w, wa.width)
     const h = Math.min(t.h, wa.height)
-    win.setBounds({ x: Math.min(Math.max(b.x + b.width - w, wa.x), wa.x + wa.width - w), y: Math.min(Math.max(b.y + b.height - h, wa.y), wa.y + wa.height - h), width: w, height: h })
+    win.setBounds({ x: Math.min(Math.max(b.x + b.width - w, wa.x), wa.x + wa.width - w), y: Math.min(Math.max(b.y, wa.y), wa.y + wa.height - h), width: w, height: h })
   })
 })
 
