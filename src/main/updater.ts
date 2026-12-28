@@ -17,6 +17,7 @@ export function initUpdater(onChange: (u: UpdateInfo) => void) {
   let manual = false // true while a check that the teacher asked for is running (only those show a result)
   let readyVersion: string | undefined // a downloaded update that is waiting; a newer one may replace it
   let reset: ReturnType<typeof setTimeout> | null = null
+  let installing = false
   const set = (u: UpdateInfo) => {
     cur = u
     onChange(u)
@@ -41,7 +42,7 @@ export function initUpdater(onChange: (u: UpdateInfo) => void) {
       if (manual && cur.state === 'checking') flash({ state: 'failed' })
     })
   }
-  if (!app.isPackaged) return { info: () => cur, install: async () => false, check }
+  if (!app.isPackaged) return { info: () => cur, install: async (_b?: () => Promise<void>) => false, check }
 
   autoUpdater.autoDownload = true
   autoUpdater.autoInstallOnAppQuit = true
@@ -49,8 +50,8 @@ export function initUpdater(onChange: (u: UpdateInfo) => void) {
   autoUpdater.allowDowngrade = false
   autoUpdater.logger = null
 
-  autoUpdater.on('update-available', (i) => set({ state: 'downloading', version: i?.version, pct: 0 }))
-  autoUpdater.on('download-progress', (p) => set({ state: 'downloading', version: cur.version, pct: Math.round(p?.percent ?? 0) }))
+  autoUpdater.on('update-available', (i) => { if (readyVersion && i?.version === readyVersion) return set({ state: 'ready', version: readyVersion }); set({ state: 'downloading', version: i?.version, pct: 0 }) })
+  autoUpdater.on('download-progress', (p) => (readyVersion && cur.version === readyVersion) ? undefined : set({ state: 'downloading', version: cur.version, pct: Math.round(p?.percent ?? 0) }))
   autoUpdater.on('update-downloaded', (i) => { readyVersion = i?.version; set({ state: 'ready', version: i?.version }) })
   autoUpdater.on('update-not-available', () => {
     if (readyVersion) return set({ state: 'ready', version: readyVersion })
@@ -69,16 +70,13 @@ export function initUpdater(onChange: (u: UpdateInfo) => void) {
   return {
     info: () => cur,
     check,
-    /** Restart & Update: one last quick look for an even newer version first (max 8 s). */
-    install: async () => {
-      if (cur.state !== 'ready') return false
-      const waiting = readyVersion
-      try {
-        const r: any = await Promise.race([autoUpdater.checkForUpdates(), new Promise((res) => setTimeout(() => res(null), 8000))])
-        const newer = r?.updateInfo?.version
-        if (newer && waiting && newer !== waiting && (cur.state as string) === 'downloading') return false // a newer one is downloading now; the bar comes back when it is ready
-      } catch { /* offline: install what is already here */ }
-      if ((cur.state as string) !== 'ready') return false
+    /** Restart & Update: install the update that is already downloaded, at once.
+     * (It used to look for an even newer version first; that look re-announced the same version as
+     * "downloading", so the tap was refused and nothing happened.) */
+    install: async (beforeQuit?: () => Promise<void>) => {
+      if (!readyVersion || installing) return false
+      installing = true
+      try { await beforeQuit?.() } catch { /* never block the update */ }
       autoUpdater.quitAndInstall(true, true) // silent install, then start the app again
       return true
     }

@@ -1,3 +1,8 @@
+v1.26.3
+- Fix: "Update And Restart" now installs at once. (It looked for a newer version first; that look showed the
+  same version as downloading again, so the tap was refused and nothing happened.)
+- Closing the app saves once and then exits straight away, so the installer is never kept waiting.
+
 v1.26.2
 - Compact pass, same look: thinner option rows, Start Poll, footer buttons and title bar; smaller timer globe.
 - Results: no empty band above the Top 3 medals; window keeps rounded corners all round.
