@@ -1,3 +1,14 @@
+v1.26.2
+- Compact pass, same look: thinner option rows, Start Poll, footer buttons and title bar; smaller timer globe.
+- Results: no empty band above the Top 3 medals; window keeps rounded corners all round.
+- Time's Up: answer card has fixed heights, so no empty band under End / New / Save.
+- Hall Of Fame: crown now sits before "Could Be You!" / the champion's name in a dark badge (clear on the
+  yellow strip); the yellow strip and the "Answer Polls In Live Chat" box are a little thinner.
+- Clear gap between Start Poll (and every screen) and the footer buttons; thinner student rows; no empty
+  band under the 10th name.
+- Note: on the Results screen the 1-10 / 11-50 tabs may make the window a little taller than Top 3
+  (it grows downward and returns when you go back to Top 3).
+
 UNACADEMY YT POLL v1.26.1 — compact polish of the Studio look
 (App-only update. Nothing to change in Supabase, Cloudflare or the admin panel.)
 

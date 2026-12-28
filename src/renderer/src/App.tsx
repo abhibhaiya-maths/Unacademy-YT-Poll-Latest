@@ -930,7 +930,7 @@ class PanelGuard extends Component<{ onClose: () => void; children: ReactNode },
 const optKey = (k: string) => (/^[A-D]$/.test(k) ? k : k === 'TRUE' ? 'T' : k === 'FALSE' ? 'F' : 'n')
 
 /** The Top 3 height the window asks for: the same room a list of 10 names takes, so switching tabs never resizes the window. */
-const STAGE_H = 330
+const STAGE_H = 236
 const BURST_COLOURS = ['#FFC93C', '#3D8BFF', '#1DB873', '#FF9F1C', '#F2557E', '#FFFFFF']
 // built once per reveal: pieces that settle around the edges (never on the names) + a short burst from the winner
 const makeStageConfetti = () => {

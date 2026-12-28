@@ -82,10 +82,9 @@ export default function HallOfFame({ v, teacher, inClass, canSwitch, onSwitch, o
 
       <div className="hof-champ">
         <div className="hof-av" aria-hidden>{b?.champion ? (Array.from(b.champion.name.trim())[0] ?? '?').toUpperCase() : '?'}</div>
-        <div className="hof-ci" aria-hidden>👑</div>
         <div className="hof-cb">
           <div className="hof-cl">CHAMPION · {days} DAYS</div>
-          <div className="hof-cn">{b?.champion ? b.champion.name : 'Could Be You!'}</div>
+          <div className="hof-cn"><span className="hof-cr" aria-hidden>👑</span><span className="hof-cnt">{b?.champion ? b.champion.name : 'Could Be You!'}</span></div>
           <div className="hof-cs">{b?.champion ? b.champion.value : 'Most Correct Answers Wins The Crown'}</div>
         </div>
       </div>
