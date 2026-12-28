@@ -5,6 +5,8 @@ export const EDGE_GAP = 16
 export const MIN_PANEL_HEIGHT = 200
 export const MIN_HISTORY_HEIGHT = 150
 export const COMPACT_WIDTH = 300
+/** Whole app drawn a little smaller (same layout, same look, just less screen): 300 CSS px -> 264 real px. Ctrl 0 returns here. */
+export const UI_ZOOM = 0.88
 export const MIN_PANEL_WIDTH = 280
 /** A width the teacher chose by hand is kept down to this (the content scrolls below ~250). */
 export const MIN_FIT_WIDTH = 180

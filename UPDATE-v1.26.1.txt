@@ -43,6 +43,8 @@ FIND A STUDENT (🔍 on the results)
 - "No Student Named "…" Answered This Poll" instead of a bare "No Matching Student".
 
 MORE POLISH
+- Whole app 12% more compact (264 px wide instead of 300): same layout and look, just less screen.
+  Ctrl + / Ctrl - still make it bigger / smaller; Ctrl 0 returns to the compact size.
 - Poll-type bar: "‹ Types" + the type chip fill one full-width row for every poll type
   (Single Correct, Multiple Correct, True / False, Integer Answer).
 - Class tiles smaller. First screen (poll types) has no disabled buttons at the bottom any more.

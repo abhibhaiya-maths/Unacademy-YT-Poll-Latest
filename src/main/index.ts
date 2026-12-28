@@ -23,7 +23,7 @@ import { buildMailto, CONTACT_EMAIL, INSTAGRAM_URL } from '../core/contact.ts'
 import { initUpdater, type UpdateInfo } from './updater.ts'
 import { guardIpc, lockDownWebContents, singleInstance } from './security.ts'
 import { setupNotes } from './notes.ts'
-import { bottomRight, fitSize, resizeAtAnchor, clampRect, FIT_WIDTH, COMPACT_WIDTH, MIN_PANEL_WIDTH, MIN_PANEL_HEIGHT, MIN_HISTORY_HEIGHT, type FitView } from '../core/windowGeometry.ts'
+import { bottomRight, fitSize, resizeAtAnchor, clampRect, FIT_WIDTH, COMPACT_WIDTH, UI_ZOOM, MIN_PANEL_WIDTH, MIN_PANEL_HEIGHT, MIN_HISTORY_HEIGHT, type FitView } from '../core/windowGeometry.ts'
 
 const ICON = join(__dirname, '../../build/icon.png')
 let win: BrowserWindow | null = null
@@ -33,8 +33,13 @@ let resizing: { cx: number; cy: number; w: number; h: number; x: number; y: numb
 const BUBBLE = 96
 const BOARD_MAX = 50 // students listed per answer group (first 25 shown, a 'Show More' arrow reveals 26-50)
 // Compact sizes: sign-in is a small card, the poll panel is a slim strip (bigger on request; the grip / maximize still work)
-const LOGIN_SIZE = { w: COMPACT_WIDTH, h: 432 }
-const SUB_SIZE = { w: COMPACT_WIDTH, h: 610 }
+// the teacher's zoom (Ctrl + / Ctrl -); starts at the compact UI_ZOOM and is kept across page loads
+let uiZoom = UI_ZOOM
+const zs = (n: number) => Math.round(n * uiZoom)
+const LOGIN_BASE = { w: COMPACT_WIDTH, h: 432 }
+const SUB_BASE = { w: COMPACT_WIDTH, h: 610 }
+const LOGIN_SIZE = { get w() { return zs(LOGIN_BASE.w) }, get h() { return zs(LOGIN_BASE.h) } }
+const SUB_SIZE = { get w() { return zs(SUB_BASE.w) }, get h() { return zs(SUB_BASE.h) } }
 let fitView: FitView | null = null
 let manualFit = false // manual resize wins until a different screen is opened
 let teacherSized = false // once the teacher drags the resizer, their width AND height stay on every screen (double-tap the grip = auto size again)
@@ -225,8 +230,8 @@ function openPrivateAnalytics() {
   if (!unlocked() || !hof.activeGroup) return false
   if (analyticsWindow && !analyticsWindow.isDestroyed()) { analyticsWindow.show(); return true }
   const area = screen.getDisplayMatching(win?.getBounds() ?? screen.getPrimaryDisplay().bounds).workArea
-  const w = analyticsWindow = new BrowserWindow({ ...bottomRight(area,{width:COMPACT_WIDTH,height:Math.min(560,Math.floor(area.height*.78))}),minWidth:MIN_PANEL_WIDTH,minHeight:MIN_PANEL_HEIGHT,show:false,alwaysOnTop:true,backgroundColor:'#0b1018',webPreferences:WEB,title:'Educator Analytics' })
-  w.setContentProtection(true); w.once('ready-to-show',()=>{ if(!w.isDestroyed() && unlocked()) w.show() }); w.on('closed',()=>{if(analyticsWindow===w) analyticsWindow=null}); load(w,'analytics'); return true
+  const w = analyticsWindow = new BrowserWindow({ ...bottomRight(area,{width:zs(COMPACT_WIDTH),height:Math.min(zs(560),Math.floor(area.height*.78))}),minWidth:zs(MIN_PANEL_WIDTH),minHeight:zs(MIN_PANEL_HEIGHT),show:false,alwaysOnTop:true,backgroundColor:'#0b1018',webPreferences:WEB,title:'Educator Analytics' })
+  w.setContentProtection(true); w.once('ready-to-show',()=>{ if(!w.isDestroyed() && unlocked()) w.show() }); w.on('closed',()=>{if(analyticsWindow===w) analyticsWindow=null}); w.webContents.on('dom-ready',()=>{ if(!w.isDestroyed()) w.webContents.setZoomFactor(uiZoom) }); load(w,'analytics'); return true
 }
 
 // Only the USERNAME (not a secret) is remembered, so the login screen can pre-fill it.
@@ -386,7 +391,7 @@ function fitWindow() {
   const b = win.getBounds()
   const wa = screen.getDisplayMatching(b).workArea
   // grow / shrink from the panel's own bottom-right corner: it stays where the teacher put it
-  win.setBounds(resizeAtAnchor(wa, b, want === 'login' ? { width: LOGIN_SIZE.w, height: LOGIN_SIZE.h } : { width: COMPACT_WIDTH, height: 450 }))
+  win.setBounds(resizeAtAnchor(wa, b, want === 'login' ? { width: LOGIN_SIZE.w, height: LOGIN_SIZE.h } : { width: zs(COMPACT_WIDTH), height: zs(450) }))
 }
 let lastHiddenPush = 0
 function push() {
@@ -469,12 +474,16 @@ function createWindow() {
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type !== 'keyDown' || !(input.control || input.meta)) return
     const z = win!.webContents.getZoomFactor()
-    const set = (f: number) => (win!.webContents.setZoomFactor(Math.min(1.8, Math.max(0.6, Math.round(f * 10) / 10))), e.preventDefault())
+    const set = (f: number) => { uiZoom = Math.min(1.8, Math.max(0.6, Math.round(f * 100) / 100)); win!.webContents.setZoomFactor(uiZoom); e.preventDefault() }
     if (input.key === '+' || input.key === '=') set(z + 0.1)
     else if (input.key === '-' || input.key === '_') set(z - 0.1)
-    else if (input.key === '0') set(1)
+    else if (input.key === '0') set(UI_ZOOM)
   })
   win.webContents.setVisualZoomLevelLimits(1, 1).catch(() => {}) // no accidental pinch-zoom on a touch screen
+  // compact size on every load (Chromium may reset zoom on navigation)
+  const applyZoom = () => { if (win && !win.isDestroyed() && win.webContents.getZoomFactor() !== uiZoom) win.webContents.setZoomFactor(uiZoom) }
+  win.webContents.on('dom-ready', applyZoom)
+  win.webContents.on('did-navigate-in-page', applyZoom)
   macAllSpaces(win)
   load(win, '')
 }
