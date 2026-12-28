@@ -682,3 +682,31 @@ html.bubble .bubble img { position: relative; z-index: 2; }
 html.bubble .bubble { isolation: isolate; }
 html.bubble .bubble .bdot { z-index: 6 !important; border: 3px solid #081029 !important; box-shadow: 0 0 0 2px #081029 !important; }
 html.bubble .bubble .bbadge, html.bubble .bubble .bxp { z-index: 6 !important; }
+
+/* ===== v1.26.2 compact pass: same look, less height ===== */
+.app .title { min-height: 34px !important; }
+.app .title .wbtn, .app .title > .wclose { height: 28px !important; }
+.app .modebar .back, .app .modebar .mchip { height: 32px !important; }
+.optrow { height: 36px !important; border-radius: 11px !important; }
+.optrow .L { min-width: 26px !important; height: 26px !important; font-size: 15px !important; border-radius: 8px !important; }
+.timerbox .tmr .chip { height: 28px !important; }
+.bigstart { height: 40px !important; font-size: 15px !important; border-radius: 12px !important; }
+.app .actions .btn { min-height: 34px !important; height: 34px !important; }
+.app .v2run .pgwidget.timed { width: min(100%, 158px) !important; }
+.v2count b { font-size: 19px !important; }
+.app .v2run .addrow .chip { height: 30px !important; }
+.ribbon { height: 26px !important; }
+/* Top 3 stage without the empty band above the medals */
+.v2stage { height: 236px !important; max-height: 236px !important; min-height: 180px !important; }
+/* Time's Up card: fixed heights (screen-height based sizes left an empty band under the buttons) */
+.v2pick .ans:not(.tf) { height: 64px !important; }
+.v2pick .ans.tf { height: 100px !important; }
+.app .panel.home .card { padding-top: 8px !important; padding-bottom: 8px !important; }
+/* Hall Of Fame: crown sits before the name in a dark badge (visible on the yellow strip), strip thinner */
+.app .hof-champ { padding: 7px 12px 8px !important; gap: 1px !important; }
+.app .hof-cn { display: flex !important; align-items: center; justify-content: center; gap: 7px; min-width: 0; }
+.app .hof-cn .hof-cnt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app .hof-cr { flex: none; width: 28px; height: 28px; border-radius: 50%; background: #1A2350; border: 2px solid #2A1C00; display: grid; place-items: center; font-size: 16px; line-height: 1; -webkit-text-fill-color: initial; }
+.app .hof-aw { padding: 6px 5px 5px !important; }
+.app .hof-empty { padding-top: 7px !important; padding-bottom: 7px !important; gap: 1px !important; }
+.app .hof-empty .hof-e1 { font-size: 20px !important; line-height: 1.1 !important; margin: 0 !important; }
