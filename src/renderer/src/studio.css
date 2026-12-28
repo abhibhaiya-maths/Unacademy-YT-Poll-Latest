@@ -718,3 +718,7 @@ html.bubble .bubble .bbadge, html.bubble .bubble .bxp { z-index: 6 !important; }
 /* no empty band under the last name: the "▼ More · Scroll" pill only takes room when there is more to scroll */
 .app .lhint.gone { display: none !important; }
 .app ol.v2list li, .app .panel.overall ol.v2list li { height: 30px !important; min-height: 30px !important; }
+/* bottom edge: only a slim margin under the last buttons; the resize grip is a small mark in the very corner */
+.app.compact-auto, .app { padding-bottom: 10px !important; }
+.app .grip, .app.compact-auto .grip { width: 20px !important; height: 20px !important; right: 1px !important; bottom: 1px !important; border-radius: 0 0 16px 0 !important; }
+.app .grip svg { width: 11px !important; height: 11px !important; }
