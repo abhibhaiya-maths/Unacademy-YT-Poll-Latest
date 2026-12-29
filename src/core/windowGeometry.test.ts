@@ -35,3 +35,11 @@ test('history compact minimum does not change regular poll minimum',()=>{assert.
 test('results screens may grow taller (more names visible) but stay on screen',()=>{assert.equal(fitSize({x:0,y:0,width:1920,height:1040},'revealed',3000).height,760);assert.equal(fitSize({x:0,y:0,width:1366,height:728},'overall',3000).height,626)})
 
 test('first open sits top-right with room to grow downward',()=>{const r=topRight(area,{width:264,height:380});assert.equal(r.y,area.y+16);assert.equal(r.x+r.width,area.x+area.width-16)})
+test('after a tall screen pushed the panel up, the next small screen sits at the teacher\'s spot again', () => {
+  const homeTop = area.y + area.height - 16 - 380, right = area.x + area.width - 16
+  const at = (h: number) => resizeAtAnchor(area, { x: right - 264, y: homeTop, width: 264, height: 380 }, { width: 264, height: h })
+  const tall = at(600)
+  assert.equal(tall.y + tall.height, area.y + area.height) // pushed up only as much as needed
+  const small = at(380)
+  assert.equal(small.y, homeTop) // back home
+})

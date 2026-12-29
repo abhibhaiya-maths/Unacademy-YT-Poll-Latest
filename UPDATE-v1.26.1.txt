@@ -1,4 +1,7 @@
 v1.26.6
+- The panel remembers where YOU put it. A big screen (e.g. the 1-10 list) may push it up when there is no room
+  below; the next smaller screen (e.g. Next Poll) goes straight back to your spot.
+- The app opens again at the bottom-right of the screen, and the bubble sits bottom-right (easy to reach).
 - Class Notes / Giveaway: a PDF now goes to Telegram as ONE file whenever possible.
   * The two halves made at the same time are joined back into one file when together they fit.
   * A file that still comes out bigger than one Telegram message is redone a little less sharp
