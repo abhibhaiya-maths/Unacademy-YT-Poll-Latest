@@ -1,3 +1,10 @@
+v1.26.6
+- Class Notes / Giveaway: a PDF now goes to Telegram as ONE file whenever possible.
+  * The two halves made at the same time are joined back into one file when together they fit.
+  * A file that still comes out bigger than one Telegram message is redone a little less sharp
+    (down to 85 DPI at the most) so it fits in one. Status shows "Making It One File…".
+  * Only a really huge file (hundreds of pages) is still sent in parts.
+
 v1.26.5
 - The app opens at the TOP-right of the screen, so it always has room to grow DOWNWARD.
   (It used to open at the bottom, so every time it needed more room it was pushed up.)

@@ -32,7 +32,7 @@ const ERR: Record<string, string> = {
   not_signed_in: 'Please Sign In Again.'
 }
 const errText = (c?: string) => ERR[c ?? ''] ?? 'Something Went Wrong. Please Try Again.'
-const STAGE: Record<string, string> = { starting: 'Starting…', reading: 'Reading File…', cleaning: 'Cleaning Up…', opening: 'Opening Pages…' }
+const STAGE: Record<string, string> = { starting: 'Starting…', reading: 'Reading File…', cleaning: 'Cleaning Up…', opening: 'Opening Pages…', joining: 'Joining Into One File…' }
 const selectable = (i: NoteItem) => i.state === 'added' || (i.state === 'error' && !['too_big', 'password', 'bad_pdf'].includes(i.err ?? ''))
 const secs = (s: number) => (s < 60 ? `~${Math.max(1, Math.round(s))}s Left` : `~${Math.round(s / 60)} Min Left`)
 
@@ -123,7 +123,7 @@ export default function NotesTab({ tab, canSend }: { tab: NotesTab; canSend: boo
     const p = i.state === 'compressing' && i.total ? Math.round((i.done / i.total) * 100) : 0
     const meta =
       i.state === 'added' ? (hint === 'small' ? 'Small File · No Need To Compress' : hint === 'must' ? 'Over 19 MB · Tick To Compress Before Sending' : 'Tick To Compress · Or Send As It Is')
-      : i.state === 'queued' ? 'Waiting…'
+      : i.state === 'queued' ? (i.stage === 'smaller' ? 'Making It One File…' : 'Waiting…')
       : i.state === 'compressing' ? (i.stage === 'pages' && i.total ? `Compressing · Page ${i.done}/${i.total}${eta(i)}` : STAGE[i.stage ?? 'starting'] ?? 'Starting…')
       : i.state === 'ready' ? (i.err ? errText(i.err) : i.choice === 'original' ? 'Ready · Sends As It Is' : `Compressed → ${mb(i.out)} ✓${i.nParts > 1 ? ` · ${i.nParts} Parts` : ''}`)
       : i.state === 'sending' ? `Sending${i.nParts > 1 ? ` · Part ${Math.min(i.sentParts + 1, i.nParts)} Of ${i.nParts}` : ''}…`

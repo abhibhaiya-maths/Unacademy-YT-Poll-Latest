@@ -4,7 +4,7 @@
 // and says "hello" to the main process; if an engine cannot load, the job fails at once (never hangs).
 import { pageScale, PART_MAX, LOSSLESS_MAX, SMALL_ENOUGH, QUALITY } from '../../core/notesPlan'
 
-type Job = { id: string; size: number; dpi?: number; half?: 0 | 1; lossless?: boolean }
+type Job = { id: string; size: number; dpi?: number; jpeg?: number; half?: 0 | 1; lossless?: boolean }
 type Cmp = {
   hello(): void
   onJob(cb: (j: Job) => void): void
@@ -46,6 +46,7 @@ const canvas = document.createElement('canvas')
 const ctx = canvas.getContext('2d', { alpha: false })!
 const toJpeg = (q: number) => new Promise<Uint8Array>((res, rej) => canvas.toBlob((b) => (b ? b.arrayBuffer().then((a) => res(new Uint8Array(a)), rej) : rej(new Error('jpeg'))), 'image/jpeg', q))
 
+let jpegQ: number = QUALITY.jpeg
 async function renderPage(page: any, scale: number): Promise<Uint8Array> {
   const vp = page.getViewport({ scale })
   canvas.width = Math.max(1, Math.ceil(vp.width))
@@ -53,7 +54,7 @@ async function renderPage(page: any, scale: number): Promise<Uint8Array> {
   ctx.fillStyle = '#ffffff'
   ctx.fillRect(0, 0, canvas.width, canvas.height)
   await page.render({ canvas, canvasContext: ctx, viewport: vp, background: '#ffffff' }).promise
-  return toJpeg(QUALITY.jpeg)
+  return toJpeg(jpegQ)
 }
 
 let busy = Promise.resolve()
@@ -111,6 +112,7 @@ async function run(job: Job) {
     const from = job.half === 1 ? mid + 1 : 1
     const to = job.half === 0 ? mid : total
     const dpi = job.dpi ?? QUALITY.dpi
+    jpegQ = typeof job.jpeg === 'number' && job.jpeg >= 0.4 && job.jpeg <= 0.9 ? job.jpeg : QUALITY.jpeg
     let out = await E.PDFDocument.create()
     let partBytes = 0, partIdx = 0, imageTotal = 0, pagesInPart = 0
     const flush = async () => {

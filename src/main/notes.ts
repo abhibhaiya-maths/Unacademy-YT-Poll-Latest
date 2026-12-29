@@ -11,7 +11,8 @@ import { BrowserWindow, ipcMain, dialog, app, type IpcMainInvokeEvent, type IpcM
 import { join, basename } from 'node:path'
 import { promises as fsp, rmSync, mkdirSync, readFileSync, existsSync } from 'node:fs'
 import { randomUUID } from 'node:crypto'
-import { PART_MAX, INPUT_MAX, BIG_FILE, SMALL_ENOUGH, SPLIT_MIN, SPLIT_MAX, choose, partFileName, notesCaption, notesFooter, type NotesTab } from '../core/notesPlan.ts'
+import { PDFDocument } from 'pdf-lib'
+import { PART_MAX, INPUT_MAX, BIG_FILE, SMALL_ENOUGH, SPLIT_MIN, SPLIT_MAX, QUALITY, onePartSettings, groupParts, choose, partFileName, notesCaption, notesFooter, type NotesTab } from '../core/notesPlan.ts'
 
 export type NoteItem = {
   id: string; tab: NotesTab; name: string; size: number
@@ -22,6 +23,8 @@ export type NoteItem = {
 type Item = NoteItem & {
   path: string; parts: string[]; removed: boolean; fh: fsp.FileHandle | null
   retried: boolean; lowRes: boolean; split: boolean; gen: number; halvesLeft: number
+  /** sharper-than-needed output was redone smaller so it goes as ONE Telegram message */
+  shrink: { dpi: number; jpeg: number } | null; shrinkTries: number
   res: { pages: number; imageOut: number; imageParts: [number, number]; lossless: number | null; imageSkipped: boolean }
   tmp: { image: [string[], string[]]; lossless: string[] }
   prog: [number, number]; tot: [number, number]
@@ -177,19 +180,72 @@ export function setupNotes(d: NotesDeps) {
         if (w.job !== job) return
         if (!ok) { w.job = null; if (!w.win.isDestroyed()) w.win.destroy(); if (job.gen === i.gen) giveUp(i, 'engine'); push(); schedule(); return }
         w.beat = Date.now()
-        w.win.webContents.send('cmp:job', { id: i.id, size: i.size, dpi: i.lowRes ? 110 : undefined, half: half === -1 ? undefined : half, lossless: half !== 1 })
+        w.win.webContents.send('cmp:job', { id: i.id, size: i.size, dpi: i.shrink ? (i.lowRes ? Math.min(110, i.shrink.dpi) : i.shrink.dpi) : i.lowRes ? 110 : undefined, jpeg: i.shrink?.jpeg, half: half === -1 ? undefined : half, lossless: half !== 1 })
       })
     }
     push()
   }
+  const joinParts = async (i: Item, files: string[]) => {
+    const gen = i.gen
+    let out = files
+    try {
+      const sizes = await Promise.all(files.map((f) => fsp.stat(f).then((x) => x.size)))
+      const groups = groupParts(sizes)
+      if (groups.length < files.length) {
+        out = []
+        for (const [n, g] of groups.entries()) {
+          if (g.length === 1) { out.push(files[g[0]]); continue }
+          const doc = await PDFDocument.create()
+          for (const k of g) {
+            const src = await PDFDocument.load(await fsp.readFile(files[k]))
+            for (const p of await doc.copyPages(src, src.getPageIndices())) doc.addPage(p)
+          }
+          const bytes = await doc.save({ useObjectStreams: true })
+          if (bytes.length > PART_MAX) { out.push(...g.map((k) => files[k])); continue }
+          const f = join(tmpDir, `${i.id}-joined-${gen}-${n}.pdf`)
+          await fsp.writeFile(f, bytes)
+          out.push(f)
+        }
+      }
+    } catch { out = files } // joining is a bonus: if anything goes wrong the pieces are sent as they are
+    if (i.removed || i.gen !== gen) { dropTemp([...out, ...files]); return }
+    const sizes = await Promise.all(out.map((f) => fsp.stat(f).then((x) => x.size).catch(() => 0)))
+    i.parts = out; i.out = sizes.reduce((a, b) => a + b, 0) || i.res.imageOut
+    i.nParts = Math.max(1, out.length)
+    i.state = 'ready'; i.err = undefined; i.stage = undefined
+    dropTemp(files.filter((f) => !out.includes(f)))
+    dropTemp(allTemp(i).filter((f) => !out.includes(f)))
+    i.tmp = { image: [[], []], lossless: [] }
+    push()
+  }
   const finalize = (i: Item) => {
     void closeFile(i)
+    {
+      // came out as more than one Telegram message: redo it a little less sharp so it fits in ONE (max 2 tries)
+      const img0 = [...i.tmp.image[0], ...i.tmp.image[1]]
+      const imgOk0 = !i.res.imageSkipped && img0.length > 0 && img0.every(Boolean)
+      const textFits = i.size <= PART_MAX || (i.res.lossless != null && i.res.lossless <= PART_MAX)
+      if (imgOk0 && !textFits && i.res.imageOut > PART_MAX * 0.97 && i.shrinkTries < 2) {
+        const curDpi = i.shrink?.dpi ?? (i.lowRes ? 110 : QUALITY.dpi)
+        const next = onePartSettings(i.res.imageOut, curDpi, i.shrink?.jpeg ?? QUALITY.jpeg)
+        if (next && (next.dpi < curDpi || next.jpeg < (i.shrink?.jpeg ?? QUALITY.jpeg))) {
+          i.shrinkTries++; i.shrink = next
+          dropTemp(allTemp(i)); resetRun(i)
+          i.state = 'queued'; i.stage = 'smaller'
+          return
+        }
+      }
+    }
     const img = [...i.tmp.image[0], ...i.tmp.image[1]]
     const imageOk = !i.res.imageSkipped && img.length > 0 && img.length === i.res.imageParts[0] + i.res.imageParts[1] && img.every(Boolean)
     const losslessOk = i.res.lossless != null && !!i.tmp.lossless[0]
     const pick = choose({ original: i.size, lossless: losslessOk ? i.res.lossless : null, image: imageOk ? i.res.imageOut : null })
     i.total = i.res.pages || i.total; i.done = i.total; i.stage = undefined
-    if (pick === 'image' && imageOk) { i.choice = 'image'; i.parts = img; i.out = i.res.imageOut }
+    if (pick === 'image' && imageOk) {
+      i.choice = 'image'; i.parts = img; i.out = i.res.imageOut
+      // pieces made by the two windows (first / second half) are joined when together they fit one message
+      if (img.length > 1) { i.state = 'compressing'; i.stage = 'joining'; void joinParts(i, img); return }
+    }
     else if (pick === 'lossless' && losslessOk) { i.choice = 'lossless'; i.parts = [i.tmp.lossless[0]]; i.out = i.res.lossless! }
     else if (i.size <= PART_MAX) { i.choice = 'original'; i.parts = []; i.out = i.size }
     else { dropTemp(allTemp(i)); resetRun(i); i.state = 'error'; i.err = 'failed'; return }
@@ -289,7 +345,7 @@ export function setupNotes(d: NotesDeps) {
         if (head.toString('latin1') !== '%PDF-') { skipped++; continue }
         const i = {
           id: randomUUID(), tab, name: basename(p), size: st.size, state: 'added', done: 0, total: 0, out: 0, nParts: 0, sentParts: 0,
-          path: p, parts: [], removed: false, fh: null, retried: false, lowRes: false, split: false, gen: 0, halvesLeft: 0
+          path: p, parts: [], removed: false, fh: null, retried: false, lowRes: false, split: false, gen: 0, halvesLeft: 0, shrink: null, shrinkTries: 0
         } as unknown as Item
         resetRun(i)
         if (st.size > INPUT_MAX) { i.state = 'error'; i.err = 'too_big' }

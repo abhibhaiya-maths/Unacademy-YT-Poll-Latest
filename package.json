@@ -1,7 +1,7 @@
 {
   "name": "unacademy-yt-poll-watcher",
   "productName": "Unacademy YT Poll",
-  "version": "1.26.5",
+  "version": "1.26.6",
   "description": "Live class poll panel — reads YouTube Live chat without sign-in",
   "main": "out/main/index.js",
   "author": "Abhi Bhaiya",
