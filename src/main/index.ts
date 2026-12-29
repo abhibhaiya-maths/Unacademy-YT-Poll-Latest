@@ -1176,10 +1176,16 @@ async function saveBeforeQuit() {
   await Promise.race([Promise.all([hof.flush(), licence.release()]), new Promise((r) => setTimeout(r, 2500))])
 }
 app.on('before-quit', (e) => {
-  if (released) return // already saved (e.g. Restart & Update): let the app close at once so the installer can run
+  if (released) { setTimeout(() => app.exit(0), 3000).unref?.(); return } // already saved (e.g. Restart & Update): close at once so the installer can run
   e.preventDefault()
-  void saveBeforeQuit().finally(() => app.quit())
+  void saveBeforeQuit().finally(() => { closeEverything(); app.quit() })
 })
+/** Close every window (bubble, hidden PDF workers, analytics) and make sure the process really ends, so a
+ * Windows update / reinstall never finds an old copy still running ("cannot be closed"). */
+function closeEverything() {
+  for (const w of BrowserWindow.getAllWindows()) { try { if (!w.isDestroyed()) w.destroy() } catch { /* ignore */ } }
+  setTimeout(() => app.exit(0), 3000).unref?.()
+}
 
 app.on('window-all-closed', () => {
   watcher.stop()

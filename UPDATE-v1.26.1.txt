@@ -1,3 +1,9 @@
+v1.26.4
+- Windows setup / update: before installing it now closes every copy of the app, also a stuck one or one
+  started "as administrator" (Windows may ask for permission once). Fixes "Unacademy YT Poll cannot be
+  closed. Please close it manually and click Retry".
+- Closing the app now really ends every part of it (bubble, hidden PDF helper) within 3 seconds.
+
 v1.26.3
 - Fix: "Update And Restart" now installs at once. (It looked for a newer version first; that look showed the
   same version as downloading again, so the tap was refused and nothing happened.)
