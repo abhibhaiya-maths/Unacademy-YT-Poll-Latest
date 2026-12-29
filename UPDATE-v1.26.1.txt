@@ -1,3 +1,8 @@
+v1.26.5
+- The app opens at the TOP-right of the screen, so it always has room to grow DOWNWARD.
+  (It used to open at the bottom, so every time it needed more room it was pushed up.)
+- Minimise: the bubble first sits at the panel's top-right; opening it brings the panel back downward from there.
+
 v1.26.4
 - Windows setup / update: before installing it now closes every copy of the app, also a stuck one or one
   started "as administrator" (Windows may ask for permission once). Fixes "Unacademy YT Poll cannot be

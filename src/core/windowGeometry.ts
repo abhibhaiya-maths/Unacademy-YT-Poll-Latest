@@ -14,6 +14,13 @@ export const MIN_FIT_WIDTH = 180
 export const FIT_WIDTH = { picker: COMPACT_WIDTH, hof: COMPACT_WIDTH, home: COMPACT_WIDTH, ready: COMPACT_WIDTH, running: COMPACT_WIDTH, closed: COMPACT_WIDTH, revealed: COMPACT_WIDTH, overall: COMPACT_WIDTH, analytics: COMPACT_WIDTH, history: COMPACT_WIDTH, close: COMPACT_WIDTH } as const
 export type FitView = keyof typeof FIT_WIDTH
 const clamp = (n: number, lo: number, hi: number) => Math.min(Math.max(n, lo), Math.max(lo, hi))
+/** Top-right corner of the screen, a little away from the edges: the panel then has the whole screen below it to grow into. */
+export function topRight(area: Rect, size: Size, gap = EDGE_GAP): Rect {
+  const r = bottomRight(area, size, gap)
+  const gy = Math.min(gap, Math.max(0, Math.floor((area.height - r.height) / 2)))
+  return { ...r, y: area.y + gy }
+}
+
 export function bottomRight(area: Rect, size: Size, gap = EDGE_GAP): Rect {
   const gx = Math.min(gap, Math.max(0, Math.floor((area.width - size.width) / 2)))
   const gy = Math.min(gap, Math.max(0, Math.floor((area.height - size.height) / 2)))

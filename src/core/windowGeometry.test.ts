@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bottomRight, fitSize, contentWidth, resizeAtAnchor, clampRect, FIT_WIDTH, COMPACT_WIDTH, MIN_PANEL_WIDTH, type FitView } from './windowGeometry.ts'
+import { bottomRight, topRight, fitSize, contentWidth, resizeAtAnchor, clampRect, FIT_WIDTH, COMPACT_WIDTH, MIN_PANEL_WIDTH, type FitView } from './windowGeometry.ts'
 const area = {x:0,y:0,width:1920,height:1040}
 test('bubble is bottom-right with taskbar clearance',()=>assert.deepEqual(bottomRight(area,{width:96,height:96}),{x:1808,y:928,width:96,height:96}))
 test('negative coordinates on secondary display are respected',()=>assert.deepEqual(bottomRight({x:-1600,y:25,width:1600,height:875},{width:96,height:96}),{x:-112,y:788,width:96,height:96}))
@@ -33,3 +33,5 @@ test('long history still respects compact height cap',()=>assert.equal(fitSize(a
 test('history compact minimum does not change regular poll minimum',()=>{assert.equal(fitSize(area,'history',90).height,150);assert.equal(fitSize(area,'home',90).height,200)})
 
 test('results screens may grow taller (more names visible) but stay on screen',()=>{assert.equal(fitSize({x:0,y:0,width:1920,height:1040},'revealed',3000).height,760);assert.equal(fitSize({x:0,y:0,width:1366,height:728},'overall',3000).height,626)})
+
+test('first open sits top-right with room to grow downward',()=>{const r=topRight(area,{width:264,height:380});assert.equal(r.y,area.y+16);assert.equal(r.x+r.width,area.x+area.width-16)})
