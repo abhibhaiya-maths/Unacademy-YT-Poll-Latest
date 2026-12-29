@@ -23,7 +23,7 @@ import { buildMailto, CONTACT_EMAIL, INSTAGRAM_URL } from '../core/contact.ts'
 import { initUpdater, type UpdateInfo } from './updater.ts'
 import { guardIpc, lockDownWebContents, singleInstance } from './security.ts'
 import { setupNotes } from './notes.ts'
-import { bottomRight, fitSize, resizeAtAnchor, clampRect, FIT_WIDTH, COMPACT_WIDTH, UI_ZOOM, MIN_PANEL_WIDTH, MIN_PANEL_HEIGHT, MIN_HISTORY_HEIGHT, type FitView } from '../core/windowGeometry.ts'
+import { bottomRight, topRight, fitSize, resizeAtAnchor, clampRect, FIT_WIDTH, COMPACT_WIDTH, UI_ZOOM, MIN_PANEL_WIDTH, MIN_PANEL_HEIGHT, MIN_HISTORY_HEIGHT, type FitView } from '../core/windowGeometry.ts'
 
 const ICON = join(__dirname, '../../build/icon.png')
 let win: BrowserWindow | null = null
@@ -435,9 +435,9 @@ function load(w: BrowserWindow, hash: string) {
 }
 
 function createWindow() {
-  // first open: bottom-right corner of the main screen, a little away from the edges (drag it anywhere afterwards)
+  // first open: TOP-right corner of the main screen, so the panel always grows downward (drag it anywhere afterwards)
   const wa = screen.getPrimaryDisplay().workArea
-  const start = bottomRight(wa, { width: LOGIN_SIZE.w, height: LOGIN_SIZE.h })
+  const start = topRight(wa, { width: LOGIN_SIZE.w, height: LOGIN_SIZE.h })
   win = new BrowserWindow({
     ...start,
     minWidth: MIN_WIN_W,
@@ -582,8 +582,9 @@ function collapse() {
   collapsed = true
   if (analyticsWindow && !analyticsWindow.isDestroyed()) analyticsWindow.close()
   const b = win.getBounds()
-  // the icon goes back where the teacher last left it; the first time, to the panel's own bottom-right corner
-  const at = clampToScreen(bubblePos?.x ?? b.x + b.width - BUBBLE, bubblePos?.y ?? b.y + b.height - BUBBLE)
+  // the icon goes back where the teacher last left it; the first time, to the panel's own top-right corner
+  // (opening it again then puts the panel back exactly where it was, growing downward)
+  const at = clampToScreen(bubblePos?.x ?? b.x + b.width - BUBBLE, bubblePos?.y ?? b.y)
   bubble.setPosition(at.x, at.y)
   macAllSpaces(bubble)
   bubble.showInactive()
@@ -601,10 +602,10 @@ function expand() {
   const bb = bubble.getBounds()
   const area = screen.getDisplayMatching(bb).workArea
   bubble.hide()
-  // the panel opens out of the icon (its bottom-right corner sits where the icon is), fully on screen
+  // the panel opens out of the icon DOWNWARD (its top-right corner sits where the icon is), fully on screen
   if (!win.isMaximized()) {
     const wb = win.getBounds()
-    win.setBounds(clampRect(area, { x: bb.x + bb.width - wb.width, y: bb.y + bb.height - wb.height, width: wb.width, height: wb.height }))
+    win.setBounds(clampRect(area, { x: bb.x + bb.width - wb.width, y: bb.y, width: wb.width, height: wb.height }))
   }
   macAllSpaces(win)
   win.show()
