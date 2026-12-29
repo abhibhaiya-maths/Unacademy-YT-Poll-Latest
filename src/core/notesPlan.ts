@@ -15,6 +15,33 @@ export const BIG_FILE = 80 * 1024 * 1024
 export const SMALL_ENOUGH = 1.5 * 1024 * 1024
 
 export type NotesTab = 'notes' | 'gift'
+
+/** Lowest sharpness used to make a big file fit ONE Telegram message (still clear on a phone). */
+export const ONE_PART_MIN_DPI = 85
+/**
+ * A file came out bigger than one Telegram message. Pick a lower sharpness that should make it fit in one
+ * (picture size grows with dpi², a lower JPEG quality saves about a quarter more). null = cannot fit.
+ */
+export function onePartSettings(outBytes: number, dpi: number, jpeg: number = QUALITY.jpeg): { dpi: number; jpeg: number } | null {
+  if (!(outBytes > PART_MAX)) return null
+  const f = (0.85 * PART_MAX) / outBytes
+  const d1 = Math.floor(dpi * Math.sqrt(f))
+  if (d1 >= 100) return { dpi: d1, jpeg }
+  const d2 = Math.floor(dpi * Math.sqrt(f / 0.75))
+  if (d2 >= ONE_PART_MIN_DPI) return { dpi: Math.min(d2, dpi - 1), jpeg: Math.min(jpeg, 0.62) }
+  return dpi > ONE_PART_MIN_DPI ? { dpi: ONE_PART_MIN_DPI, jpeg: Math.min(jpeg, 0.62) } : null
+}
+/** Join neighbouring pieces while together they still fit one message: [12, 5, 9] MB -> [[0, 1], [2]]. */
+export function groupParts(sizes: number[], max: number = PART_MAX * 0.97): number[][] {
+  const out: number[][] = []
+  let cur: number[] = [], sum = 0
+  sizes.forEach((sz, k) => {
+    if (cur.length && sum + sz > max) { out.push(cur); cur = []; sum = 0 }
+    cur.push(k); sum += sz
+  })
+  if (cur.length) out.push(cur)
+  return out
+}
 export const QUALITY = { dpi: 150, jpeg: 0.74, maxPx: 2000 } as const
 
 export type Choice = 'original' | 'lossless' | 'image'

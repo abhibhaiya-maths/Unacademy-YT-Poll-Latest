@@ -23,7 +23,7 @@ import { buildMailto, CONTACT_EMAIL, INSTAGRAM_URL } from '../core/contact.ts'
 import { initUpdater, type UpdateInfo } from './updater.ts'
 import { guardIpc, lockDownWebContents, singleInstance } from './security.ts'
 import { setupNotes } from './notes.ts'
-import { bottomRight, topRight, fitSize, resizeAtAnchor, clampRect, FIT_WIDTH, COMPACT_WIDTH, UI_ZOOM, MIN_PANEL_WIDTH, MIN_PANEL_HEIGHT, MIN_HISTORY_HEIGHT, type FitView } from '../core/windowGeometry.ts'
+import { bottomRight, fitSize, resizeAtAnchor, clampRect, FIT_WIDTH, COMPACT_WIDTH, UI_ZOOM, MIN_PANEL_WIDTH, MIN_PANEL_HEIGHT, MIN_HISTORY_HEIGHT, type FitView } from '../core/windowGeometry.ts'
 
 const ICON = join(__dirname, '../../build/icon.png')
 let win: BrowserWindow | null = null
@@ -50,6 +50,13 @@ let selfMoveUntil = 0 // our own setBounds also fires 'move'; that must not coun
 let pendingFit: { view: FitView; height: number; width: number } | null = null // a fit that arrived mid-drag, applied when the drag ends
 let teacherH = 0 // the height the teacher chose with the resizer (results screens may grow past it, never below)
 let userResizing = false
+/** Where the teacher put the panel (its top-right corner). Every grow / shrink starts from here, so after a
+ * big screen pushed the panel up (no room below), the next smaller screen sits exactly here again. */
+let home: { right: number; top: number } | null = null
+function setHome() { if (win && !win.isDestroyed() && !win.isMaximized()) { const b = win.getBounds(); home = { right: b.x + b.width, top: b.y } } }
+function fromHome(b: Electron.Rectangle): Electron.Rectangle {
+  return home ? { x: home.right - b.width, y: home.top, width: b.width, height: b.height } : b
+}
 const TALL_VIEWS = new Set<string>(['revealed', 'overall'])
 function setBoundsSelf(next: Electron.Rectangle) {
   if (!win || win.isDestroyed()) return
@@ -75,19 +82,20 @@ function applyFit(view: FitView, height: number, measuredWidth: number) {
     // results / Overall may grow past the teacher's height; every other screen uses the teacher's height as
     // a maximum and shrinks to its content, so there is never an empty band under the buttons
     const h = TALL_VIEWS.has(view) ? Math.max(base, fit) : Math.min(base, fit)
-    if (Math.abs(b.height - h) > 2) setBoundsSelf(resizeAtAnchor(wa, b, { width: b.width, height: h }))
+    const nb = resizeAtAnchor(wa, fromHome(b), { width: b.width, height: h })
+    if (Math.abs(b.height - nb.height) > 2 || Math.abs(b.y - nb.y) > 2 || Math.abs(b.x - nb.x) > 2) setBoundsSelf(nb)
     return
   }
   if (manualFit) return
   void measuredWidth
   const size = fitSize(wa, view, height, zoom, fitWidth ?? Math.round(COMPACT_WIDTH * zoom)) // one steady width (300) on every screen; long names shorten with …
-  const next = resizeAtAnchor(wa, b, size)
+  const next = resizeAtAnchor(wa, fromHome(b), size)
   // Keep the panel steady on screen (and in OBS): inside one screen it may grow, but it only shrinks
   // for a real change (>= 48 DIP) and never while a poll is running.
   const shrink = b.height - next.height
   if (!changedView && shrink > 0 && (shrink < 48 || view === 'running')) return
   // tolerance on both sides: Windows display scaling (125 % / 150 %) rounds a 300-wide window to 299/301
-  if (Math.abs(b.height - next.height) > 2 || Math.abs(b.width - next.width) > 2) setBoundsSelf(next)
+  if (Math.abs(b.height - next.height) > 2 || Math.abs(b.width - next.width) > 2 || Math.abs(b.y - next.y) > 2) setBoundsSelf(next)
 }
 const MIN_WIN_W = 180 // smallest window the teacher may drag to; below ~250 the content scrolls instead of squeezing
 const MIN_WIN_H = 140
@@ -435,9 +443,9 @@ function load(w: BrowserWindow, hash: string) {
 }
 
 function createWindow() {
-  // first open: TOP-right corner of the main screen, so the panel always grows downward (drag it anywhere afterwards)
+  // first open: bottom-right corner of the main screen, easy to reach on a tall board (drag it anywhere afterwards)
   const wa = screen.getPrimaryDisplay().workArea
-  const start = topRight(wa, { width: LOGIN_SIZE.w, height: LOGIN_SIZE.h })
+  const start = bottomRight(wa, { width: LOGIN_SIZE.w, height: LOGIN_SIZE.h })
   win = new BrowserWindow({
     ...start,
     minWidth: MIN_WIN_W,
@@ -453,10 +461,11 @@ function createWindow() {
   win.setAlwaysOnTop(true, 'screen-saver')
   win.on('page-title-updated', (e) => e.preventDefault()) // the title is the brand name, set by us
   sizedFor = 'login'
+  setHome() // first home: the bottom-right corner it opened in
   win.on('maximize', push)
   win.on('unmaximize', () => { fitView = null; manualFit = false; fitWidth = null; push() })
   win.on('will-resize', () => { manualFit = true; teacherSized = true; userResizing = true })
-  win.on('resized', () => { if (userResizing && win && !win.isDestroyed()) teacherH = win.getBounds().height; userResizing = false })
+  win.on('resized', () => { if (userResizing && win && !win.isDestroyed()) { teacherH = win.getBounds().height; setHome() } userResizing = false })
   // Native drag of the title bar: hold every programmatic resize until the window has been still for 350 ms.
   const movingNow = () => {
     if (Date.now() < selfMoveUntil) return // our own resize, not the teacher
@@ -464,6 +473,7 @@ function createWindow() {
     if (windowMovingTimer) clearTimeout(windowMovingTimer)
     windowMovingTimer = setTimeout(() => {
       windowMoving = false
+      setHome() // the teacher dropped the panel here: this is its home now
       const p = pendingFit; pendingFit = null
       if (p) applyFit(p.view, p.height, p.width) // nothing measured during the drag is lost
     }, 350)
@@ -582,9 +592,8 @@ function collapse() {
   collapsed = true
   if (analyticsWindow && !analyticsWindow.isDestroyed()) analyticsWindow.close()
   const b = win.getBounds()
-  // the icon goes back where the teacher last left it; the first time, to the panel's own top-right corner
-  // (opening it again then puts the panel back exactly where it was, growing downward)
-  const at = clampToScreen(bubblePos?.x ?? b.x + b.width - BUBBLE, bubblePos?.y ?? b.y)
+  // the icon goes back where the teacher last left it; the first time, to the panel's own bottom-right corner
+  const at = clampToScreen(bubblePos?.x ?? b.x + b.width - BUBBLE, bubblePos?.y ?? b.y + b.height - BUBBLE)
   bubble.setPosition(at.x, at.y)
   macAllSpaces(bubble)
   bubble.showInactive()
@@ -602,10 +611,12 @@ function expand() {
   const bb = bubble.getBounds()
   const area = screen.getDisplayMatching(bb).workArea
   bubble.hide()
-  // the panel opens out of the icon DOWNWARD (its top-right corner sits where the icon is), fully on screen
+  // the panel opens out of the icon (its bottom-right corner sits where the icon is), fully on screen;
+  // that spot becomes the panel's home
   if (!win.isMaximized()) {
     const wb = win.getBounds()
-    win.setBounds(clampRect(area, { x: bb.x + bb.width - wb.width, y: bb.y, width: wb.width, height: wb.height }))
+    setBoundsSelf(clampRect(area, { x: bb.x + bb.width - wb.width, y: bb.y + bb.height - wb.height, width: wb.width, height: wb.height }))
+    setHome()
   }
   macAllSpaces(win)
   win.show()

@@ -42,3 +42,21 @@ test('notes: size hint helps choosing what to compress', () => {
   assert.equal(sizeHint(6 * M), 'medium')
   assert.equal(sizeHint(40 * M), 'must')
 })
+
+// ---- one Telegram message
+import { onePartSettings, groupParts, PART_MAX as PM, ONE_PART_MIN_DPI } from './notesPlan.ts'
+test('a file a little too big is redone a little less sharp', () => {
+  const r = onePartSettings(PM * 1.3, 150)!
+  assert.ok(r.dpi < 150 && r.dpi >= 100); assert.equal(r.jpeg, 0.74)
+})
+test('a much bigger file also lowers JPEG quality but never below the minimum sharpness', () => {
+  const r = onePartSettings(PM * 3, 150)!
+  assert.ok(r.dpi >= ONE_PART_MIN_DPI && r.dpi < 150); assert.equal(r.jpeg, 0.62)
+})
+test('a file that already fits is left alone', () => assert.equal(onePartSettings(PM * 0.9, 150), null))
+test('neighbouring pieces are joined while they fit one message', () => {
+  const MB = 1024 * 1024
+  assert.deepEqual(groupParts([8 * MB, 7 * MB]), [[0, 1]])
+  assert.deepEqual(groupParts([12 * MB, 5 * MB, 9 * MB]), [[0, 1], [2]])
+  assert.deepEqual(groupParts([18 * MB, 18 * MB]), [[0], [1]])
+})
